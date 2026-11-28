@@ -60,6 +60,8 @@ void beginBoot(uint32_t number);
 bool canAttempt(uint32_t operation);
 String json(size_t history = HISTORY);
 String currentHeapJson();
+uint32_t bootNumber();
+uint32_t lastFailureSequence();
 
 class Scope
 {

@@ -1,4 +1,20 @@
-# Heltec Gateway V13
+# Heltec Gateway V14 — staged development
+
+**Not a production release. Do not OTA this branch until every approved V14 feature, actual ESP32 build and field acceptance gate is complete.** V13 R12 remains the field baseline. As of Nov 28 08:47 MST: boot 65, uptime 42,166 seconds, 6,093,564 PSRAM allocation calls, zero fallback/allocation failures, no new network repairs; ten accepted DM-sourced HOBO readings had reached Neon.
+
+[Known working R12 BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/18847a4b324325e8ccdaa0590a14f1e25813cf9a/downloads/Heltec-Gateway-v13/Heltec-Gateway-v13-11-27-26-r12.bin) · [R12 ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/18847a4b324325e8ccdaa0590a14f1e25813cf9a/downloads/Heltec-Gateway-v13/Heltec-Gateway-v13-11-27-26-r12.zip) · [R12 build hashes](https://github.com/canyoncountryadventure/firmware/blob/18847a4b324325e8ccdaa0590a14f1e25813cf9a/downloads/Heltec-Gateway-v13/BUILD.txt) · [V14 CI](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_cca_heltec_gateway_v14.yml)
+
+## Approved V14 scope and staged status
+
+- Stage A (source under CI): 5-minute configuration, **15-minute compact heartbeat**, hourly full TLS diagnostics, expedited boot/new failure/config-change reporting; keep existing RTC recorder, allocator and retry gates. New compact heap/boot fields need Worker/dashboard persistence; verbose config field needs server support. Failed diagnostic posts are retried with throttling and are not marked delivered until HTTP 200. Routine heartbeat count drops from 288 to 96 per day. No change to sensor ingestion cadence.
+- Stage B (pending): four persistent scheduled polling slots, remote configuration and conflict reconciliation, 3-hour scheduled interval, exact station/mode validation, no duplicate scheduled/rescue traffic, per-slot result and due times. Preserve the one-time and missing-AUTO slots.
+- Stage C (pending): two paced DIAG replies per request and compatibility pages, HELP/STATUS/NET/MEM/SCHED/SYNC/DM STATUS commands, radio packet size and physical reception tests.
+- Stage D (pending): backward-compatible live Worker/dashboard changes, correct reset time, distinguish boot/heartbeat, track desired vs applied schedules and accepted readings, verbose control and configurable preventive reboot (12h default, OFF/24h/7d optional after validation).
+- Stage E (pending): CI, artifact publication with verified exact SHA, approved OTA and field checks including real scheduled and fallback DM, diagnostics reception, overnight cycle. Keep V13 source and artifacts intact; do not deploy intermediate stages.
+
+Adaptive stream sampling is a RAK feature, not in V14 scope.
+
+## V13 incident record and detailed backlog (retained reference)
 
 Moab watershed gateway firmware for the **Heltec WiFi LoRa 32 V4 OLED, ESP32-S3**, PlatformIO target `heltec-v4`.
 

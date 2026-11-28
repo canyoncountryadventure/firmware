@@ -33,7 +33,6 @@ namespace {
 constexpr size_t MAX_CLOUD_NODES = 24;
 constexpr size_t MAX_DM_OVERRIDES = 16;
 constexpr uint32_t CONFIG_INTERVAL_MS = 300000UL; // five minutes
-constexpr uint32_t HEALTH_INTERVAL_MS = 300000UL; // five-minute memory diagnostic cadence
 constexpr uint32_t BOOT_DELAY_MS = 20000UL;
 const uint32_t INITIAL_CLOUD_NODES[] = {1439303287UL, 1668198402UL}; // DYPA08 1 and 2
 
@@ -45,6 +44,8 @@ CcaRemoteDmSetting dmOverrides[MAX_DM_OVERRIDES] = {};
 size_t dmCount = 0;
 uint32_t dmRevision = 0;
 bool otaAvailable = false;
+bool verboseHealth = false;
+bool requestedHealth = false;
 char otaVersion[64] = {};
 char otaReason[48] = "not authorized";
 CcaNetworkEvidence transportEvidence;
@@ -179,7 +180,7 @@ String CcaCloudRemote::statusJson()
     revision = dmRevision;
     canStage = otaAvailable;
     portEXIT_CRITICAL(&cloudLock);
-    String s = "{\"build\":\"heltec-gateway-v13\",\"remote_config_version\":" + String(v) +
+    String s = "{\"build\":\"heltec-gateway-v14\",\"remote_config_version\":" + String(v) +
                ",\"cloud_nodes\":" + String(stations) +
                ",\"remote_dm_revision\":" + String(revision) +
                ",\"sync_ok\":" + String(successCount) +
@@ -352,6 +353,8 @@ bool CcaCloudRemote::syncConfig()
         }
     }
 
+    JSONValue *verbose = root->Child("verbose_diagnostics");
+    if (verbose && !verbose->IsBool()) return false;
     // OTA is a signed manifest CHECK only in V10. It cannot install unattended.
     JSONValue *ota = root->Child("ota");
     bool approved = false;
@@ -386,6 +389,8 @@ bool CcaCloudRemote::syncConfig()
     if (newDmCount) memcpy(dmOverrides, proposedDm, newDmCount * sizeof(CcaRemoteDmSetting));
     if (configChanged) ++dmRevision;
     otaAvailable = approved;
+    if (verbose) verboseHealth = verbose->AsBool();
+    if (configChanged) requestedHealth = true;
     portEXIT_CRITICAL(&cloudLock);
     snprintf(otaReason, sizeof(otaReason), "%s", approved ? "signed manifest verified; install disabled" : "not authorized");
 
@@ -414,9 +419,9 @@ bool CcaCloudRemote::syncConfig()
     return true;
 }
 
-void CcaCloudRemote::postHealth()
+bool CcaCloudRemote::postHealth(bool full)
 {
-    if (!WiFi.isConnected() || strlen(HOBO_HTTP_GATEWAY_INGEST_KEY) == 0) return;
+    if (!WiFi.isConnected() || strlen(HOBO_HTTP_GATEWAY_INGEST_KEY) == 0) return false;
     CcaV13TlsOp operation(2); // Cloudflare health POST.
     CcaTlsMemory::Client client(operation.memory);
     client.setInsecure();
@@ -425,33 +430,40 @@ void CcaCloudRemote::postHealth()
     http.setConnectTimeout(8000);
     http.setTimeout(8000);
     const String endpoint = String(CCA_CLOUD_URL) + "/v10/health";
-    if (!http.begin(client, endpoint)) return;
+    if (!http.begin(client, endpoint)) return false;
     http.addHeader("Content-Type", "application/json");
     http.addHeader("X-Ingest-Key", HOBO_HTTP_GATEWAY_INGEST_KEY);
     const uint32_t queue = hoboHttpGatewayModule ? hoboHttpGatewayModule->healthQueueUsed() : 0;
     const int httpStatus = hoboHttpGatewayModule ? hoboHttpGatewayModule->healthLastHttpStatus() : 0;
-    String body = "{\"firmware\":\"HELTEC-GATEWAY-V13\",\"uptime_seconds\":" +
+    String body = "{\"firmware\":\"HELTEC-GATEWAY-V14\",\"uptime_seconds\":" +
         String(millis() / 1000UL) + ",\"queue_depth\":" + String(queue) +
         ",\"last_http_status\":" + String(httpStatus) +
         ",\"config_version\":" + String(configVersion()) +
         ",\"note\":" + safeJsonString(CcaRemoteOtaStage::healthNote() + "; " +
                                              ccaHeltecGatewaySupervisorHealthNote());
-    char diag[530] = {};
-    esp32FieldDiagFormat(diag, sizeof(diag));
-    String diagnostic(diag);
-    diagnostic.replace("\n", " | ");
+    body += ",\"boot\":" + String(CcaTlsMemory::bootNumber());
     body += ",\"reset_reason_code\":" + String(static_cast<int>(esp_reset_reason()));
-    body += ",\"reset_diagnostic\":" + safeJsonString(diagnostic);
+    body += ",\"heap\":" + CcaTlsMemory::currentHeapJson();
+    if (full) {
+        char diag[530] = {};
+        esp32FieldDiagFormat(diag, sizeof(diag));
+        String diagnostic(diag);
+        diagnostic.replace("\n", " | ");
+        body += ",\"reset_diagnostic\":" + safeJsonString(diagnostic);
+    }
     body += ",\"auto_dm_state\":";
     body += hoboHttpGatewayModule ? hoboHttpGatewayModule->autoDmSnapshotJson() : String("null");
-    String memory = CcaTlsMemory::json();
-    if (body.length() + memory.length() + 16 > 8192)
-        memory = CcaTlsMemory::json(0);
-    if (body.length() + memory.length() + 16 <= 8192) {
-        body += ",\"tls_memory\":";
-        body += memory;
+    bool includedFull = false;
+    if (full) {
+        String memory = CcaTlsMemory::json();
+        if (body.length() + memory.length() + 16 > 8192)
+            memory = CcaTlsMemory::json(0);
+        if (body.length() + memory.length() + 16 <= 8192) {
+            body += ",\"tls_memory\":";
+            body += memory;
+            includedFull = true;
+        }
     }
-    memory = String();
     body += "}";
     const int rc = http.POST(body);
     operation.memory.response(rc, client);
@@ -460,6 +472,7 @@ void CcaCloudRemote::postHealth()
     if (rc == 200) CcaRemoteOtaStage::markCloudConfirmed();
     else LOG_WARN("CCA V12 remote: health HTTP %d: %s", rc, http.errorToString(rc).c_str());
     http.end();
+    return rc == 200 && (!full || includedFull);
 }
 
 int32_t CcaCloudRemote::runOnce()
@@ -482,9 +495,14 @@ int32_t CcaCloudRemote::runOnce()
             lastConfigPoll = now + retryMs - CONFIG_INTERVAL_MS;
         }
     }
-    if ((!lastHealthPost || (now - lastHealthPost) >= HEALTH_INTERVAL_MS) && CcaTlsMemory::canAttempt(2)) {
-        lastHealthPost = now;
-        postHealth();
+    const uint32_t failure = CcaTlsMemory::lastFailureSequence();
+    const bool urgent = requestedHealth;
+    if (healthPolicy.due(now, failure, urgent) && CcaTlsMemory::canAttempt(2)) {
+        const bool full = healthPolicy.fullDue(now, failure, verboseHealth, urgent);
+        healthPolicy.begin(now);
+        const bool accepted = postHealth(full);
+        healthPolicy.finish(millis(), accepted, full, failure);
+        if (accepted) requestedHealth = false;
     } else if (!configDue && transportEvidence.configFailures >= 2 &&
                (!lastProbeMs || !Throttle::isWithinTimespanMs(lastProbeMs, CONFIG_INTERVAL_MS)) && CcaTlsMemory::canAttempt(4)) {
         lastProbeMs = now;

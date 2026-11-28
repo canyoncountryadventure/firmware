@@ -3,6 +3,7 @@
 #if defined(ARCH_ESP32) && HAS_WIFI && defined(HELTEC_V4)
 
 #include "CcaNetworkRecovery.h"
+#include "CcaV14HealthPolicy.h"
 #include "concurrency/OSThread.h"
 #include <Arduino.h>
 #include <cstdint>
@@ -27,14 +28,14 @@ class CcaCloudRemote : private concurrency::OSThread {
     int32_t runOnce() override;
   private:
     uint32_t lastConfigPoll = 0;
-    uint32_t lastHealthPost = 0;
+    CcaV14HealthPolicy healthPolicy;
     uint32_t lastProbeMs = 0;
     uint32_t bootAt = 0;
     uint32_t syncOk = 0;
     uint32_t syncFail = 0;
     uint32_t lastHttpStatus = 0;
     bool syncConfig();
-    void postHealth();
+    bool postHealth(bool full);
     bool verifyOtaManifest(const String &version, const String &url, const String &sha, const String &signature);
 };
 

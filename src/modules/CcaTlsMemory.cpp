@@ -161,6 +161,9 @@ int Client::connect(const char *host, uint16_t port, int32_t timeout)
     return result;
 }
 
+uint32_t bootNumber() { return log.boot; }
+uint32_t lastFailureSequence() { return log.lastFailure.sequence; }
+
 String currentHeapJson()
 {
     const Heap heap = sample();
