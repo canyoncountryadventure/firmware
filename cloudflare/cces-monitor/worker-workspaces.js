@@ -271,7 +271,7 @@ function stateHourlyRows(data){
 }
 function appendStateHourlyTable(container,data,hours){
  const rows=stateHourlyRows(data),details=el('details'),summary=el('summary','','Raw hourly readings · '+rows.length+' timestamps · '+hours+' hours');details.append(summary);
- if(!rows.length){details.append(el('p','workspace-source','No hourly readings returned. Missing data are not estimated.'));container.append(details);return}
+ details.open=hours===48;if(!rows.length){details.append(el('p','workspace-source','No hourly readings returned. Missing data are not estimated.'));container.append(details);return}
  details.append(el('p','workspace-source','Published state gauge height and discharge; matched by exact observation time. Blank values indicate no observation.'));
  const wrap=el('div','readings-table'),table=el('table'),head=el('tr');for(const title of ['Observed · MT','Raw gauge height · ft','Discharge · cfs'])head.append(el('th','',title));table.append(head);
  for(const r of rows.slice().reverse()){const tr=el('tr');for(const v of [new Date(r.observed_at).toLocaleString('en-US',{timeZone:'America/Denver',timeZoneName:'short'}),r.height_ft??'—',r.discharge_cfs??'—'])tr.append(el('td','',String(v)));table.append(tr)}wrap.append(table);details.append(wrap);
@@ -283,7 +283,7 @@ function externalInstrument(st,g,show48=true){
  const link=el('a','workspace-button','Open Utah Water Rights map');link.href=g.source_url;link.target='_blank';link.rel='noopener noreferrer';
  const refresh=el('button','workspace-button','Refresh state reading');refresh.type='button';
  const tools=el('div','workspace-tools');tools.append(refresh,link);box.append(tools);
- const history=el('div','linked-history');if(show48)box.append(history);
+ const history=el('div','linked-history');if(show48){history.append(el('h3','','Last 48 hours'),el('p','workspace-source','Loading hourly state readings…'));box.append(history)}
  const load=async(force=false)=>{
   refresh.disabled=true;
   const [data,recent]=await Promise.all([stateHistoryRequest(st,g,0,force),show48?stateHistoryRequest(st,g,48,force):Promise.resolve(null)]);
@@ -292,13 +292,13 @@ function externalInstrument(st,g,show48=true){
    status.append(el('small','','State station '+data.station_id+' · '+data.station_name));
    for(const [k,label,unit] of [['flow','Hourly discharge','cfs'],['stage','Hourly gauge height','ft'],['daily','Daily mean discharge','cfs']]){
     const series=data[k],v=series?.rows?.at(-1);
-    if(v){const old=k!=='daily'&&Date.now()-Date.parse(v.observed_at)>3*3600000;status.append(el('b','',label+': '+v.value.toFixed(3)+' '+unit),el('small','',stamp(v.observed_at)+(old?' · Stale (>3h)':'')))}
+    if(v){const old=k!=='daily'&&Date.now()-Date.parse(v.observed_at)>3*3600000;status.append(el('b','',label+': '+v.value.toFixed(3)+' '+unit),el('small','',stamp(v.observed_at)+(old?' · Stale (>3h)':'')+(series.stored_fallback?' · Stored state reading':'')))}
     else status.append(el('small','',label+': '+(series?.state==='empty'?'No source readings':'Source unavailable')));
    }
   }else status.append(el('b','','Awaiting verified state reading'),el('small','',data.detail||'Source unavailable'));
-  if(show48){history.replaceChildren(el('h3','','Last 48 hours'));if(recent?.station_id){const charts=el('div','trend-grid');for(const [k,label,unit,color] of [['stage','Raw gauge height','ft','#237c72'],['flow','Discharge','cfs','#285e78']]){const series=recent[k];if(series?.state==='unavailable')charts.append(el('p','workspace-alert',label+': source unavailable'));else charts.append(trendChart((series?.rows||[]).map(r=>({received_at:r.observed_at,value:r.value})),'value',label,color,{report_interval_minutes:60},48,unit))}history.append(charts);appendStateHourlyTable(history,recent,48)}else history.append(el('p','workspace-alert','48-hour state history unavailable'))}
+  if(show48){history.replaceChildren(el('h3','','Last 48 hours'));if(recent?.station_id){const charts=el('div','trend-grid');for(const [k,label,unit,color] of [['stage','Raw gauge height','ft','#237c72'],['flow','Discharge','cfs','#285e78']]){const series=recent[k];if(series?.state==='unavailable')charts.append(el('p','workspace-alert',label+': source unavailable'));else charts.append(trendChart((series?.rows||[]).map(r=>({received_at:r.observed_at,value:r.value})),'value',label,color,{report_interval_minutes:60},48,unit))}if(recent.stage?.stored_fallback||recent.flow?.stored_fallback)history.append(el('p','workspace-source','Showing stored state observations; live source temporarily unavailable.'));appendStateHourlyTable(history,recent,48);history.append(charts)}else history.append(el('p','workspace-alert','48-hour state history unavailable'))}
  };
- refresh.onclick=()=>load(true);load();return box
+ const safeLoad=force=>load(force).catch(e=>{refresh.disabled=false;status.textContent='State display failed: '+e.message;if(show48)history.append(el('p','workspace-alert','Unable to render state history: '+e.message))});refresh.onclick=()=>safeLoad(true);safeLoad(false);return box
 }
 
 function draw(){let alarm=0,offline=0,normal=0,shown=0;const wrap=$('#stations'),siteFilter=$('#site-filter').value,q=$('#station-search').value.trim().toLowerCase();wrap.replaceChildren();for(const station of scopedStations()){const site=state.sites.find(x=>x.id===station.site_id),client=state.clients.find(x=>x.id===station.client_id);const age=minutes(station.last_seen_at);const live=stationLive(station),down=stationDown(station);const active=state.alerts.some(x=>x.station_id===station.id&&x.kind==='alarm');const profile=stationConfig(station);let status=!live?(externalSources(station).length?'External source pending':'Awaiting first report'):down?'Offline':active?'Alarm active':meshLinks(station).some(m=>m.distance_valid===0)?'Invalid measurement':profile&&!profile.alarm_enabled?'Reporting':'Normal';if(down&&live)offline++;else if(active)alarm++;else if(live)normal++;if((siteFilter&&station.site_id!==siteFilter)||(q&&!(station.name+' '+(site?.name||'')+' '+(client?.name||'')).toLowerCase().includes(q)))continue;shown++;
@@ -1340,10 +1340,22 @@ async function hydroStateSeries(id,hours,step,now=Date.now()){
   const rows=[...unique.entries()].sort((a,b)=>a[0]-b[0]).map(x=>x[1]);return {state:rows.length?'ok':'empty',rows};
  }catch{return {state:'unavailable',rows:[],detail:'HydroServer unavailable'}}
 }
-async function readStateHistory(key,hours){
+async function readStateHistory(key,hours,db){
  const g=HYDRO_STATE_STREAMS[key];if(!g)return null;
- const [flow,stage,daily]=await Promise.all([hydroStateSeries(g.flow,hours,1),hydroStateSeries(g.stage,hours,1),hydroStateSeries(g.daily,hours,24)]);
- return {station_id:g.station_id,station_name:g.station_name,source:'Utah DWRi HydroServer',flow,stage,daily};
+ const fields=[['flow',g.flow,1],['stage',g.stage,1],['daily',g.daily,24]];
+ const now=Date.now(),cutoff=new Date(now-(hours||48)*3600000).toISOString();
+ const storedPromise=db?(async()=>{try{const q=await db.prepare('SELECT series,observed_at,value FROM state_gauge_observations WHERE source_key=? AND observed_at>=? ORDER BY observed_at').bind(key,cutoff).all();return q.results||[]}catch{return []}})():Promise.resolve([]);
+ const [live,stored]=await Promise.all([Promise.all(fields.map(([,id,step])=>hydroStateSeries(id,hours,step,now))),storedPromise]);
+ const output={station_id:g.station_id,station_name:g.station_name,source:'Utah DWRi HydroServer'};
+ const known=new Map(stored.map(r=>[r.series+'/'+r.observed_at,r.value])),updates=[];
+ for(let i=0;i<fields.length;i++){
+  const [name]=fields[i],remote=live[i],rows=new Map(stored.filter(r=>r.series===name).map(r=>[r.observed_at,{observed_at:r.observed_at,value:r.value}]));
+  for(const r of remote.rows){rows.set(r.observed_at,r);if(known.get(name+'/'+r.observed_at)!==r.value)updates.push([key,name,r.observed_at,r.value])}
+  let ordered=[...rows.values()].sort((a,b)=>a.observed_at.localeCompare(b.observed_at));if(!hours)ordered=ordered.slice(-1);
+  output[name]={state:ordered.length?'ok':remote.state,rows:ordered,stored_fallback:remote.state!=='ok'&&ordered.length>0,detail:remote.detail};
+ }
+ if(db&&updates.length){try{await db.prepare("INSERT INTO state_gauge_observations(source_key,series,observed_at,value) SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]'),json_extract(value,'$[3]') FROM json_each(?) WHERE 1 ON CONFLICT(source_key,series,observed_at) DO UPDATE SET value=excluded.value WHERE value<>excluded.value").bind(JSON.stringify(updates)).run()}catch(e){console.warn('State observation persistence unavailable',e?.message)}}
+ return output;
 }
 const STATE_GAUGE_LAYER='https://services.arcgis.com/ZzrwjTRez6FJiOq4/ArcGIS/rest/services/Utah_Diversion_Measurement_Stations/FeatureServer/0';
 const STATE_GAUGE_PORTAL='https://maps.waterrights.utah.gov/EsriMap/map.asp?layersToAdd=distribution';
@@ -1589,7 +1601,7 @@ if (path === '/api/me' && method === 'GET') return json(actor);
     if(!st||!mayAccess(actor,st.client_id))return fail('Not found',404);
     const e=await env.DB.prepare('SELECT source_key FROM station_external_sources WHERE station_id=? AND source_key=?').bind(stationId,key).first();
     if(!e||!UTAH_GAUGES[key])return fail('Not found',404);
-    if(path==='/api/client-state-history'){const h=url.searchParams.get('hours')??'0';if(!['0','24','48','168','720'].includes(h))return fail('Invalid history range',400);return json({source:key,...await readStateHistory(key,Number(h))});}
+    if(path==='/api/client-state-history'){const h=url.searchParams.get('hours')??'0';if(!['0','24','48','168','720'].includes(h))return fail('Invalid history range',400);return json({source:key,...await readStateHistory(key,Number(h),env.DB)});}
     return json({source:key,...await readUtahGauge(key)});
   }
   if(path==='/api/client-mesh'&&method==='GET'){
