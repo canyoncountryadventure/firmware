@@ -22,3 +22,9 @@ Sources: [Utah state gauge portal](https://maps.waterrights.utah.gov/EsriMap/map
 ## 48-hour station history
 
 Diversion and Daystar now show rolling 48-hour charts directly on their station cards, default to 48 hours in Explore data, and provide a raw hourly table with height (ft) and discharge (cfs) matched by exact observation timestamp. The paired CSV retains the original numerical source values and UTC timestamps; missing observations remain blank. This is live state history, not a copy in D1. Other station defaults and firmware are unchanged.
+
+## Stored fallback (2026-11-28)
+
+Production D1 migration: `CREATE TABLE IF NOT EXISTS state_gauge_observations (source_key TEXT NOT NULL CHECK(source_key IN ('cvic','daystar')), series TEXT NOT NULL CHECK(series IN ('stage','flow','daily')), observed_at TEXT NOT NULL, value REAL NOT NULL, PRIMARY KEY(source_key,series,observed_at)) WITHOUT ROWID;`
+
+Seeded directly from verified HydroServer observations: Diversion 47 paired hourly readings, Daystar 48 pairs (190 individual observations). Existing station history and firmware tables are untouched. Authorized history requests merge stored rows with live observations, writing only new or changed values; when the upstream request fails the stored state readings remain visible and labeled. The 48-hour raw tables are expanded by default. No fake zero values or interpolation. This small dedicated cache supersedes the earlier no-storage design; no new scheduled task or firmware change.
