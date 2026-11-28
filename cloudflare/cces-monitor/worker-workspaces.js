@@ -236,7 +236,7 @@ button.workspace-card:hover{border-color:var(--aqua);box-shadow:0 2px 8px #18364
 <div class="workspace-tools"><button type="button" data-view="home">← Overview</button><button type="button" id="client-lift-tab" aria-current="page">Stations &amp; alarms</button><button type="button" id="client-pump-tab">Pump diagnostics</button></div><section class="hero"><div><div class="eyebrow">CLIENT · MONITORING</div><h1 id="client-title">Client workspace</h1><p class="lift-intro">Each station contains its assigned instruments, current readings and historical data.</p></div><button class="refresh" id="refresh">Refresh status</button></section>
 <div id="banner"></div><section class="stats"><div class="stat"><span>Stations</span><strong id="total">—</strong></div><div class="stat"><span>Normal</span><strong id="normal">—</strong></div><div class="stat"><span>Active alarms</span><strong id="alarms" style="color:var(--red)">—</strong></div><div class="stat"><span>Offline</span><strong id="offline" style="color:var(--amber)">—</strong></div></section>
 <section><div class="sectionhead"><div><h2>Monitoring stations</h2><span id="updated"></span></div><div class="filters"><label><span class="sr-only">Search stations</span><input id="station-search" type="search" placeholder="Search stations" aria-label="Search stations"></label><select id="site-filter" hidden aria-hidden="true"><option value="">All stations</option></select></div></div><div class="grid" id="stations"></div></section>
-<section id="history" class="history" aria-live="polite"><div class="history-head"><div><div class="eyebrow">Station details</div><h2 id="history-title">Recent readings</h2></div><div class="history-actions"><label class="range">Period <select id="history-range"><option value="24">24 hours</option><option value="168">7 days</option><option value="720">30 days</option></select></label><button type="button" id="export-readings">Download CSV</button><button type="button" class="link" id="close-history">Close</button></div></div><div id="history-content"></div></section>
+<section id="history" class="history" aria-live="polite"><div class="history-head"><div><div class="eyebrow">Station details</div><h2 id="history-title">Recent readings</h2></div><div class="history-actions"><label class="range">Period <select id="history-range"><option value="24">24 hours</option><option value="48">48 hours</option><option value="168">7 days</option><option value="720">30 days</option></select></label><button type="button" id="export-readings">Download CSV</button><button type="button" class="link" id="close-history">Close</button></div></div><div id="history-content"></div></section>
 <div class="footer">Data reflects reports received by the gateway. Loss of radio, power or internet can delay alarms. Keep the facility's local alarm and operating procedures in place.</div></section>
 <section id="pumps-view" hidden><div class="workspace-tools"><button type="button" data-view="home">← Overview</button><button type="button" id="pump-lift-tab">Stations &amp; alarms</button><button type="button" aria-current="page">Pump diagnostics</button></div><div class="eyebrow" id="pump-client-title">CLIENT · PUMP DIAGNOSTICS</div><h1>Pump diagnostics</h1><p class="lift-intro">Compare the two motors using run feedback, accumulated runtime, starts, faults and measured phase currents. The existing alarm contact does not identify which motor ran or why it stopped.</p><div class="diagnostic-toolbar"><label>Station <select id="pump-station" aria-label="Station for pump diagnostics"></select></label><label>Period <select id="pump-range"><option value="24">24 hours</option><option value="168" selected>7 days</option><option value="720">30 days</option></select></label><button type="button" id="pump-refresh">Refresh diagnostics</button></div><div id="pump-results" aria-live="polite"></div><section class="diagnostic-guide"><h2>Signals needed to solve this</h2><ol><li><b>Run feedback for each pump</b> from its contactor auxiliary or controller output: proves whether Pump 2 is commanded and actually energized.</li><li><b>Persistent runtime and start counters for each pump</b> from the controller or gateway: compares duty accurately even when a cycle is shorter than the reporting interval.</li><li><b>Individual fault or overload contacts</b>: ties a trip to the motor instead of the shared high-level alarm.</li><li><b>Phase A/B/C current under load</b> for each three-phase motor, if applicable: shows an imbalance or loss of current. Voltage, overload history and onsite electrical testing are still needed to determine a cause.</li></ol><p>Do not infer motor runtime from five-minute status snapshots. A pump can start and stop between reports.</p></section></section></main>
 <script>
@@ -256,20 +256,38 @@ function formatChannel(c,v){if(v==null)return '—';if(c.kind==='boolean')return
 
 const externalCache=new Map();
 function externalSources(st){return Array.isArray(st.external_sources)?st.external_sources:[]}
-function externalInstrument(st,g){
+function stateHistoryRequest(st,g,hours,force=false){
+ const key=st.id+'/'+g.key+'/'+hours,now=Date.now();let cached=externalCache.get(key);
+ if(force||!cached||now-cached.at>300000){
+  cached={at:now,promise:request('/api/client-state-history?station='+encodeURIComponent(st.id)+'&source='+encodeURIComponent(g.key)+'&hours='+hours).catch(()=>({state:'unavailable',detail:'State feed could not be reached'}))};externalCache.set(key,cached)
+ }
+ return cached.promise
+}
+function stateHourlyRows(data){
+ const rows=new Map();for(const [key,field] of [['stage','height_ft'],['flow','discharge_cfs']]){
+  for(const r of data[key]?.rows||[]){if(!rows.has(r.observed_at))rows.set(r.observed_at,{observed_at:r.observed_at,height_ft:null,discharge_cfs:null});rows.get(r.observed_at)[field]=r.value}
+ }
+ return [...rows.values()].sort((a,b)=>a.observed_at.localeCompare(b.observed_at))
+}
+function appendStateHourlyTable(container,data,hours){
+ const rows=stateHourlyRows(data),details=el('details'),summary=el('summary','','Raw hourly readings · '+rows.length+' timestamps · '+hours+' hours');details.append(summary);
+ if(!rows.length){details.append(el('p','workspace-source','No hourly readings returned. Missing data are not estimated.'));container.append(details);return}
+ details.append(el('p','workspace-source','Published state gauge height and discharge; matched by exact observation time. Blank values indicate no observation.'));
+ const wrap=el('div','readings-table'),table=el('table'),head=el('tr');for(const title of ['Observed · MT','Raw gauge height · ft','Discharge · cfs'])head.append(el('th','',title));table.append(head);
+ for(const r of rows.slice().reverse()){const tr=el('tr');for(const v of [stamp(r.observed_at),r.height_ft??'—',r.discharge_cfs??'—'])tr.append(el('td','',String(v)));table.append(tr)}wrap.append(table);details.append(wrap);
+ const btn=el('button','workspace-button','Download raw height + cfs CSV');btn.type='button';btn.onclick=()=>{const csv=[['observed_at_utc','raw_gauge_height_ft','discharge_cfs'],...rows.map(r=>[r.observed_at,r.height_ft??'',r.discharge_cfs??''])].map(r=>r.join(',')).join(String.fromCharCode(13,10));const u=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),a=el('a');a.href=u;a.download='utah-gauge-'+data.station_id+'-'+hours+'h-hourly.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)};details.append(btn);container.append(details)
+}
+function externalInstrument(st,g,show48=true){
  const box=el('div','linked-instrument'),status=el('p','workspace-source','Checking state gauge…');
  box.append(el('b','',g.name),el('small','','Utah Division of Water Rights · external diversion telemetry'),status);
  const link=el('a','workspace-button','Open Utah Water Rights map');link.href=g.source_url;link.target='_blank';link.rel='noopener noreferrer';
  const refresh=el('button','workspace-button','Refresh state reading');refresh.type='button';
  const tools=el('div','workspace-tools');tools.append(refresh,link);box.append(tools);
- const key=st.id+'/'+g.key;
+ const history=el('div','linked-history');if(show48)box.append(history);
  const load=async(force=false)=>{
-  const now=Date.now();let cached=externalCache.get(key);
-  if(force||!cached||now-cached.at>300000){
-   cached={at:now,promise:request('/api/client-state-history?station='+encodeURIComponent(st.id)+'&source='+encodeURIComponent(g.key)+'&hours=0').catch(()=>({state:'unavailable',detail:'State feed could not be reached'}))};externalCache.set(key,cached)
-  }
   refresh.disabled=true;
-  const data=await cached.promise;refresh.disabled=false;status.replaceChildren();
+  const [data,recent]=await Promise.all([stateHistoryRequest(st,g,0,force),show48?stateHistoryRequest(st,g,48,force):Promise.resolve(null)]);
+  refresh.disabled=false;status.replaceChildren();
   if(data.station_id){
    status.append(el('small','','State station '+data.station_id+' · '+data.station_name));
    for(const [k,label,unit] of [['flow','Hourly discharge','cfs'],['stage','Hourly gauge height','ft'],['daily','Daily mean discharge','cfs']]){
@@ -278,6 +296,7 @@ function externalInstrument(st,g){
     else status.append(el('small','',label+': '+(series?.state==='empty'?'No source readings':'Source unavailable')));
    }
   }else status.append(el('b','','Awaiting verified state reading'),el('small','',data.detail||'Source unavailable'));
+  if(show48){history.replaceChildren(el('h3','','Last 48 hours'));if(recent?.station_id){const charts=el('div','trend-grid');for(const [k,label,unit,color] of [['stage','Raw gauge height','ft','#237c72'],['flow','Discharge','cfs','#285e78']]){const series=recent[k];if(series?.state==='unavailable')charts.append(el('p','workspace-alert',label+': source unavailable'));else charts.append(trendChart((series?.rows||[]).map(r=>({received_at:r.observed_at,value:r.value})),'value',label,color,{report_interval_minutes:60},48,unit))}history.append(charts);appendStateHourlyTable(history,recent,48)}else history.append(el('p','workspace-alert','48-hour state history unavailable'))}
  };
  refresh.onclick=()=>load(true);load();return box
 }
@@ -287,7 +306,7 @@ const card=el('article','card'),top=el('div','cardtop');top.append(el('span','ey
 if(profile){card.append(el('small','',profile.category+(profile.model?' · '+profile.model:'')))}const values=readValues({measurements_json:station.latest_measurements});const items=profile?[['Last report',stamp(station.last_seen_at)],...profile.channels.filter(c=>!meshLinks(station).length||!['distance_ft','stage_ft'].includes(c.key)).map(c=>[c.label,formatChannel(c,values[c.key])]),...(station.latest_level!=null?[['Legacy level (as reported)',station.latest_level]]:[]),...(station.latest_battery!=null?[['Legacy battery (as reported)',station.latest_battery]]:[]),...(profile.alarm_enabled?[['Alarm',active?'Active':station.commissioned?'Clear':'Not reported']]:[])]:[['Last report',stamp(station.last_seen_at)],['Level',station.latest_level??'—'],['Battery',station.latest_battery??'—']];const metrics=el('div',profile?'metrics station-measurements':'metrics three');for(const [title,value] of items){const block=el('div');block.append(el('span','',title),el('b','',String(value)));metrics.append(block)}card.append(metrics);for(const m of meshLinks(station)){
  const box=el('div','linked-instrument');box.append(el('b','',m.long_name+' · '+m.sensor_model),el('small','',m.node_id+' · '+(m.water_at?meshFormat(m.water_at):'No water report')));
  const grid=el('div','station-measurements metrics');for(const [label,val] of [['Sensor distance',meshDistance(m)],['Stage',meshStage(m)],['Battery',m.battery_percent==null?'—':m.battery_percent+'%'],['Battery report',m.battery_at?meshFormat(m.battery_at):'—']]){const item=el('div');item.append(el('span','',label),el('b','',val));grid.append(item)}box.append(grid);card.append(box)
- }for(const g of externalSources(station))card.append(externalInstrument(station,g));const tools=el('div','tools'),more=el('button','link','Explore data →');more.onclick=()=>showReadings(station);tools.append(more);card.append(tools);wrap.append(card)}
+ }for(const g of externalSources(station))card.append(externalInstrument(station,g));const tools=el('div','tools'),more=el('button','link','Explore data →');more.onclick=()=>{if(externalSources(station).length)$('#history-range').value='48';showReadings(station)};tools.append(more);card.append(tools);wrap.append(card)}
 if(!shown)wrap.append(el('div','empty',scopedStations().length?'No stations match these filters.':'No stations configured for this client yet. Administrators can add stations in Setup.'));
 $('#total').textContent=scopedStations().length;$('#normal').textContent=normal;$('#alarms').textContent=alarm;$('#offline').textContent=offline;$('#updated').textContent='Updated '+new Date().toLocaleTimeString();
 const banner=$('#banner');banner.replaceChildren();if(alarm||offline)banner.append(el('div','notice',alarm+' active alarm(s), '+offline+' station(s) offline. Confirm conditions onsite.'));else if(scopedStations().length&&!scopedStations().some(stationLive))banner.append(el('div','notice',scopedStations().length+' station(s) configured · awaiting first gateway reports.'));
@@ -758,9 +777,9 @@ async function showLinkedHistory(station,hours,content){
 async function showStateHistory(station,hours,content){
  const area=el('section','linked-history');area.append(el('h2','','Utah state diversion telemetry'),el('p','workspace-source','HydroServer source values; hourly raw discharge and gauge height, daily provisional discharge. Independent of CCES radio and HOBO records.'));content.append(area);
  for(const g of externalSources(station)){
-  const sec=el('div','linked-instrument');sec.append(externalInstrument(station,g));area.append(sec);
+  const sec=el('div','linked-instrument');sec.append(externalInstrument(station,g,false));area.append(sec);
   try{
-   const data=await request('/api/client-state-history?station='+encodeURIComponent(station.id)+'&source='+encodeURIComponent(g.key)+'&hours='+hours);
+   const data=await stateHistoryRequest(station,g,hours);if(!data.station_id)throw Error(data.detail||'State data unavailable');
    if(selectedStation?.id!==station.id||Number($('#history-range').value)!==hours)return;
    const charts=el('div','trend-grid'),csvRows=[];
    for(const [key,label,unit,interval,color] of [['flow','Hourly discharge','cfs',60,'#285e78'],['stage','Hourly gauge height','ft',60,'#237c72'],['daily','Daily mean discharge','cfs',1440,'#8e6541']]){
@@ -769,7 +788,7 @@ async function showStateHistory(station,hours,content){
     else charts.append(trendChart(rows,'value',label,color,{report_interval_minutes:interval},hours,unit));
     for(const r of stream?.rows||[])csvRows.push([data.station_id,key,unit,r.observed_at,r.value]);
    }
-   sec.append(charts);
+   sec.append(charts);appendStateHourlyTable(sec,data,hours);
    const btn=el('button','workspace-button','Download state gauge CSV');btn.type='button';btn.disabled=!csvRows.length;btn.onclick=()=>{
     const rows=[['state_station_id','series','units','observed_at_utc','value'],...csvRows];
     const blob=new Blob([rows.map(r=>r.join(',')).join(String.fromCharCode(13,10))],{type:'text/csv;charset=utf-8'}),u=URL.createObjectURL(blob),a=el('a');a.href=u;a.download='utah-gauge-'+data.station_id+'-'+hours+'h.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)
@@ -1570,12 +1589,12 @@ if (path === '/api/me' && method === 'GET') return json(actor);
     if(!st||!mayAccess(actor,st.client_id))return fail('Not found',404);
     const e=await env.DB.prepare('SELECT source_key FROM station_external_sources WHERE station_id=? AND source_key=?').bind(stationId,key).first();
     if(!e||!UTAH_GAUGES[key])return fail('Not found',404);
-    if(path==='/api/client-state-history'){const h=url.searchParams.get('hours')??'0';if(!['0','24','168','720'].includes(h))return fail('Invalid history range',400);return json({source:key,...await readStateHistory(key,Number(h))});}
+    if(path==='/api/client-state-history'){const h=url.searchParams.get('hours')??'0';if(!['0','24','48','168','720'].includes(h))return fail('Invalid history range',400);return json({source:key,...await readStateHistory(key,Number(h))});}
     return json({source:key,...await readUtahGauge(key)});
   }
   if(path==='/api/client-mesh'&&method==='GET'){
     const stationId=url.searchParams.get('station'),hours=Number(url.searchParams.get('hours')||24);
-    if(![24,168,720].includes(hours))return fail('Choose 24 hours, 7 days or 30 days');
+    if(![24,48,168,720].includes(hours))return fail('Choose 24 or 48 hours, 7 days or 30 days');
     const st=await env.DB.prepare('SELECT client_id FROM stations WHERE id=?').bind(stationId).first();
     if(!st||!mayAccess(actor,st.client_id))return fail('Not found',404);
     const links=await env.DB.prepare('SELECT m.node_num,m.node_id,m.long_name FROM station_mesh_links l JOIN mesh_stations m ON m.node_num=l.node_num WHERE l.station_id=? ORDER BY m.long_name').bind(stationId).all();
@@ -1591,7 +1610,7 @@ if (path === '/api/me' && method === 'GET') return json(actor);
   if (path === '/api/readings' && method === 'GET') {
     const stationId = url.searchParams.get('station');
     const hours = Number(url.searchParams.get('hours') || 24);
-    if (![24, 168, 720].includes(hours)) return fail('Choose 24 hours, 7 days or 30 days');
+    if (![24, 48, 168, 720].includes(hours)) return fail('Choose 24 or 48 hours, 7 days or 30 days');
     const station = await env.DB.prepare('SELECT client_id FROM stations WHERE id=?').bind(stationId).first();
     if (!station || !mayAccess(actor, station.client_id)) return fail('Not found', 404);
     const cutoff = new Date(Date.now() - hours * 3_600_000).toISOString();
