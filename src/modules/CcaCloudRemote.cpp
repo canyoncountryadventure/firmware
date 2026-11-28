@@ -18,6 +18,7 @@
 #include <freertos/task.h>
 #include <mbedtls/md.h>
 #include <memory>
+#include <atomic>
 extern void esp32FieldDiagFormat(char *out, size_t outSize);
 extern void esp32FieldDiagEvent(uint8_t subsystem, uint8_t operation, uint32_t error);
 extern String ccaHeltecGatewaySupervisorHealthNote();
@@ -45,8 +46,8 @@ size_t dmCount = 0;
 uint32_t dmRevision = 0;
 bool otaAvailable = false;
 bool verboseHealth = false;
-bool requestedHealth = false;
-bool requestedSync = false;
+std::atomic<bool> requestedHealth{false};
+std::atomic<bool> requestedSync{false};
 bool forcedSyncUsed = false;
 uint32_t lastForcedSync = 0;
 uint16_t preventiveHours = 12;
@@ -576,13 +577,13 @@ int32_t CcaCloudRemote::runOnce()
         }
     }
     const uint32_t failure = CcaTlsMemory::lastFailureSequence();
-    const bool urgent = requestedHealth;
-    if (healthPolicy.due(now, failure, urgent) && CcaTlsMemory::canAttempt(2)) {
-        const bool full = healthPolicy.fullDue(now, failure, verboseHealth, urgent);
+    const bool urgent = requestedHealth.load();
+    if (healthPolicy.due(now, failure, urgent, verboseHealth) && CcaTlsMemory::canAttempt(2)) {
+        const bool full = healthPolicy.fullDue(now, failure, verboseHealth, requestedHealth.exchange(false));
         healthPolicy.begin(now);
         const bool accepted = postHealth(full);
         healthPolicy.finish(millis(), accepted, full, failure);
-        if (accepted) requestedHealth = false;
+        if (!accepted && urgent) requestedHealth = true;
     } else if (!configDue && transportEvidence.configFailures >= 2 &&
                (!lastProbeMs || !Throttle::isWithinTimespanMs(lastProbeMs, CONFIG_INTERVAL_MS)) && CcaTlsMemory::canAttempt(4)) {
         lastProbeMs = now;

@@ -35,6 +35,9 @@
 #include "mesh/generated/meshtastic/config.pb.h"
 #include "meshUtils.h"
 #include "modules/Modules.h"
+#if defined(ARCH_ESP32) && defined(HELTEC_V4) && HAS_WIFI
+#include "modules/CcaCloudRemote.h"
+#endif
 #include "sleep.h"
 #include "target_specific.h"
 #include <memory>
@@ -1186,13 +1189,17 @@ void loop()
 #if defined(ARCH_ESP32) && defined(HELTEC_V4)
     static const uint32_t heltecFieldBootMs = millis();
     static bool heltecScheduledRebootArmed = true;
-    if (heltecScheduledRebootArmed &&
-        (uint32_t)(millis() - heltecFieldBootMs) >= (12UL * 60UL * 60UL * 1000UL)) {
+#if HAS_WIFI
+    const uint32_t heltecPreventiveMs=CcaCloudRemote::preventiveRebootMs();
+#else
+    const uint32_t heltecPreventiveMs=12UL*60UL*60UL*1000UL;
+#endif
+    if (heltecScheduledRebootArmed && heltecPreventiveMs && rebootAtMsec==0 &&
+        (uint32_t)(millis() - heltecFieldBootMs) >= heltecPreventiveMs) {
         heltecScheduledRebootArmed = false;
         esp32FieldDiagEvent(5, 1, 0);
-        LOG_WARN("Heltec V4: 12-hour preventive reboot due");
-        if (rebootAtMsec == 0)
-            rebootAtMsec = millis() + 5000UL;
+        LOG_WARN("Heltec V4: configured preventive reboot due");
+        rebootAtMsec = millis() + 5000UL;
     }
 #endif
 

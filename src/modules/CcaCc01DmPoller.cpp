@@ -18,12 +18,15 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <esp_heap_caps.h>
+#include <esp_system.h>
 namespace {
 constexpr uint32_t CC01_POLL_NODE = 1695962694UL;
 constexpr uint32_t MATHESON_POLL_NODE = 2004386937UL;
 constexpr uint32_t MILL_CREEK_POLL_NODE = 1683604927UL;
 constexpr uint32_t PACK_CREEK_POLL_NODE = 1949224949UL;
 portMUX_TYPE scheduleLock = portMUX_INITIALIZER_UNLOCKED;
+portMUX_TYPE diagLock = portMUX_INITIALIZER_UNLOCKED;
 
 bool validPollIntervalMinutes(uint32_t minutes)
 {
@@ -226,6 +229,97 @@ bool HoboHttpGatewayModule::isConfiguredPollReply(uint32_t from) const
         configuredPolls[configuredPollActive].phase != ConfiguredPollPhase::Done;
 }
 
+bool HoboHttpGatewayModule::sendGatewayReply(uint32_t to,uint8_t channel,const char *text)
+{
+    if(!text||!to||!router||!service) return false;
+    size_t n=strlen(text);
+    if(!n||n>200) return false;
+    auto *p=router->allocForSending();
+    if(!p)return false;
+    memcpy(p->decoded.payload.bytes,text,n);p->decoded.payload.size=n;
+    p->decoded.portnum=meshtastic_PortNum_TEXT_MESSAGE_APP;
+    p->decoded.want_response=false;p->to=to;p->channel=channel;p->want_ack=true;
+    p->priority=meshtastic_MeshPacket_Priority_RELIABLE;
+    service->sendToMesh(p,RX_SRC_LOCAL,true);
+    return true;
+}
+cca_v14_diag::Snapshot HoboHttpGatewayModule::diagnosticSnapshot() const
+{
+    cca_v14_diag::Snapshot s{};
+    s.boot=CcaTlsMemory::bootNumber();s.uptime=millis()/1000UL;s.config=CcaCloudRemote::configVersion();
+    s.queue=const_cast<HoboHttpGatewayModule*>(this)->healthQueueUsed();
+    s.reset=static_cast<int>(esp_reset_reason());s.ip=WiFi.isConnected();s.rssi=WiFi.RSSI();
+    const auto &net=CcaCloudRemote::networkEvidence();
+    s.configHttp=net.configStatus;s.healthHttp=net.healthStatus;s.legacyHttp=net.legacyStatus;s.probeHttp=net.probeStatus;
+    const uint32_t caps=MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT;
+    s.free=heap_caps_get_free_size(caps);s.largest=heap_caps_get_largest_free_block(caps);
+    s.minimum=heap_caps_get_minimum_free_size(caps);s.psram=heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+    s.allocator=CcaTlsAllocator::active();s.allocations=CcaTlsAllocator::externalAllocations();
+    s.fallbacks=CcaTlsAllocator::internalFallbacks();s.failures=CcaTlsAllocator::allocationFailures();
+    auto last=CcaTlsMemory::lastFailureRecord();s.lastFailure=last.sequence;s.lastHttp=last.http;s.tlsError=last.tls;s.socketError=last.socketError;
+    char full[530]={};
+    esp32FieldDiagFormat(full,sizeof(full));
+    const char *p=strstr(full,"Prev event:");
+    if(p) {
+        p+=11;while(*p==' ')++p;
+        size_t n=strcspn(p,"\r\n|");if(n>24)n=24;
+        memcpy(s.previous,p,n);
+    }
+    for(size_t i=0;i<autoFallback.watches.size();++i)if(autoFallback.isEnabled(i))++s.enabled;
+    for(size_t i=0;i<CONFIGURED_POLL_PERSISTENT_SLOTS;++i)if(configuredPolls[i].node)++s.scheduled;
+    return s;
+}
+bool HoboHttpGatewayModule::queueGatewayDiag(uint32_t to,uint8_t channel,const cca_v14_diag::Snapshot &s,uint8_t page)
+{
+    char first[cca_v14_diag::CAPACITY]={},second[cca_v14_diag::CAPACITY]={};
+    if(!cca_v14_diag::page1(s,first,sizeof(first))||!cca_v14_diag::page2(s,second,sizeof(second)))return false;
+    const uint32_t now=millis();
+    portENTER_CRITICAL(&diagLock);
+    bool ok=!diagTarget && (page!=0||!diagRequested||uint32_t(now-lastDiagMs)>=10000UL);
+    if(ok) {
+        diagTarget=to;diagChannel=channel;diagQueuedMs=now;diagNext=0;diagCount=page?1:2;
+        memcpy(diagPages[0],page==2?second:first,sizeof(first));
+        memcpy(diagPages[1],second,sizeof(second));lastDiagMs=now;diagRequested=true;
+    }
+    portEXIT_CRITICAL(&diagLock);
+    if(ok)setIntervalFromNow(0);
+    return ok;
+}
+void HoboHttpGatewayModule::serviceGatewayDiag()
+{
+    const uint32_t now=millis();
+    if(cc01HasDmSent && uint32_t(now-cc01LastDmSendMs)<CC01_DM_SPACING_MS)return;
+    uint32_t target=0;uint8_t channel=0;char page[cca_v14_diag::CAPACITY]={};
+    portENTER_CRITICAL(&diagLock);
+    if(diagTarget&&uint32_t(now-diagQueuedMs)>30000UL)diagTarget=0;
+    if(diagTarget) {target=diagTarget;channel=diagChannel;memcpy(page,diagPages[diagNext],sizeof(page));}
+    portEXIT_CRITICAL(&diagLock);
+    if(target&&sendGatewayReply(target,channel,page)) {
+        portENTER_CRITICAL(&diagLock);
+        if(++diagNext>=diagCount)diagTarget=0;
+        portEXIT_CRITICAL(&diagLock);
+        cc01LastDmSendMs=now;cc01HasDmSent=true;
+    }
+}
+String HoboHttpGatewayModule::scheduledStatusText() const
+{
+    String s="SCHED rev"+String(scheduleState.revision)+(scheduleState.dirty?" local pending":" synced");
+    if(scheduleConflict)s+=" CONFLICT";
+    if(scheduleStorageError)s+=" SAVE ERR";
+    for(size_t i=0;i<CONFIGURED_POLL_PERSISTENT_SLOTS;++i) {
+        const auto &p=configuredPolls[i];
+        s+="\n"+String(i+1)+":";
+        if(!p.node){s+="OFF";continue;}
+        s+="!"+String(p.node,HEX)+" "+String(p.intervalMinutes)+"m "+(p.mode==ConfiguredPollMode::Read?"R":p.mode==ConfiguredPollMode::Water?"W":"B");
+        if(p.started){const uint32_t elapsed=millis()-p.lastPollMs,interval=uint32_t(p.intervalMinutes)*60000UL;s+=" due"+String(elapsed>=interval?0:(interval-elapsed)/1000UL)+"s";}
+    }
+    return s;
+}
+String HoboHttpGatewayModule::compactDmStatus() const
+{
+    unsigned n=0;for(size_t i=0;i<autoFallback.watches.size();++i)if(autoFallback.isEnabled(i))++n;
+    return "AUTO DM "+String(autoFallback.enabled?"ON":"OFF")+" streams "+String(n)+"; "+scheduledStatusText();
+}
 bool HoboHttpGatewayModule::saveSchedule(const cca_v14_schedule::State &state)
 {
     Preferences p;
@@ -253,6 +347,7 @@ void HoboHttpGatewayModule::serviceScheduledConfig()
 {
     // Never retarget an in-flight request. The existing bounded job finishes first.
     if(configuredPollActive>=0) return;
+    if(scheduleStorageError && uint32_t(millis()-scheduleLastSaveFail)<60000UL) return;
     if(!scheduleLoaded) {
         cca_v14_schedule::State stored;
         Preferences p;
@@ -288,7 +383,7 @@ void HoboHttpGatewayModule::serviceScheduledConfig()
     }
     if(!apply) return;
     if(!saveSchedule(next)) {
-        scheduleStorageError=true;
+        scheduleStorageError=true;scheduleLastSaveFail=millis();
         if(local) {
             portENTER_CRITICAL(&scheduleLock);
             scheduleEditQueued=false;
@@ -746,6 +841,78 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
         return;
     }
 #endif
+    // V14 control messages use the same decoded direct PKI/LongFast trust boundary.
+    if(text=="HELP") {
+        sendGatewayReply(sender,mp.channel,"V14 HELP: DIAG [1|2], STATUS, NET, MEM, SYNC, REBOOT; AUTO DM <station> <interval|OFF>, AUTO DM STATUS, DM STATUS <station>; POLL <station> [READ|WATER|BOTH]; SCHED STATUS or SCHED <1-4> ...");
+        return;
+    }
+    if(text=="DIAG"||text=="CRASHLOG"||text.startsWith("DIAG ")||text.startsWith("CRASHLOG ")) {
+        const int space=text.indexOf(' ');String arg=space<0?String(""):text.substring(space+1);arg.trim();
+        if(arg=="3"){sendGatewayReply(sender,mp.channel,"DIAG now has two pages. Full retained trace: Cloudflare dashboard.");return;}
+        if(arg.length()&&arg!="1"&&arg!="2"){sendGatewayReply(sender,mp.channel,"Use DIAG, DIAG 1 or DIAG 2.");return;}
+        const uint8_t page=arg=="1"?1:arg=="2"?2:0;
+        if(!queueGatewayDiag(sender,mp.channel,diagnosticSnapshot(),page))
+            sendGatewayReply(sender,mp.channel,"DIAG busy; retry in 10s.");
+        else CcaCloudRemote::requestHealth();
+        return;
+    }
+    if(text=="STATUS"||text=="NET"||text=="MEM") {
+        const auto s=diagnosticSnapshot();char out[cca_v14_diag::CAPACITY]={};
+        if(text=="STATUS")cca_v14_diag::page1(s,out,sizeof(out));
+        else if(text=="MEM")cca_v14_diag::page2(s,out,sizeof(out));
+        else snprintf(out,sizeof(out),"NET V14 IP%d RSSI%d cfg%lu HTTP config%d health%d legacy%d probe%d q%lu; last TLS%d errno%d",
+             s.ip?1:0,s.rssi,(unsigned long)s.config,s.configHttp,s.healthHttp,s.legacyHttp,s.probeHttp,(unsigned long)s.queue,s.tlsError,s.socketError);
+        sendGatewayReply(sender,mp.channel,out);return;
+    }
+    if(text=="SYNC") {
+        const bool ok=CcaCloudRemote::requestSync();
+        if(ok)CcaCloudRemote::requestHealth();
+        sendGatewayReply(sender,mp.channel,ok?"Config sync queued; subject to Wi-Fi/retry gate.":"SYNC pending or cooldown (60s).");return;
+    }
+    if(text=="SCHED"||text=="SCHED STATUS") {
+        sendGatewayReply(sender,mp.channel,scheduledStatusText().c_str());return;
+    }
+    if(text.startsWith("SCHED ")) {
+        String request=text.substring(6);request.trim();
+        const int sp=request.indexOf(' ');
+        if(sp!=1||request[0]<'1'||request[0]>'4') {sendGatewayReply(sender,mp.channel,"SCHED <1-4> <station> <interval> READ|WATER|BOTH, or SCHED <1-4> OFF");return;}
+        const uint8_t slot=uint8_t(request[0]-'1');request=request.substring(2);request.trim();
+        cca_v14_schedule::Slot value;
+        if(request!="OFF") {
+            String mode=popPollToken(request),interval=popPollToken(request);
+            uint16_t mins=0;
+            if(interval=="15MIN"||interval=="15M")mins=15;
+            else if(interval=="30MIN"||interval=="30M")mins=30;
+            else if(interval=="45MIN"||interval=="45M")mins=45;
+            else if(interval=="1HR"||interval=="1H"||interval=="60MIN")mins=60;
+            else if(interval=="3HR"||interval=="3H"||interval=="180MIN")mins=180;
+            else if(interval=="6HR"||interval=="6H"||interval=="360MIN")mins=360;
+            else if(interval=="12HR"||interval=="12H"||interval=="720MIN")mins=720;
+            else if(interval=="24HR"||interval=="24H"||interval=="1440MIN")mins=1440;
+            const uint32_t node=pollNodeForName(request);
+            if(!node||!mins||(mode!="READ"&&mode!="WATER"&&mode!="BOTH")) {
+                sendGatewayReply(sender,mp.channel,"Invalid station, interval or mode. Try SCHED 1 MILL 3HR READ.");return;
+            }
+            value={node,mins,static_cast<uint8_t>(mode=="READ"?0:mode=="WATER"?1:2),0};
+        }
+        const bool ok=queueScheduleEdit(slot,value);
+        sendGatewayReply(sender,mp.channel,ok?"SCHED change queued; applies when active radio job finishes. See SCHED STATUS.":"SCHED rejected: busy, unsupported mode or duplicate sensor.");
+        if(ok)setIntervalFromNow(0);return;
+    }
+    if(text.startsWith("DM STATUS ")) {
+        String name=text.substring(10);name.trim();uint32_t node=pollNodeForName(name);
+        String out="DM !"+String(node,HEX);
+        const uint32_t now=millis();bool found=false;
+        for(size_t i=0;i<autoFallback.watches.size();++i) {
+            const auto &w=autoFallback.watches[i];if(w.node!=node)continue;found=true;
+            out+="\n"+String(w.kind==cca_auto_fallback::Kind::Water?"W":"R")+" "+(autoFallback.isEnabled(i)?"ON ":"OFF ")+String(autoFallback.intervalMinutes(i))+"m";
+            out+=" A:"+(w.lastAutoMs?String((now-w.lastAutoMs)/1000UL):String("-"));
+            out+=" Q:"+(w.attempted?String((now-w.lastAttemptMs)/1000UL):String("-"));
+            out+=" R:"+(recentDmValid[i]?String((now-recentDmMs[i])/1000UL):String("-"));
+        }
+        if(!found)out="DM STATUS: unknown station";else out+=" ages sec";
+        sendGatewayReply(sender,mp.channel,out.c_str());return;
+    }
     // Deliberately accept gateway control DMs from ANY radio with a
     // correctly addressed, decoded PKI or LongFast message. This is an
     // operator-requested trust model; no stored sender allowlist is used.

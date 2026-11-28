@@ -69,6 +69,10 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -I. test/test_heltec_v14/test_schedule.cpp -o /tmp/test_v14_schedule
           /tmp/test_v14_schedule
+      - name: Test V14 compact diagnostics and wire budget
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -I. test/test_heltec_v14/test_diag.cpp -o /tmp/test_v14_diag
+          /tmp/test_v14_diag
       - name: Test packet-safe diagnostic replies
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -I. test/test_heltec_v13/test_diagnostic_text.cpp -o /tmp/test_diagnostic_text

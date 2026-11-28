@@ -62,6 +62,7 @@ String json(size_t history = HISTORY);
 String currentHeapJson();
 uint32_t bootNumber();
 uint32_t lastFailureSequence();
+Record lastFailureRecord();
 
 class Scope
 {

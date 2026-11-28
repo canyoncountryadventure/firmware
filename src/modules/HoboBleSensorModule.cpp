@@ -1117,6 +1117,10 @@ ProcessMessage HoboBleSensorModule::handleReceived(const meshtastic_MeshPacket &
         return ProcessMessage::CONTINUE;
 
     if (strcmp(command, "DIAG") == 0 || strcmp(command, "CRASHLOG") == 0) {
+#if HOBO_HTTP_GATEWAY_ENABLED
+        // V14 gateway owns DIAG delivery and queues both pages with radio pacing.
+        if (hoboHttpGatewayModule) return ProcessMessage::CONTINUE;
+#endif
         char diagnostic[700] = {};
         char reply[cca_diagnostic_text::MAX_REPLY_BYTES + 1] = {};
         esp32FieldDiagFormat(diagnostic, sizeof(diagnostic));

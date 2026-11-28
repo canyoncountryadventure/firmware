@@ -13,11 +13,11 @@ struct CcaV14HealthPolicy {
         return !fullSent || verbose || requested || failure != acknowledgedFailure ||
                uint32_t(now - lastFull) >= FULL_MS;
     }
-    bool due(uint32_t now, uint32_t failure, bool requested) const {
+    bool due(uint32_t now, uint32_t failure, bool requested, bool verbose = false) const {
         if (!attempted) return true;
         if (uint32_t(now - lastAttempt) < RETRY_MS) return false;
         return retry || !succeeded || requested || failure != acknowledgedFailure ||
-               uint32_t(now - lastSuccess) >= HEARTBEAT_MS;
+               uint32_t(now - lastSuccess) >= (verbose ? 300000UL : HEARTBEAT_MS);
     }
     void begin(uint32_t now) { attempted = true; lastAttempt = now; }
     void finish(uint32_t now, bool ok, bool full, uint32_t failure) {

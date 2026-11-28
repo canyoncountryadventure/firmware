@@ -40,6 +40,7 @@
 #include "AutoFallbackPolicy.h"
 #include "HourlyRescueBatch.h"
 #include "CcaV14Schedule.h"
+#include "CcaV14Diag.h"
 
 #include <cstdint>
 
@@ -51,6 +52,7 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     // Bounded, read-only snapshot of actual local auto-DM watchdog + poll slots.
     String autoDmSnapshotJson() const;
     String compactDmStatus() const;
+    String scheduledStatusText() const;
     uint32_t healthCycles() const { return healthLoopCycles; }
     uint32_t healthHttpAttempts() const { return healthPostAttempts; }
     uint32_t healthHttpAccepted() const { return uploadedJobs; }
@@ -224,6 +226,15 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     bool scheduleLoaded = false, scheduleEditQueued = false, scheduleConflict = false, scheduleStorageError = false;
     uint32_t recentDmMs[cca_auto_fallback::Policy::WATCH_COUNT] = {};
     bool recentDmValid[cca_auto_fallback::Policy::WATCH_COUNT] = {};
+    uint32_t scheduleLastSaveFail=0;
+    uint32_t diagTarget=0, diagQueuedMs=0, lastDiagMs=0;
+    uint8_t diagChannel=0, diagNext=0, diagCount=0;
+    bool diagRequested=false;
+    char diagPages[2][cca_v14_diag::CAPACITY]={};
+    void serviceGatewayDiag();
+    bool queueGatewayDiag(uint32_t to,uint8_t channel,const cca_v14_diag::Snapshot &snapshot,uint8_t page);
+    bool sendGatewayReply(uint32_t to,uint8_t channel,const char *text);
+    cca_v14_diag::Snapshot diagnosticSnapshot() const;
     void serviceScheduledConfig();
     bool queueScheduleEdit(uint8_t slot, const cca_v14_schedule::Slot &value);
     bool saveSchedule(const cca_v14_schedule::State &state);

@@ -114,8 +114,17 @@ bool gatewayControlPrefix(const meshtastic_MeshPacket *packet)
     if (cca_gateway_reboot::isCommand(packet->decoded.payload.bytes, packet->decoded.payload.size))
         return true;
     static constexpr const char *PREFIXES[] = {
-        "DM ", "AUTO ", "AUTO DM ", "FALLBACK ", "POLL ", "PAUSE ", "RESUME "};
+        "DM ", "AUTO ", "AUTO DM ", "FALLBACK ", "POLL ", "PAUSE ", "RESUME ",
+        "SCHED ", "DIAG ", "CRASHLOG "};
     const uint8_t *text = packet->decoded.payload.bytes;
+    static constexpr const char *EXACT[]={"HELP","STATUS","NET","MEM","SYNC","DIAG","CRASHLOG","SCHED"};
+    for(const char *cmd:EXACT) {
+        size_t n=strlen(cmd);
+        if(packet->decoded.payload.size!=n) continue;
+        bool match=true;
+        for(size_t i=0;i<n;++i) if(std::toupper(static_cast<unsigned char>(text[i]))!=cmd[i]) {match=false;break;}
+        if(match)return true;
+    }
     for (const char *prefix : PREFIXES) {
         const size_t length = strlen(prefix);
         if (packet->decoded.payload.size < length)
@@ -1118,6 +1127,7 @@ int32_t HoboHttpGatewayModule::runOnce()
     // V9: opt-in rescue only after 60 minutes without AUTO by default.
     // No unconditional Cottonwood or Matheson polling. LoRa still works
     // without Wi-Fi; captured DM replies queue for later upload.
+    serviceGatewayDiag();
     serviceScheduledConfig();
     pollMissingAutomatic();
     pollConfiguredStations();

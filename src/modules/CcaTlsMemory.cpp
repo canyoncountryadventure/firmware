@@ -163,6 +163,7 @@ int Client::connect(const char *host, uint16_t port, int32_t timeout)
 
 uint32_t bootNumber() { return log.boot; }
 uint32_t lastFailureSequence() { return log.lastFailure.sequence; }
+Record lastFailureRecord() { return log.lastFailure; }
 
 String currentHeapJson()
 {

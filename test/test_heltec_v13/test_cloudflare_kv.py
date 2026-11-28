@@ -5,7 +5,7 @@ cloud=(root/"src/modules/CcaCloudRemote.cpp").read_text()
 stage=(root/"src/modules/CcaRemoteOtaStage.cpp").read_text()
 worker=(root/"cloudflare/cces-mesh-remote/worker.js").read_text()
 assert "heltec-gateway-v14" in cloud
-assert "HELTEC-GATEWAY-V13" in cloud
+assert "HELTEC-GATEWAY-V14" in cloud
 for src in [cloud,stage]:
     assert "https://cces-mesh-remote.raspy-lake-a7f4.workers.dev/v10/firmware/" in src
     assert "raw.githubusercontent.com/canyoncountryadventure/firmware/" in src
@@ -33,7 +33,7 @@ assert "autoDmSnapshotJson()" in gateway
 assert "autoDmSnapshotJson() const;" in gateway_header
 for key in ["schema", "global_enabled", "minimum_missing_minutes", "clock_synchronized", "watches", "configured_polls", "last_auto_age_seconds", "last_request_age_seconds"]:
     assert key in gateway, key
-for marker in ["reset_reason_code","reset_diagnostic","auto_dm_state","esp32FieldDiagFormat","HELTEC-GATEWAY-V13"]:
+for marker in ["reset_reason_code","reset_diagnostic","auto_dm_state","esp32FieldDiagFormat","HELTEC-GATEWAY-V14"]:
     assert marker in cloud,marker
 for marker in ["mesh_gateway_reset_diag","mesh_gateway_dm_state","d.auto_dm_state"]:
     assert marker in worker,marker
