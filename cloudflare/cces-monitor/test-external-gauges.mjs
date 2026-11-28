@@ -24,3 +24,8 @@ r=await mod.api(hreq,env,{role:'client',clients:['castle']},new URL(hreq.url));a
 const bad=new Request('https://monitor.example/api/client-state-history?station=station-a&source=cvic&hours=99999');r=await mod.api(bad,env,{role:'client',clients:['castle']},new URL(bad.url));assert.equal(r.status,400);assert.equal(calls2,3);
 globalThis.fetch=async()=>new Response('',{status:503});const unavailable=await mod.readStateHistory('daystar',24);assert.equal(unavailable.flow.state,'unavailable');assert.equal(unavailable.station_id,9920);
 console.log('PASS verified HydroServer station routing, numeric zero, time filtering, range validation and source failure');
+
+globalThis.fetch=async url=>{const u=new URL(url);const top=Number(u.searchParams.get('$top'));assert.ok([51,5].includes(top));return Response.json({value:Array.from({length:top},(_,i)=>({phenomenonTime:new Date(Date.now()-(i+0.5)*3600000).toISOString(),result:i===0?0:i/100}))})};
+const req48=new Request('https://monitor.example/api/client-state-history?station=station-a&source=cvic&hours=48');r=await mod.api(req48,env,{role:'client',clients:['castle']},new URL(req48.url));assert.equal(r.status,200);const data48=await r.json();assert.equal(data48.flow.rows.length,48);assert.equal(data48.stage.rows.length,48);assert.equal(data48.flow.rows.at(-1).value,0);assert.equal(data48.stage.rows.at(-1).value,0);
+assert.match(code,/option value="48">48 hours/);assert.match(code,/stateHistoryRequest\(st,g,48,force\)/);assert.match(code,/Raw gauge height · ft/);assert.match(code,/raw_gauge_height_ft','discharge_cfs/);
+console.log('PASS 48-hour raw state gauge series and dashboard wiring');
