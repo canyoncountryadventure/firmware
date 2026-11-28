@@ -1,37 +1,40 @@
-"""Inspect documented public record viewer and API surfaces, read only."""
+"""Trace official public chart and data-download endpoints."""
 import urllib.request as u,urllib.parse as p,concurrent.futures as cf,json,re
 from html.parser import HTMLParser
 host='https://waterrights.utah.gov'
-jobs={'distribution api':host+'/api/distribution-accounting/openapi.json','root api':host+'/api/openapi.json','dvrt app':host+'/dvrtDB/app/','system':host+'/distribution/WaterRecords.asp?system_name=CASTLE+CREEK'}
-for sid in (9920,9921):
- jobs[f'legacy {sid}']=host+f'/cgi-bin/dvrtview.exe?Modinfo=StationView&STATION_ID={sid}&RECORD_YEAR=2026'
- jobs[f'legacy www {sid}']='https://www.waterrights.utah.gov'+f'/cgi-bin/dvrtview.exe?Modinfo=StationView&STATION_ID={sid}&RECORD_YEAR=2026'
- jobs[f'collection default {sid}']=host+f'/api/measurement/scrape/dvrt-collection-data?station_id={sid}'
-class Extract(HTMLParser):
- def __init__(self):
-  super().__init__();self.tags=[];self.lines=[];self.scripts=[];self.inscript=False
- def handle_starttag(self,tag,attrs):
-  a=dict(attrs)
-  if tag in ['a','form','input','select','script','iframe','button','link']:self.tags.append((tag,a))
-  if tag=='script':self.inscript=True
- def handle_endtag(self,tag):
-  if tag=='script':self.inscript=False
- def handle_data(self,data):
-  if self.inscript:self.scripts.append(data.strip()[:10000])
-  elif data.strip():self.lines.append(data.strip())
-def fetch(item):
- k,v=item
+def get(url):
+ with u.urlopen(u.Request(url,headers={'User-Agent':'Mozilla/5.0 CCES Public Data Research','Accept':'*/*'}),timeout=15) as r:return r.read(5000000).decode('utf-8','replace')
+def snippets(t,pattern,n=25,r=400):
+ return [t[max(0,m.start()-r):m.end()+r] for m in list(re.finditer(pattern,t,re.I))[:n]]
+class Parse(HTMLParser):
+ def __init__(self):super().__init__();self.options=[];self.scripts=[];self.opt=None
+ def handle_starttag(self,t,a):
+  d=dict(a)
+  if t=='option':self.opt=d;self.options.append(d)
+  if t=='script' and d.get('src'):self.scripts.append(d['src'])
+ def handle_data(self,t):
+  if self.opt is not None:self.opt['label']=self.opt.get('label','')+t
+ def handle_endtag(self,t):
+  if t=='option':self.opt=None
+def fetch(name,url):
  try:
-  with u.urlopen(u.Request(v,headers={'User-Agent':'Mozilla/5.0 CCES Public Data Research','Accept':'application/json,text/html'}),timeout=20) as r:
-   t=r.read(2000000).decode('utf-8','replace')
-   try:
-    a=json.loads(t)
-    if 'paths' in a:
-     a={path:{m:{'summary':z.get('summary'),'parameters':z.get('parameters'),'requestBody':z.get('requestBody')} for m,z in ops.items() if isinstance(z,dict)} for path,ops in a['paths'].items()}
-    result=json.dumps(a,ensure_ascii=True)
-   except ValueError:
-    x=Extract();x.feed(t);result=json.dumps({'tags':x.tags,'text':x.lines[:180],'scripts':x.scripts[:12]},ensure_ascii=True)
-   return k,'HTTP '+str(r.status)+' '+r.geturl()+' '+result[:36000]
- except Exception as e:return k,str(e)
-with cf.ThreadPoolExecutor(max_workers=6) as pool:
- for k,r in pool.map(fetch,jobs.items()):print(k,':',r,flush=True)
+  t=get(url);q=Parse();q.feed(t)
+  print(name,'options',json.dumps(q.options),'scripts',json.dumps(q.scripts),flush=True)
+  print(name,'details',json.dumps(snippets(t,r'https?://[^"''\s<>]*(?:hydroserver|sensorthings)|HS_querySites|HS_queryRealtimeData|fetch\s*\(|(?:url|dataURL|dataUrl)\s*[:=]|/api/|\.asp\?',35,500))[:24000],flush=True)
+  for src in q.scripts:
+   if re.search(r'hydro|chart|dvrt',src,re.I) and not re.search(r'jquery|highchart|chart\.js|bootstrap|arcgis',src,re.I):
+    try:
+     js=get(p.urljoin(url,src));print(name,'external',src,json.dumps(snippets(js,r'https?://[^"''\s<>]*(?:hydroserver|sensorthings)|HS_querySites|HS_queryRealtimeData|fetch\s*\(|(?:url|dataURL|dataUrl)\s*[:=]|/api/',40,600))[:20000],flush=True)
+    except Exception as e:print('script error',str(e),flush=True)
+  if name=='legacy':
+   for op in q.options:
+    val=op.get('value','');label=op.get('label','')
+    if 'Comma Delimited' in label and val:
+     for sid in [9920,9921]:
+      try:
+       h=get(host+'/cgi-bin/dvrtview.exe?'+p.urlencode({'STATION_ID':sid,'RECORD_YEAR':2026,'Modinfo':val,'Startup':'1'}))
+       print('DOWNLOAD',sid,val,'first',h[:3500],'last',h[-3500:],flush=True)
+      except Exception as e:print('download error',sid,val,str(e),flush=True)
+ except Exception as e:print(name,str(e),flush=True)
+jobs={'legacy':host+'/cgi-bin/dvrtview.exe?Modinfo=StationView&STATION_ID=9921&RECORD_YEAR=2026','realtime chart':host+'/dvrtdb/realtime-chart.asp?STATION_ID=9921','daily chart':host+'/dvrtdb/daily-chart.asp?STATION_ID=9921','system':host+'/distribution/WaterRecords.asp?system_name=CASTLE+CREEK','new app JS':host+'/dvrtDB/app/assets/index-BMf6tpoB.js'}
+with cf.ThreadPoolExecutor(max_workers=5) as pool:list(pool.map(lambda v:fetch(*v),jobs.items()))
