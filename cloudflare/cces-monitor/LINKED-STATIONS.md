@@ -1,0 +1,7 @@
+# Direct client stations and linked radio instruments
+
+Administrative → Setup has three steps: Client, Station & instruments, Client contacts. The station builder selects the client directly and creates the internal location record automatically for legacy schema compatibility. Existing sites and station IDs remain intact. The separate site-creation form is retired.
+
+Registered Cloudflare mesh nodes can be linked to a station. Each node can be linked to only one station. Data remains in mesh_observations and mesh_device_telemetry; no sensor history is copied or rewritten. Assigned nodes are omitted from the SE Utah unassigned sensor summary. The owner-only raw mesh tool remains available. Station cards display valid distance, calibrated stage, battery and individual report dates. Client-scoped history and CSV access are checked server-side, against the station's client ID. Invalid readings remain invalid; battery is not used as proof of a valid water measurement. HTTP logger channels remain separate. Linking a radio does not install new drivers or enable facility alarm emails for radio-derived status.
+
+Deployment: apply station-mesh-links.sql first, then deploy worker-workspaces.js to cces-monitor only. Preserve bindings, secrets, compatibility and routes. No change to cces-monitor-ingest, cces-mesh-remote, firmware, node registration or radio schedules. Previous dashboard deployment 5269c802-865e-42e4-877d-8238ee576a2d. Existing clients and data remain intact, except explicitly requested removal of empty Test workspace.

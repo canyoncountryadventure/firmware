@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const code=readFileSync('cloudflare/cces-monitor/worker-workspaces.js','utf8');
+const mod=await import('data:text/javascript;base64,'+Buffer.from(code+'\nexport {api,dashboard,validateMeshNodes};').toString('base64'));
+assert(!mod.dashboard.includes('data-route="sites"'));
+assert(mod.dashboard.includes('2 · Station &amp; instruments'));
+assert(mod.dashboard.includes('3 · Client contacts'));
+assert(mod.dashboard.includes('id="builder-mesh-list"'));
+let queries=[];
+const env={DB:{prepare(sql){queries.push(sql);return {bind(...args){return {first:async()=>sql.startsWith('SELECT client_id FROM stations')?{client_id:'castle'}:{enabled:1,station_id:'station-a'},all:async()=>({results:[]})}}}}}};
+const path='/api/client-mesh?station=station-a&hours=24',req=new Request('https://monitor.example'+path);
+let res=await mod.api(req,env,{role:'client',clients:['fishlake']},new URL(req.url));assert.equal(res.status,404);assert.equal(queries.length,1);
+res=await mod.api(req,env,{role:'client',clients:['castle']},new URL(req.url));assert.equal(res.status,200);assert.deepEqual((await res.json()).instruments,[]);
+await assert.rejects(mod.validateMeshNodes(env,[123],'station-b'));
+assert.deepEqual(await mod.validateMeshNodes(env,[123],'station-a'),[123]);
+await assert.rejects(mod.validateMeshNodes(env,[123,123],'station-a'));
+assert.equal(await mod.validateMeshNodes(env,undefined,'station-a'),null);
+console.log('PASS direct client setup and linked sensor access isolation');
