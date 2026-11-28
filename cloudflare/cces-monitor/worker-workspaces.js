@@ -150,7 +150,7 @@ button.workspace-card:hover{border-color:var(--aqua);box-shadow:0 2px 8px #18364
 .builder-preview pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#f3f6f8;padding:13px;border:1px solid var(--line);border-radius:5px}
 .station-measurements{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px!important}.station-measurements b{overflow-wrap:anywhere}
 @media(max-width:650px){.station-builder .fields{grid-template-columns:1fr}.builder-channel{grid-template-columns:1fr 1fr}.builder-channel button{justify-self:start}.builder-template button{flex:1}}
-.builder-mesh-choice{display:flex!important;align-items:center;gap:9px;padding:9px;border:1px solid var(--line);border-radius:4px;margin:5px 0}.builder-mesh-choice input{width:auto!important}.linked-instrument{border-top:1px solid var(--line);padding:12px 0;margin-top:12px}.linked-instrument>small{display:block;margin-top:5px}.linked-history{margin-top:24px}.linked-instrument .metrics{margin-top:8px;padding-top:8px}</style></head><body><main class="shell"><header class="top"><div class="brand">CANYON COUNTRY <b>·</b> ECOLOGICAL SERVICES</div><small id="signedin">Loading account…</small></header>
+.builder-mesh-choice{display:flex!important;align-items:center;gap:9px;padding:9px;border:1px solid var(--line);border-radius:4px;margin:5px 0}.builder-mesh-choice input{width:auto!important}.linked-instrument{border-top:1px solid var(--line);padding:12px 0;margin-top:12px}.linked-instrument>small{display:block;margin-top:5px}.linked-history{margin-top:24px}.linked-instrument .metrics{margin-top:8px;padding-top:8px}.linked-instrument .workspace-source small{display:block;margin-top:5px}.linked-instrument .workspace-source b{display:block;font-size:16px;color:var(--aqua)}</style></head><body><main class="shell"><header class="top"><div class="brand">CANYON COUNTRY <b>·</b> ECOLOGICAL SERVICES</div><small id="signedin">Loading account…</small></header>
 <nav class="nav" aria-label="CCES workspaces"><button type="button" data-view="home" aria-current="page">Overview</button><button type="button" data-view="watersheds" data-owner hidden>SE Utah Watersheds</button><span id="workspace-nav"></span><button type="button" data-view="admin" data-owner hidden>Administrative</button></nav>
 <section id="home-view" class="workspace-page">
 <div class="workspace-intro"><div><div class="mesh-eyebrow">CCES · OPERATIONS PORTAL</div><h1>Overview</h1><p>One entry point for monitoring networks, client facilities and administration.</p></div><button type="button" class="workspace-button" id="home-refresh">Refresh overview</button></div>
@@ -253,12 +253,36 @@ const minutes=t=>t?Math.floor((Date.now()-Date.parse(t))/60000):Infinity;
 async function request(path,options={}){const r=await fetch(path,{credentials:'same-origin',...options});const v=await r.json();if(!r.ok)throw Error(v.error||'Request failed');return v}
 function selectOptions(selector,values,label){document.querySelectorAll(selector).forEach(s=>{const previous=s.value;s.replaceChildren(el('option','',label));for(const item of values){const o=el('option','',item.name);o.value=item.id;s.append(o)}if(values.some(x=>x.id===previous))s.value=previous})}
 function formatChannel(c,v){if(v==null)return '—';if(c.kind==='boolean')return v===true?'On':v===false?'Off':'—';if(c.kind==='number')return typeof v==='number'&&Number.isFinite(v)?Number(v.toFixed(3)).toLocaleString()+(c.unit?' '+c.unit:''):'—';return String(v)}
-function draw(){let alarm=0,offline=0,normal=0,shown=0;const wrap=$('#stations'),siteFilter=$('#site-filter').value,q=$('#station-search').value.trim().toLowerCase();wrap.replaceChildren();for(const station of scopedStations()){const site=state.sites.find(x=>x.id===station.site_id),client=state.clients.find(x=>x.id===station.client_id);const age=minutes(station.last_seen_at);const live=stationLive(station),down=stationDown(station);const active=state.alerts.some(x=>x.station_id===station.id&&x.kind==='alarm');const profile=stationConfig(station);let status=!live?'Awaiting first report':down?'Offline':active?'Alarm active':meshLinks(station).some(m=>m.distance_valid===0)?'Invalid measurement':profile&&!profile.alarm_enabled?'Reporting':'Normal';if(down&&live)offline++;else if(active)alarm++;else if(live)normal++;if((siteFilter&&station.site_id!==siteFilter)||(q&&!(station.name+' '+(site?.name||'')+' '+(client?.name||'')).toLowerCase().includes(q)))continue;shown++;
+
+const externalCache=new Map();
+function externalSources(st){return Array.isArray(st.external_sources)?st.external_sources:[]}
+function externalInstrument(st,g){
+ const box=el('div','linked-instrument'),status=el('p','workspace-source','Checking state gauge…');
+ box.append(el('b','',g.name),el('small','','Utah Division of Water Rights · external diversion telemetry'),status);
+ const link=el('a','workspace-button','Open Utah Water Rights map');link.href=g.source_url;link.target='_blank';link.rel='noopener noreferrer';
+ const refresh=el('button','workspace-button','Refresh state reading');refresh.type='button';
+ const tools=el('div','workspace-tools');tools.append(refresh,link);box.append(tools);
+ const key=st.id+'/'+g.key;
+ const load=async(force=false)=>{
+  const now=Date.now();let cached=externalCache.get(key);
+  if(force||!cached||now-cached.at>300000){
+   cached={at:now,promise:request('/api/client-external?station='+encodeURIComponent(st.id)+'&source='+encodeURIComponent(g.key)).catch(()=>({state:'unavailable',detail:'State feed could not be reached'}))};externalCache.set(key,cached)
+  }
+  refresh.disabled=true;
+  const data=await cached.promise;refresh.disabled=false;status.replaceChildren();
+  if(data.state==='matched'){
+   status.append(el('b','',data.value||'No current value'),el('small','','State station '+data.station_id+' · '+(data.station_name||g.name)),el('small','','Source reading: '+(data.last_reading||'Timestamp unavailable')),el('small','','Source status: '+(data.status==='lt_8_hrs'?'Report within 8 hours':data.status==='gt_8_hrs'?'Report older than 8 hours':'Not confirmed real-time')));
+  }else status.append(el('b','','Awaiting verified state reading'),el('small','',data.detail||'Source not verified'));
+ };
+ refresh.onclick=()=>load(true);load();return box
+}
+
+function draw(){let alarm=0,offline=0,normal=0,shown=0;const wrap=$('#stations'),siteFilter=$('#site-filter').value,q=$('#station-search').value.trim().toLowerCase();wrap.replaceChildren();for(const station of scopedStations()){const site=state.sites.find(x=>x.id===station.site_id),client=state.clients.find(x=>x.id===station.client_id);const age=minutes(station.last_seen_at);const live=stationLive(station),down=stationDown(station);const active=state.alerts.some(x=>x.station_id===station.id&&x.kind==='alarm');const profile=stationConfig(station);let status=!live?(externalSources(station).length?'External source pending':'Awaiting first report'):down?'Offline':active?'Alarm active':meshLinks(station).some(m=>m.distance_valid===0)?'Invalid measurement':profile&&!profile.alarm_enabled?'Reporting':'Normal';if(down&&live)offline++;else if(active)alarm++;else if(live)normal++;if((siteFilter&&station.site_id!==siteFilter)||(q&&!(station.name+' '+(site?.name||'')+' '+(client?.name||'')).toLowerCase().includes(q)))continue;shown++;
 const card=el('article','card'),top=el('div','cardtop');top.append(el('span','eyebrow',client?.name||'Client'),el('span','pill'+(down?' warn':active?' bad':''),status));card.append(top,el('h3','',station.name));
 if(profile){card.append(el('small','',profile.category+(profile.model?' · '+profile.model:'')))}const values=readValues({measurements_json:station.latest_measurements});const items=profile?[['Last report',stamp(station.last_seen_at)],...profile.channels.filter(c=>!meshLinks(station).length||!['distance_ft','stage_ft'].includes(c.key)).map(c=>[c.label,formatChannel(c,values[c.key])]),...(station.latest_level!=null?[['Legacy level (as reported)',station.latest_level]]:[]),...(station.latest_battery!=null?[['Legacy battery (as reported)',station.latest_battery]]:[]),...(profile.alarm_enabled?[['Alarm',active?'Active':station.commissioned?'Clear':'Not reported']]:[])]:[['Last report',stamp(station.last_seen_at)],['Level',station.latest_level??'—'],['Battery',station.latest_battery??'—']];const metrics=el('div',profile?'metrics station-measurements':'metrics three');for(const [title,value] of items){const block=el('div');block.append(el('span','',title),el('b','',String(value)));metrics.append(block)}card.append(metrics);for(const m of meshLinks(station)){
  const box=el('div','linked-instrument');box.append(el('b','',m.long_name+' · '+m.sensor_model),el('small','',m.node_id+' · '+(m.water_at?meshFormat(m.water_at):'No water report')));
  const grid=el('div','station-measurements metrics');for(const [label,val] of [['Sensor distance',meshDistance(m)],['Stage',meshStage(m)],['Battery',m.battery_percent==null?'—':m.battery_percent+'%'],['Battery report',m.battery_at?meshFormat(m.battery_at):'—']]){const item=el('div');item.append(el('span','',label),el('b','',val));grid.append(item)}box.append(grid);card.append(box)
- }const tools=el('div','tools'),more=el('button','link','Explore data →');more.onclick=()=>showReadings(station);tools.append(more);card.append(tools);wrap.append(card)}
+ }for(const g of externalSources(station))card.append(externalInstrument(station,g));const tools=el('div','tools'),more=el('button','link','Explore data →');more.onclick=()=>showReadings(station);tools.append(more);card.append(tools);wrap.append(card)}
 if(!shown)wrap.append(el('div','empty',scopedStations().length?'No stations match these filters.':'No stations configured for this client yet. Administrators can add stations in Setup.'));
 $('#total').textContent=scopedStations().length;$('#normal').textContent=normal;$('#alarms').textContent=alarm;$('#offline').textContent=offline;$('#updated').textContent='Updated '+new Date().toLocaleTimeString();
 const banner=$('#banner');banner.replaceChildren();if(alarm||offline)banner.append(el('div','notice',alarm+' active alarm(s), '+offline+' station(s) offline. Confirm conditions onsite.'));else if(scopedStations().length&&!scopedStations().some(stationLive))banner.append(el('div','notice',scopedStations().length+' station(s) configured · awaiting first gateway reports.'));
@@ -726,7 +750,7 @@ async function showLinkedHistory(station,hours,content){
  }catch(e){area.append(el('p','workspace-alert','Linked radio history unavailable: '+e.message))}
 }
 
-async function showReadings(station,scroll=true){selectedStation=station;readingCache=[];$('#export-readings').disabled=true;const box=$('#history'),content=$('#history-content'),hours=Number($('#history-range').value);$('#history-title').textContent=station.name;box.classList.add('show');content.replaceChildren(el('p','','Loading reports…'));try{const data=await request('/api/readings?station='+encodeURIComponent(station.id)+'&hours='+hours);if(selectedStation?.id!==station.id||Number($('#history-range').value)!==hours)return;readingCache=data.readings;$('#export-readings').disabled=false;renderReadings(station,data.readings,hours,data.truncated);if(meshLinks(station).length)await showLinkedHistory(station,hours,content)}catch(e){content.textContent=e.message}if(scroll)box.scrollIntoView({behavior:'smooth',block:'start'})}
+async function showReadings(station,scroll=true){selectedStation=station;readingCache=[];$('#export-readings').disabled=true;const box=$('#history'),content=$('#history-content'),hours=Number($('#history-range').value);$('#history-title').textContent=station.name;box.classList.add('show');content.replaceChildren(el('p','','Loading reports…'));try{const data=await request('/api/readings?station='+encodeURIComponent(station.id)+'&hours='+hours);if(selectedStation?.id!==station.id||Number($('#history-range').value)!==hours)return;readingCache=data.readings;$('#export-readings').disabled=false;renderReadings(station,data.readings,hours,data.truncated);if(meshLinks(station).length)await showLinkedHistory(station,hours,content);if(externalSources(station).length){const sec=el('section','linked-history');sec.append(el('h2','','State diversion telemetry'),el('p','workspace-source','State map provides the latest reported value; historical series integration is pending verified source identifiers.'));for(const g of externalSources(station))sec.append(externalInstrument(station,g));content.append(sec)}}catch(e){content.textContent=e.message}if(scroll)box.scrollIntoView({behavior:'smooth',block:'start'})}
 function downloadReadings(){if(!selectedStation)return;const channels=stationConfig(selectedStation)?.channels||[],safe=v=>typeof v==='string'&&(['=','+','-','@'].includes(v.trim()[0])||[9,13].includes(v.charCodeAt(0)))?"'"+v:v??'';const lines=[['received_at','observed_at','alarm','level','battery','note',...channels.map(c=>safe(c.key+(c.unit?' ('+c.unit+')':'')))],...readingCache.map(r=>[r.received_at,r.observed_at||'',r.alarm?'1':'0',r.level??'',r.battery??'',safe(r.note),...channels.map(c=>safe(readValues(r)[c.key]))])],csv=lines.map(row=>row.map(value=>'"'+String(value).replaceAll('"','""')+'"').join(',')).join(String.fromCharCode(13,10)),blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='cces-'+selectedStation.name.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'-'+$('#history-range').value+'h.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function answer(box,question,value){const row=el('div','answer-row');row.append(el('b','',question),el('span','',value));box.append(row)}
 function phaseText(pump){const values=pump.latest?.phase_amps;if(!values)return 'Not measured';const text=values.map((n,i)=>'ABC'[i]+': '+n.toFixed(1)+' A').join(' · '),mean=values.reduce((a,b)=>a+b,0)/3;return text+(mean>0&&pump.latest.running===true?' · spread '+((Math.max(...values)-Math.min(...values))/mean*100).toFixed(0)+'% of mean':' · not confirmed under load')}
@@ -1249,6 +1273,42 @@ async function validateMeshNodes(env,nodes,stationId){
  return nodes;
 }
 
+
+const UTAH_GAUGES=Object.freeze({
+ cvic:{name:'Castle Valley Irrigation Company diversion',lat:38.65077,lon:-109.41620,aliases:['CASTLE VALLEY IRRIGATION COMPANY DIVERSION','CASTLE VALLEY IRRIGATION CO DIVERSION','CASTLE VALLEY IRRIGATION COMPANY','CASTLE VALLEY IRRIGATION CO']},
+ daystar:{name:'Castle Valley Incorporated / Daystar diversion',lat:38.63375,lon:-109.36712,aliases:['CASTLE VALLEY INCORPORATED DIVERSION','CASTLE CREEK INCORPORATED DIVERSION','CASTLE VALLEY INC DIVERSION','CASTLE CREEK DAYSTAR ACADEMY DIVERSION','DAYSTAR DIVERSION','DAYSTAR ACADEMY DIVERSION','CASTLE VALLEY INCORPORATED','CASTLE VALLEY INC','CASTLE CREEK DAYSTAR DIVERSION']}
+});
+const STATE_GAUGE_LAYER='https://services.arcgis.com/ZzrwjTRez6FJiOq4/ArcGIS/rest/services/Utah_Diversion_Measurement_Stations/FeatureServer/0';
+const STATE_GAUGE_PORTAL='https://maps.waterrights.utah.gov/EsriMap/map.asp?layersToAdd=distribution';
+function gaugeName(v){return String(v||'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim()}
+function selectUtahGauge(key,features){
+ const g=UTAH_GAUGES[key];if(!g||!Array.isArray(features))return null;
+ const matches=features.filter(f=>{
+   const a=f?.attributes||{},p=f?.geometry||{};
+   if(!Number.isInteger(a.STATION_ID)||a.STATION_ID<=0||!g.aliases.includes(gaugeName(a.STATION_NAME)))return false;
+   if(!Number.isFinite(p.x)||!Number.isFinite(p.y))return false;
+   return Math.hypot((p.x-g.lon)*Math.cos(g.lat*Math.PI/180),p.y-g.lat)*111195<=500;
+ });
+ if(matches.length!==1)return null;
+ const a=matches[0].attributes;
+ // Preserve state-provided values and timestamp text exactly. No unit or timezone inference.
+ const txt=v=>typeof v==='string'?v.slice(0,160):Number.isFinite(v)?String(v):null;
+ return {station_id:a.STATION_ID,station_name:txt(a.STATION_NAME),value:txt(a.VALUE),last_reading:txt(a.LAST_READING),status:txt(a.STATUS)};
+}
+async function readUtahGauge(key){
+ const g=UTAH_GAUGES[key];if(!g)return {state:'unverified',detail:'Unknown source'};
+ const q=new URL(STATE_GAUGE_LAYER+'/query');
+ for(const [k,v] of Object.entries({where:'1=1',geometry:[g.lon-.007,g.lat-.006,g.lon+.007,g.lat+.006].join(','),geometryType:'esriGeometryEnvelope',inSR:'4326',outSR:'4326',spatialRel:'esriSpatialRelIntersects',outFields:'STATION_ID,STATION_NAME,SYSTEM_NAME,VALUE,LAST_READING,STATUS',returnGeometry:'true',f:'json',resultRecordCount:'100'}))q.searchParams.set(k,v);
+ try{
+  const r=await fetch(q.toString(),{redirect:'error',headers:{Accept:'application/json'},signal:AbortSignal.timeout(10000),cf:{cacheTtl:300,cacheEverything:true}});
+  if(!r.ok)return {state:'unavailable',detail:'State service HTTP '+r.status};
+  const payload=await r.json();
+  if(payload.error||payload.exceededTransferLimit||!Array.isArray(payload.features))return {state:'unavailable',detail:'Incomplete state response'};
+  const found=selectUtahGauge(key,payload.features);
+  return found?{state:'matched',...found}:{state:'unverified',detail:'No unique name and location match in active state feed'};
+ }catch{return {state:'unavailable',detail:'State data service unavailable'}}
+}
+
 async function api(request, env, actor, url) {
   const path = url.pathname, method = request.method;
   if (method !== 'GET' && (request.headers.get('origin') !== url.origin)) return fail('Origin mismatch', 403);
@@ -1451,7 +1511,18 @@ if (path === '/api/me' && method === 'GET') return json(actor);
     const linked=scope===null?await env.DB.prepare(MESH_LINK_SUMMARY).all():await env.DB.prepare(MESH_LINK_SUMMARY+" WHERE st.client_id IN ("+scope.map(()=>'?').join(',')+")").bind(...scope).all();
     const byStation=new Map();for(const row of linked.results||[]){if(!byStation.has(row.station_id))byStation.set(row.station_id,[]);byStation.get(row.station_id).push(row)}
     const mesh_inventory=actor.role==='admin'?(await env.DB.prepare("SELECT m.node_num,m.node_id,m.long_name,m.enabled,l.station_id,st.name AS station_name FROM mesh_stations m LEFT JOIN station_mesh_links l ON l.node_num=m.node_num LEFT JOIN stations st ON st.id=l.station_id ORDER BY m.long_name").all()).results:[];
-    return json({ clients: clients.results, sites: sites.results, stations:stationRows.map(st=>({...st,mesh_links:byStation.get(st.id)||[]})), alerts: alerts.results,mesh_inventory });
+    const extSql='SELECT e.station_id,e.source_key FROM station_external_sources e JOIN stations st ON st.id=e.station_id';
+    const ext=scope===null?await env.DB.prepare(extSql).all():await env.DB.prepare(extSql+' WHERE st.client_id IN ('+scope.map(()=>'?').join(',')+')').bind(...scope).all();
+    const extByStation=new Map();for(const row of ext.results||[]){const g=UTAH_GAUGES[row.source_key];if(!g)continue;if(!extByStation.has(row.station_id))extByStation.set(row.station_id,[]);extByStation.get(row.station_id).push({key:row.source_key,name:g.name,source_url:STATE_GAUGE_PORTAL,lat:g.lat,lon:g.lon})}
+    return json({ clients: clients.results, sites: sites.results, stations:stationRows.map(st=>({...st,mesh_links:byStation.get(st.id)||[],external_sources:extByStation.get(st.id)||[]})), alerts: alerts.results,mesh_inventory });
+  }
+  if(path==='/api/client-external'&&method==='GET'){
+    const stationId=url.searchParams.get('station'),key=url.searchParams.get('source');
+    const st=await env.DB.prepare('SELECT client_id FROM stations WHERE id=?').bind(stationId).first();
+    if(!st||!mayAccess(actor,st.client_id))return fail('Not found',404);
+    const e=await env.DB.prepare('SELECT source_key FROM station_external_sources WHERE station_id=? AND source_key=?').bind(stationId,key).first();
+    if(!e||!UTAH_GAUGES[key])return fail('Not found',404);
+    return json({source:key,...await readUtahGauge(key)});
   }
   if(path==='/api/client-mesh'&&method==='GET'){
     const stationId=url.searchParams.get('station'),hours=Number(url.searchParams.get('hours')||24);

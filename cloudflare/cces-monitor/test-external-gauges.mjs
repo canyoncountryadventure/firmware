@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const code=readFileSync('cloudflare/cces-monitor/worker-workspaces.js','utf8');
+const mod=await import('data:text/javascript;base64,'+Buffer.from(code+'\nexport {api,selectUtahGauge,readUtahGauge};').toString('base64'));
+const cvic={attributes:{STATION_ID:123,STATION_NAME:'Castle Valley Irrigation Company Diversion',VALUE:'1.2 cfs',LAST_READING:'11/28/2026 10:00 AM',STATUS:'lt_8_hrs'},geometry:{x:-109.41620,y:38.65077}};
+const day={attributes:{STATION_ID:124,STATION_NAME:'Castle Creek Incorporated Diversion',VALUE:'2.1 cfs'},geometry:{x:-109.36712,y:38.63375}};
+assert.equal(mod.selectUtahGauge('cvic',[cvic,day]).station_id,123);
+assert.equal(mod.selectUtahGauge('daystar',[cvic,day]).station_id,124);
+assert.equal(mod.selectUtahGauge('cvic',[day]),null);
+assert.equal(mod.selectUtahGauge('cvic',[cvic,cvic]),null);
+assert.equal(mod.selectUtahGauge('cvic',[{...cvic,geometry:day.geometry}]),null);
+let calls=0;globalThis.fetch=async()=>{calls++;return Response.json({features:[cvic,day]})};
+const env={DB:{prepare(sql){return {bind(){return {first:async()=>sql.startsWith('SELECT client_id')?{client_id:'castle'}:{source_key:'cvic'}}}}}}};
+const req=new Request('https://monitor.example/api/client-external?station=station-a&source=cvic');
+let r=await mod.api(req,env,{role:'client',clients:['fishlake']},new URL(req.url));assert.equal(r.status,404);assert.equal(calls,0);
+r=await mod.api(req,env,{role:'client',clients:['castle']},new URL(req.url));assert.equal(r.status,200);const a=await r.json();assert.equal(a.state,'matched');assert.equal(a.value,'1.2 cfs');assert.equal(a.last_reading,'11/28/2026 10:00 AM');
+globalThis.fetch=async()=>new Response('',{status:503});assert.equal((await mod.readUtahGauge('cvic')).state,'unavailable');
+console.log('PASS external state gauge match, access isolation and failure handling');

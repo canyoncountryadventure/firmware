@@ -15,3 +15,4 @@ jobs:
       - run: node cloudflare/cces-monitor/test-workspaces.mjs
       - run: node cloudflare/cces-monitor/test-station-profiles.mjs
       - run: node cloudflare/cces-monitor/test-linked-stations.mjs
+      - run: node cloudflare/cces-monitor/test-external-gauges.mjs
