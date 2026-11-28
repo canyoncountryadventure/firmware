@@ -1,0 +1,15 @@
+name: CCES monitor workspace checks
+on:
+  push:
+    branches: [cces-monitor-workspaces]
+    paths:
+      - 'cloudflare/cces-monitor/**'
+      - '.github/workflows/cces_monitor_workspaces.yml'
+permissions:
+  contents: read
+jobs:
+  dashboard:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: node cloudflare/cces-monitor/test-workspaces.mjs

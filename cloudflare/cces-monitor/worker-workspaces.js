@@ -98,6 +98,7 @@ body{background:#f5f7f8;color:#202c35;font-family:Arial,Helvetica,sans-serif}
 [hidden]{display:none!important}
 .nav{align-items:center;gap:7px;flex-wrap:wrap}
 #workspace-nav{display:contents}
+#home-view,#watersheds-view,#admin-view,#setup-view{--mesh-muted:#62717c;--mesh-line:#d6dde2;--mesh-blue:#285e78}
 .workspace-page{padding:24px 0 12px}
 .workspace-page h1{font-size:clamp(29px,3.6vw,39px);margin:7px 0 8px;letter-spacing:-.035em}
 .workspace-page p{margin:6px 0 12px}
@@ -145,7 +146,7 @@ button.workspace-card:hover{border-color:var(--aqua);box-shadow:0 2px 8px #18364
 <section id="watersheds-view" class="workspace-page" hidden>
 <div class="workspace-intro"><div><div class="mesh-eyebrow">CCES · ENVIRONMENTAL MONITORING</div><h1>SE Utah Watersheds</h1><p>Surface water, water temperature, groundwater and environmental telemetry.</p></div><button class="workspace-button" type="button" id="watersheds-refresh">Refresh station summaries</button></div>
 <div class="workspace-tools"><a href="https://seutahwatersheds.vercel.app/" target="_blank" rel="noopener noreferrer">Full watershed dashboard · history, maps, private login ↗</a><button type="button" data-view="mesh">Cloudflare water sensors →</button></div>
-<section class="workspace-section"><div class="overview-heading"><h2>Watershed stations</h2><small>Vercel / Neon · public station feed</small></div><p class="workspace-source">Latest public readings from the existing watershed platform. Private stations remain available through the full dashboard's existing login. Sensor values retain their original timestamps; older values are labeled by date.</p><div id="watershed-stations" class="workspace-grid"></div><p id="watershed-status" class="workspace-status" role="status">Open this workspace to load station summaries.</p></section>
+<section class="workspace-section"><div class="overview-heading"><h2>Watershed stations</h2><small>Neon · read-only monitoring feed</small></div><p class="workspace-source">Latest readings for enabled watershed stations, including private stations, visible only to the administrator. The full watershed dashboard retains its existing login and historical charts. Each measurement shows its own timestamp.</p><div id="watershed-stations" class="workspace-grid"></div><div class="overview-heading workspace-section"><h2>Network relays</h2><small>Radio &amp; environmental telemetry</small></div><div id="watershed-relays" class="workspace-grid"></div><p id="watershed-status" class="workspace-status" role="status">Open this workspace to load station summaries.</p></section>
 <section class="workspace-section"><div class="overview-heading"><h2>Cloudflare water-distance network</h2><small>D1 · local station feed</small></div><div id="watershed-local" class="workspace-grid"></div><p class="workspace-source">Separate Cloudflare DYP sensor network. Select a station for history, chart and CSV export.</p></section>
 </section>
 <section id="admin-view" class="workspace-page" hidden><div class="mesh-eyebrow">CCES · OWNER ONLY</div><h1>Administrative</h1><p>System operations and client onboarding. Gateway controls are separate from client workspaces.</p><div class="workspace-grid workspace-section">
@@ -211,7 +212,7 @@ button.workspace-card:hover{border-color:var(--aqua);box-shadow:0 2px 8px #18364
 <div class="footer">Data reflects reports received by the gateway. Loss of radio, power or internet can delay alarms. Keep the facility's local alarm and operating procedures in place.</div></section>
 <section id="pumps-view" hidden><div class="workspace-tools"><button type="button" data-view="home">← Overview</button><button type="button" id="pump-lift-tab">Stations &amp; alarms</button><button type="button" aria-current="page">Pump diagnostics</button></div><div class="eyebrow" id="pump-client-title">CLIENT · PUMP DIAGNOSTICS</div><h1>Pump diagnostics</h1><p class="lift-intro">Compare the two motors using run feedback, accumulated runtime, starts, faults and measured phase currents. The existing alarm contact does not identify which motor ran or why it stopped.</p><div class="diagnostic-toolbar"><label>Station <select id="pump-station" aria-label="Station for pump diagnostics"></select></label><label>Period <select id="pump-range"><option value="24">24 hours</option><option value="168" selected>7 days</option><option value="720">30 days</option></select></label><button type="button" id="pump-refresh">Refresh diagnostics</button></div><div id="pump-results" aria-live="polite"></div><section class="diagnostic-guide"><h2>Signals needed to solve this</h2><ol><li><b>Run feedback for each pump</b> from its contactor auxiliary or controller output: proves whether Pump 2 is commanded and actually energized.</li><li><b>Persistent runtime and start counters for each pump</b> from the controller or gateway: compares duty accurately even when a cycle is shorter than the reporting interval.</li><li><b>Individual fault or overload contacts</b>: ties a trip to the motor instead of the shared high-level alarm.</li><li><b>Phase A/B/C current under load</b> for each three-phase motor, if applicable: shows an imbalance or loss of current. Voltage, overload history and onsite electrical testing are still needed to determine a cause.</li></ol><p>Do not infer motor runtime from five-minute status snapshots. A pump can start and stop between reports.</p></section></section></main>
 <script>
-let state={clients:[],sites:[],stations:[],alerts:[]},me=null,assigned=[],selectedStation=null,readingCache=[],currentView='home',activeClient=null,initialized=false,loadBusy=false,watershedBusy=false,watershedLoadedAt=0,portfolioBusy=false;
+let state={clients:[],sites:[],stations:[],alerts:[]},me=null,assigned=[],selectedStation=null,readingCache=[],currentView='home',activeClient=null,initialized=false,loadBusy=false,watershedBusy=false,watershedLoadedAt=0,portfolioBusy=false,watershedSummary=null,portfolioSummary=null;
 const scopedStations=()=>state.stations.filter(x=>x.client_id===activeClient);
 const scopedSites=()=>state.sites.filter(x=>x.client_id===activeClient);
 const clientRoute=(id,tab='alarms')=>'client/'+id+'/'+tab;
@@ -418,7 +419,11 @@ function updateHomeLift(){
  $('#home-clients').textContent=state.clients.length;$('#home-lifts').textContent=state.stations.length;$('#home-lifts-note').textContent=state.stations.filter(s=>s.commissioned).length+' commissioned';
  const alerts=state.alerts.length;$('#home-alerts').textContent=alerts;$('#home-alerts').classList.toggle('workspace-alert',alerts>0);
  const grid=$('#home-workspaces');grid.replaceChildren();
- if(me?.role==='admin')grid.append(workspaceCard('Environmental monitoring','SE Utah Watersheds','Water levels, temperature, groundwater, and Cloudflare mesh sensors.',()=>showView('watersheds')));
+ if(me?.role==='admin'){
+  const primary=watershedSummary,local=portfolioSummary;
+  const values=[['Watershed stations',primary?primary.stations.length:'—'],['Cloudflare sensors',local?local.stations.length:'—']];
+  grid.append(workspaceCard('Environmental monitoring','SE Utah Watersheds',primary?.public_only?'Public feed only · private summaries temporarily unavailable.':'Water levels, temperature, groundwater, and Cloudflare mesh sensors.',()=>showView('watersheds'),values))
+ }
  for(const c of state.clients){const st=clientStats(c.id);grid.append(workspaceCard('Client workspace',c.name==='Fishlake NF'?'Fishlake NF':c.name,st.awaiting?st.awaiting+' station(s) awaiting commissioning.':'Facility alarms, readings and pump diagnostics.',()=>showView(clientRoute(c.id)),[['Stations',st.stations],['Reporting',st.reporting],['Alarms',st.alerts,st.alerts?'workspace-alert':''],['Offline',st.offline,st.offline?'workspace-warn':'']]))}
  if(me?.role==='admin')grid.append(workspaceCard('Owner only','Administrative','Firmware, auto DM, scheduled polls and client setup.',()=>showView('admin')));
  if(!grid.children.length)grid.append(el('div','empty','No client workspaces assigned.'));
@@ -429,7 +434,7 @@ async function loadHome(){
  try{
   updateHomeLift();
   if(me.role==='admin'){
-   const data=await request('/api/portfolio');
+   const data=await request('/api/portfolio');portfolioSummary=data;renderLocalWatersheds(data);updateHomeLift();loadWatersheds(false,data);
    const g=data.gateway,age=g?Date.now()-meshTime(g.received_at):Infinity;
    $('#home-gateway').textContent=!g?'No report':age<=20*60000?'Recent':'Stale';
    $('#home-gateway-time').textContent=g?g.firmware+' · '+meshFormat(g.received_at):'No gateway check-in recorded'
@@ -451,7 +456,7 @@ function renderLocalWatersheds(data){
  const grid=$('#watershed-local');grid.replaceChildren();
  for(const st of data.stations||[]){
   const values=[];
-  if(st.distance_mm!=null)values.push(['Distance',(st.distance_mm/304.8).toFixed(1)+' ft']);
+  if(st.distance_mm!=null&&st.distance_valid===1)values.push(['Distance',(st.distance_mm/304.8).toFixed(1)+' ft']);
   if(st.stage_mm!=null&&st.stage_calibrated)values.push(['Stage',(st.stage_mm/304.8).toFixed(1)+' ft']);
   if(st.battery_percent!=null)values.push(['Battery',st.battery_percent+'%']);
   grid.append(workspaceCard('Cloudflare · '+st.sensor_model,st.long_name,st.water_at?'Water reading '+meshFormat(st.water_at):'No water reading recorded.',()=>{meshSelection=st.node_num;showView('mesh')},values))
@@ -459,7 +464,7 @@ function renderLocalWatersheds(data){
  if(!grid.children.length)grid.append(el('p','','No Cloudflare water sensors registered.'))
 }
 function renderWatersheds(data){
- const grid=$('#watershed-stations');grid.replaceChildren();
+ const grid=$('#watershed-stations'),relays=$('#watershed-relays');grid.replaceChildren();relays.replaceChildren();
  for(const st of data.stations||[]){
   const card=el('article','workspace-card');
   card.append(el('small','workspace-kicker',st.station_type||'Watershed station'),el('h3','',st.station_name),el('p','',st.waterbody||'SE Utah Watersheds'));
@@ -482,15 +487,17 @@ function renderWatersheds(data){
    }
   }
   if(m.children.length)card.append(m);else card.append(el('small','','No supported readings recorded.'));
-  grid.append(card)
+  (st.station_type==='relay'?relays:grid).append(card)
  }
- if(!grid.children.length)grid.append(el('div','empty','No public watershed stations returned.'));
- $('#watershed-status').textContent=(data.backup_active?'Backup feed · ':'')+(data.stations||[]).length+' public stations · checked '+new Date().toLocaleTimeString()
+ if(!grid.children.length)grid.append(el('div','empty','No field stations returned.'));
+ if(!relays.children.length)relays.append(el('p','','No relays returned.'));
+ watershedSummary=data;updateHomeLift();
+ $('#watershed-status').textContent=(data.public_only?'Partial public feed · private summaries unavailable · ':data.backup_active?'Backup feed · ':'')+(data.stations||[]).length+' enabled stations · checked '+new Date().toLocaleTimeString()
 }
-async function loadWatersheds(force=false){
+async function loadWatersheds(force=false,localData=null){
  if(me?.role!=='admin'||watershedBusy||(!force&&Date.now()-watershedLoadedAt<300000))return;
  watershedBusy=true;$('#watershed-status').textContent='Loading station summaries…';
- try{const p=await Promise.allSettled([request('/api/portfolio'),request('/api/workspaces/watersheds')]);if(p[0].status==='fulfilled')renderLocalWatersheds(p[0].value);else $('#watershed-local').replaceChildren(el('p','','Cloudflare station summary unavailable.'));
+ try{const p=await Promise.allSettled([localData?Promise.resolve(localData):request('/api/portfolio'),request('/api/workspaces/watersheds')]);if(p[0].status==='fulfilled'){portfolioSummary=p[0].value;renderLocalWatersheds(p[0].value)}else $('#watershed-local').replaceChildren(el('p','','Cloudflare station summary unavailable.'));
  if(p[1].status==='fulfilled'){renderWatersheds(p[1].value);watershedLoadedAt=Date.now()}else $('#watershed-status').textContent='Watershed feed unavailable: '+p[1].reason.message+' · use the full watershed dashboard.';
  }finally{watershedBusy=false}
 }
@@ -1034,14 +1041,30 @@ async function api(request, env, actor, url) {
   if(path==='/api/portfolio'&&method==='GET'){
     if(actor.role!=='admin')return fail('Forbidden',403);
     const [stations,gateway]=await Promise.all([
-      env.DB.prepare("SELECT s.node_num,s.long_name,s.sensor_model,s.report_interval_minutes,o.received_at AS water_at,o.distance_mm,o.stage_mm,o.stage_calibrated,b.received_at AS battery_at,b.battery_percent FROM mesh_stations s LEFT JOIN mesh_observations o ON o.id=(SELECT id FROM mesh_observations WHERE node_num=s.node_num ORDER BY received_at DESC,id DESC LIMIT 1) LEFT JOIN mesh_device_telemetry b ON b.id=(SELECT id FROM mesh_device_telemetry WHERE node_num=s.node_num ORDER BY received_at DESC,id DESC LIMIT 1) WHERE s.enabled=1 ORDER BY s.long_name").all(),
+      env.DB.prepare("SELECT s.node_num,s.long_name,s.sensor_model,s.report_interval_minutes,o.received_at AS water_at,o.distance_mm,o.distance_valid,o.stage_mm,o.stage_calibrated,b.received_at AS battery_at,b.battery_percent FROM mesh_stations s LEFT JOIN mesh_observations o ON o.id=(SELECT id FROM mesh_observations WHERE node_num=s.node_num ORDER BY received_at DESC,id DESC LIMIT 1) LEFT JOIN mesh_device_telemetry b ON b.id=(SELECT id FROM mesh_device_telemetry WHERE node_num=s.node_num ORDER BY received_at DESC,id DESC LIMIT 1) WHERE s.enabled=1 ORDER BY s.long_name").all(),
       env.DB.prepare("SELECT gateway_id,received_at,firmware,config_version FROM mesh_gateway_health ORDER BY id DESC LIMIT 1").first()
     ]);
     return json({stations:stations.results,gateway});
   }
   if(path==='/api/workspaces/watersheds'&&method==='GET'){
     if(actor.role!=='admin')return fail('Forbidden',403);
-    // Use only the published public feed; never forward session cookies, keys, or identity.
+    // Dedicated read-only Neon role: only the station_summary view is readable.
+    // No owner DB credential or private Vercel cookie is forwarded.
+    if(env.WATERSHED_PORTAL_DSN){
+      try{
+        const dsn=env.WATERSHED_PORTAL_DSN, parsed=new URL(dsn);
+        if(!['postgresql:','postgres:'].includes(parsed.protocol)||!parsed.hostname.endsWith('.neon.tech')||parsed.username!=='cces_monitor_summary_reader'||parsed.pathname!=='/moab_watersheds')throw Error('Invalid summary connection');
+        const query="SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY s.station_name),'[]'::jsonb)::text AS stations FROM cces_monitor_portal.station_summary s";
+        const result=await fetch('https://'+parsed.hostname+'/sql',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','Neon-Connection-String':dsn,'Neon-Raw-Text-Output':'true','Neon-Array-Mode':'false'},body:JSON.stringify({query,params:[]}),signal:AbortSignal.timeout(12000)});
+        if(!result.ok)throw Error('Summary service unavailable');
+        const payload=await result.json(),raw=payload?.rows?.[0]?.stations;
+        const stations=typeof raw==='string'?JSON.parse(raw):raw;
+        if(!Array.isArray(stations)||stations.length>250)throw Error('Invalid station summary');
+        const iso=v=>v&&Number.isFinite(Date.parse(v))?new Date(v).toISOString():null;
+        return json({stations:stations.map(s=>({node_num:Number(s.node_num),station_name:s.station_name,waterbody:s.waterbody,station_type:s.station_type,latest:(s.latest||[]).map(r=>({...r,observed_at:iso(r.observed_at),received_at:iso(r.received_at)}))})),public_only:false,backup_active:false});
+      }catch{/* Fail closed for private data, then offer explicitly labeled public fallback. Never log DSN or response bodies. */}
+    }
+    // Fallback uses only the published public feed; do not forward any cookies, keys, or identity.
     try{
       const upstream=await fetch('https://seutahwatersheds.vercel.app/api/watershed-readings?hours=6',{method:'GET',redirect:'error',headers:{Accept:'application/json'},signal:AbortSignal.timeout(12000)});
       if(!upstream.ok)return fail('Watershed public feed HTTP '+upstream.status,503);
@@ -1058,7 +1081,7 @@ async function api(request, env, actor, url) {
             metrics:{water_level_ft:finite(m.water_level_ft),stage_mm:finite(m.stage_mm),distance_mm:finite(m.distance_mm),stage_calibrated:m.stage_calibrated===true,distance_valid:m.distance_valid!==false,battery_level:finite(m.battery_level),soil_moisture_percent:finite(m.soil_moisture_percent)}};
         })
       }));
-      return json({stations,backup_active:data.backup_active===true});
+      return json({stations,public_only:true,backup_active:data.backup_active===true});
     }catch{return fail('Watershed public feed unavailable',503)}
   }
   if(path.startsWith('/api/firmware'))return firmwareApi(request,env,actor,url);

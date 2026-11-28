@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const code=readFileSync('cloudflare/cces-monitor/worker-workspaces.js','utf8');
+const mod=await import('data:text/javascript;base64,'+Buffer.from(code+'\nexport { api, dashboard };').toString('base64'));
+const html=mod.dashboard;
+for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))new vm.Script(match[1]);
+const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);assert.equal(new Set(ids).size,ids.length,'duplicate DOM IDs');
+for(const id of ['home-view','watersheds-view','mesh-view','lift-view','pumps-view','admin-view','setup-view','firmware-view','dm-view','mesh-remote-panel','admin','fw-stats','dm-rows','watershed-relays','setup-token-list'])assert(ids.includes(id),id);
+assert(html.indexOf('id="admin"')>html.indexOf('id="setup-view"')&&html.indexOf('id="admin"')<html.indexOf('id="lift-view"'));
+assert(html.indexOf('id="mesh-remote-panel"')>html.indexOf('id="setup-view"')&&html.indexOf('id="mesh-remote-panel"')<html.indexOf('id="mesh-view"'));
+const actor={role:'client',clients:['fishlake']},admin={role:'admin'};
+const req=p=>new Request('https://monitor.example'+p);
+let fetchCalls=0;
+globalThis.fetch=async(url,opts)=>{fetchCalls++;assert.equal(String(url),'https://ep-example.neon.tech/sql');assert.equal(opts.method,'POST');assert(JSON.parse(opts.body).query.includes('cces_monitor_portal.station_summary'));assert(!JSON.parse(opts.body).query.includes('creek_observations'));return Response.json({rows:[{stations:JSON.stringify([{node_num:123,station_name:'Private test station',station_type:'creek',latest:[{telemetry_type:'mx2001',observed_at:'2026-11-28T16:00:00+00:00',temperature_c:8,metrics:{water_level_ft:2}}]}])}]})};
+const env={WATERSHED_PORTAL_DSN:'postgresql://cces_monitor_summary_reader:dummy@ep-example.neon.tech/moab_watersheds?sslmode=require'};
+for(const path of ['/api/workspaces/watersheds','/api/portfolio','/api/mesh','/api/mesh/dm','/api/mesh/scheduled/history','/api/firmware']){
+ const response=await mod.api(req(path),env,actor,new URL(req(path).url));assert.equal(response.status,403,path);
+}
+assert.equal(fetchCalls,0,'client must not query private data');
+const path='/api/workspaces/watersheds';
+let response=await mod.api(req(path),env,admin,new URL(req(path).url));assert.equal(response.status,200);
+let data=await response.json();assert.equal(data.public_only,false);assert.equal(data.stations[0].station_name,'Private test station');assert.equal(data.stations[0].latest[0].observed_at,'2026-11-28T16:00:00.000Z');
+globalThis.fetch=async(url)=>{if(String(url).endsWith('/sql'))return new Response('',{status:503});return Response.json({ok:true,stations:[{node_num:647393146,station_name:'Private'},{node_num:1,station_name:'Public'}],latest:[{node_num:1,telemetry_type:'environment',temperature_c:5,metrics:{}}]})};
+response=await mod.api(req(path),env,admin,new URL(req(path).url));data=await response.json();assert.equal(response.status,200);assert.equal(data.public_only,true);assert.deepEqual(data.stations.map(x=>x.node_num),[1]);
+assert.equal(mod.mayAccess(actor,'fishlake'),true);assert.equal(mod.mayAccess(actor,'test'),false);
+console.log('PASS module/browser syntax, retained views, private summary authorization, restricted fallback and client isolation');

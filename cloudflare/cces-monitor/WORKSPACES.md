@@ -2,13 +2,16 @@
 
 Dashboard: https://monitor.canyoncountryecological.com/
 
-This branch contains the dashboard-only workspace redesign based on the published Heltec V14 R5 dashboard. No radio firmware, gateway ingestion Worker, schema migration, schedules or OTA controls are changed.
+This branch is a dashboard-only redesign based on the published Heltec V14 R5 dashboard. No radio firmware, ingestion Worker, D1 schema, automatic DM schedules, station calibration or OTA state is changed.
 
 ## Navigation
-- Overview: all workspaces accessible to the signed-in account, facility counts and alerts; owner sees gateway health.
-- SE Utah Watersheds: owner-only public Vercel/Neon station summaries plus separate D1 water-distance stations. The full watershed dashboard retains its own private-station authentication and historical charts. No private login cookies or credentials are forwarded.
-- Client workspaces: generated from existing client records, stable links using #client/<id>/alarms and #client/<id>/pumps. Each client sees only authorized facilities; server-side permission checks remain unchanged.
-- Administrative: firmware, Auto DM, scheduled polls and diagnostics, and Setup. Create clients, sites, stations, contacts, and manage tokens; access policy membership is managed separately.
+- **Overview:** accessible workspaces, facility counts and alerts, and owner-only gateway status.
+- **SE Utah Watersheds:** owner-only latest station summaries from Neon, including private stations, with separate field station and relay groups. Cloudflare DYP stations retain their native chart and CSV view. The full Vercel watershed site retains history, maps, calibration tools and its separate private-station login.
+- **Client workspaces:** generated from existing client records, stable links using #client/<id>/alarms and #client/<id>/pumps. Fishlake NF has its own station/alarms and pump diagnostics; other existing clients are preserved. Each client sees only authorized facilities. Existing server-side permission checks are retained.
+- **Administrative:** firmware, Auto DM, scheduled polls, gateway diagnostics and Setup. Creating a client automatically creates its workspace; sites, stations, contacts and credentials are managed in Setup. Cloudflare Access sign-in membership is still managed separately.
 
-## Deployment
-Source: cloudflare/cces-monitor/worker-workspaces.js. Upload to the cces-monitor dashboard Worker only, retaining existing bindings, secrets, compatibility date, routes and settings. Do not deploy to cces-monitor-ingest or cces-mesh-remote. Rollback Worker version 8647e807-5c72-4af4-9058-fc5b97f9d0b1. No database migration needed.
+## Read-only watershed connection
+The additive view in neon-station-summary.sql exposes only station metadata and latest supported sensor values, with original timestamps. The dedicated role cces_monitor_summary_reader has SELECT on the view, no raw creek_observations access, no write permissions, and no admin privileges. Its DSN is stored only as the Worker secret WATERSHED_PORTAL_DSN. No data is copied to D1. Only an authenticated CCES administrator may call /api/workspaces/watersheds. If Neon is unavailable, the existing public endpoint is used and marked explicitly as partial; private Vercel cookies and owner credentials are never forwarded.
+
+## Deployment and rollback
+Upload cloudflare/cces-monitor/worker-workspaces.js to the cces-monitor dashboard Worker only, preserving existing bindings, secrets, routes, compatibility date and settings, with the additional summary DSN secret. Do not deploy to cces-monitor-ingest or cces-mesh-remote. Previous dashboard Worker version: 8647e807-5c72-4af4-9058-fc5b97f9d0b1. The new read-only Neon view is additive; no D1 migration is required.
