@@ -266,13 +266,18 @@ function externalInstrument(st,g){
  const load=async(force=false)=>{
   const now=Date.now();let cached=externalCache.get(key);
   if(force||!cached||now-cached.at>300000){
-   cached={at:now,promise:request('/api/client-external?station='+encodeURIComponent(st.id)+'&source='+encodeURIComponent(g.key)).catch(()=>({state:'unavailable',detail:'State feed could not be reached'}))};externalCache.set(key,cached)
+   cached={at:now,promise:request('/api/client-state-history?station='+encodeURIComponent(st.id)+'&source='+encodeURIComponent(g.key)+'&hours=0').catch(()=>({state:'unavailable',detail:'State feed could not be reached'}))};externalCache.set(key,cached)
   }
   refresh.disabled=true;
   const data=await cached.promise;refresh.disabled=false;status.replaceChildren();
-  if(data.state==='matched'){
-   status.append(el('b','',data.value||'No current value'),el('small','','State station '+data.station_id+' · '+(data.station_name||g.name)),el('small','','Source reading: '+(data.last_reading||'Timestamp unavailable')),el('small','','Source status: '+(data.status==='lt_8_hrs'?'Report within 8 hours':data.status==='gt_8_hrs'?'Report older than 8 hours':'Not confirmed real-time')));
-  }else status.append(el('b','','Awaiting verified state reading'),el('small','',data.detail||'Source not verified'));
+  if(data.station_id){
+   status.append(el('small','','State station '+data.station_id+' · '+data.station_name));
+   for(const [k,label,unit] of [['flow','Hourly discharge','cfs'],['stage','Hourly gauge height','ft'],['daily','Daily mean discharge','cfs']]){
+    const series=data[k],v=series?.rows?.at(-1);
+    if(v){const old=k!=='daily'&&Date.now()-Date.parse(v.observed_at)>3*3600000;status.append(el('b','',label+': '+v.value.toFixed(3)+' '+unit),el('small','',stamp(v.observed_at)+(old?' · Stale (>3h)':'')))}
+    else status.append(el('small','',label+': '+(series?.state==='empty'?'No source readings':'Source unavailable')));
+   }
+  }else status.append(el('b','','Awaiting verified state reading'),el('small','',data.detail||'Source unavailable'));
  };
  refresh.onclick=()=>load(true);load();return box
 }
@@ -750,7 +755,29 @@ async function showLinkedHistory(station,hours,content){
  }catch(e){area.append(el('p','workspace-alert','Linked radio history unavailable: '+e.message))}
 }
 
-async function showReadings(station,scroll=true){selectedStation=station;readingCache=[];$('#export-readings').disabled=true;const box=$('#history'),content=$('#history-content'),hours=Number($('#history-range').value);$('#history-title').textContent=station.name;box.classList.add('show');content.replaceChildren(el('p','','Loading reports…'));try{const data=await request('/api/readings?station='+encodeURIComponent(station.id)+'&hours='+hours);if(selectedStation?.id!==station.id||Number($('#history-range').value)!==hours)return;readingCache=data.readings;$('#export-readings').disabled=false;renderReadings(station,data.readings,hours,data.truncated);if(meshLinks(station).length)await showLinkedHistory(station,hours,content);if(externalSources(station).length){const sec=el('section','linked-history');sec.append(el('h2','','State diversion telemetry'),el('p','workspace-source','State map provides the latest reported value; historical series integration is pending verified source identifiers.'));for(const g of externalSources(station))sec.append(externalInstrument(station,g));content.append(sec)}}catch(e){content.textContent=e.message}if(scroll)box.scrollIntoView({behavior:'smooth',block:'start'})}
+async function showStateHistory(station,hours,content){
+ const area=el('section','linked-history');area.append(el('h2','','Utah state diversion telemetry'),el('p','workspace-source','HydroServer source values; hourly raw discharge and gauge height, daily provisional discharge. Independent of CCES radio and HOBO records.'));content.append(area);
+ for(const g of externalSources(station)){
+  const sec=el('div','linked-instrument');sec.append(externalInstrument(station,g));area.append(sec);
+  try{
+   const data=await request('/api/client-state-history?station='+encodeURIComponent(station.id)+'&source='+encodeURIComponent(g.key)+'&hours='+hours);
+   if(selectedStation?.id!==station.id||Number($('#history-range').value)!==hours)return;
+   const charts=el('div','trend-grid'),csvRows=[];
+   for(const [key,label,unit,interval,color] of [['flow','Hourly discharge','cfs',60,'#285e78'],['stage','Hourly gauge height','ft',60,'#237c72'],['daily','Daily mean discharge','cfs',1440,'#8e6541']]){
+    const stream=data[key],rows=(stream?.rows||[]).map(r=>({received_at:r.observed_at,value:r.value}));
+    if(stream?.state==='unavailable')charts.append(el('p','workspace-alert',label+': source unavailable'));
+    else charts.append(trendChart(rows,'value',label,color,{report_interval_minutes:interval},hours,unit));
+    for(const r of stream?.rows||[])csvRows.push([data.station_id,key,unit,r.observed_at,r.value]);
+   }
+   sec.append(charts);
+   const btn=el('button','workspace-button','Download state gauge CSV');btn.type='button';btn.disabled=!csvRows.length;btn.onclick=()=>{
+    const rows=[['state_station_id','series','units','observed_at_utc','value'],...csvRows];
+    const blob=new Blob([rows.map(r=>r.join(',')).join(String.fromCharCode(13,10))],{type:'text/csv;charset=utf-8'}),u=URL.createObjectURL(blob),a=el('a');a.href=u;a.download='utah-gauge-'+data.station_id+'-'+hours+'h.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)
+   };sec.append(btn);
+  }catch(e){sec.append(el('p','workspace-alert','State gauge history unavailable: '+e.message))}
+ }
+}
+async function showReadings(station,scroll=true){selectedStation=station;readingCache=[];$('#export-readings').disabled=true;const box=$('#history'),content=$('#history-content'),hours=Number($('#history-range').value);$('#history-title').textContent=station.name;box.classList.add('show');content.replaceChildren(el('p','','Loading reports…'));try{const data=await request('/api/readings?station='+encodeURIComponent(station.id)+'&hours='+hours);if(selectedStation?.id!==station.id||Number($('#history-range').value)!==hours)return;readingCache=data.readings;$('#export-readings').disabled=false;renderReadings(station,data.readings,hours,data.truncated);if(meshLinks(station).length)await showLinkedHistory(station,hours,content);if(externalSources(station).length)await showStateHistory(station,hours,content)}catch(e){content.textContent=e.message}if(scroll)box.scrollIntoView({behavior:'smooth',block:'start'})}
 function downloadReadings(){if(!selectedStation)return;const channels=stationConfig(selectedStation)?.channels||[],safe=v=>typeof v==='string'&&(['=','+','-','@'].includes(v.trim()[0])||[9,13].includes(v.charCodeAt(0)))?"'"+v:v??'';const lines=[['received_at','observed_at','alarm','level','battery','note',...channels.map(c=>safe(c.key+(c.unit?' ('+c.unit+')':'')))],...readingCache.map(r=>[r.received_at,r.observed_at||'',r.alarm?'1':'0',r.level??'',r.battery??'',safe(r.note),...channels.map(c=>safe(readValues(r)[c.key]))])],csv=lines.map(row=>row.map(value=>'"'+String(value).replaceAll('"','""')+'"').join(',')).join(String.fromCharCode(13,10)),blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='cces-'+selectedStation.name.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'-'+$('#history-range').value+'h.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function answer(box,question,value){const row=el('div','answer-row');row.append(el('b','',question),el('span','',value));box.append(row)}
 function phaseText(pump){const values=pump.latest?.phase_amps;if(!values)return 'Not measured';const text=values.map((n,i)=>'ABC'[i]+': '+n.toFixed(1)+' A').join(' · '),mean=values.reduce((a,b)=>a+b,0)/3;return text+(mean>0&&pump.latest.running===true?' · spread '+((Math.max(...values)-Math.min(...values))/mean*100).toFixed(0)+'% of mean':' · not confirmed under load')}
@@ -1278,6 +1305,27 @@ const UTAH_GAUGES=Object.freeze({
  cvic:{name:'Castle Valley Irrigation Company diversion',lat:38.65077,lon:-109.41620,aliases:['CASTLE VALLEY IRRIGATION COMPANY DIVERSION','CASTLE VALLEY IRRIGATION CO DIVERSION','CASTLE VALLEY IRRIGATION COMPANY','CASTLE VALLEY IRRIGATION CO']},
  daystar:{name:'Castle Valley Incorporated / Daystar diversion',lat:38.63375,lon:-109.36712,aliases:['CASTLE VALLEY INCORPORATED DIVERSION','CASTLE CREEK INCORPORATED DIVERSION','CASTLE VALLEY INC DIVERSION','CASTLE CREEK DAYSTAR ACADEMY DIVERSION','DAYSTAR DIVERSION','DAYSTAR ACADEMY DIVERSION','CASTLE VALLEY INCORPORATED','CASTLE VALLEY INC','CASTLE CREEK DAYSTAR DIVERSION']}
 });
+const HYDRO_STATE_STREAMS=Object.freeze({
+ cvic:{station_id:9921,station_name:'CVIC DIVERSION',flow:'01a04875-ee71-7c5e-93c0-694701ec8661',stage:'01a04875-f62c-7712-9b23-ebe4c620b55a',daily:'01a04875-fe2f-788e-8162-41312d0a01ff'},
+ daystar:{station_id:9920,station_name:'QUAKIE POND',flow:'01a04876-0669-7bf1-81f0-4186c13bb87d',stage:'01a04876-0e89-7b27-b497-36fda4478fe2',daily:'01a04876-172d-7c98-825b-74dc359b43bc'}
+});
+async function hydroStateSeries(id,hours,step,now=Date.now()){
+ const q=new URL("https://hydroserver.waterrights.utah.gov/api/sensorthings/v1.1/Datastreams('"+id+"')/Observations");
+ q.searchParams.set('$orderby','phenomenonTime desc');q.searchParams.set('$top',String(hours===0?1:Math.min(1000,Math.ceil(hours/step)+3)));
+ try{
+  const r=await fetch(q.toString(),{redirect:'error',headers:{Accept:'application/json'},signal:AbortSignal.timeout(12000),cf:{cacheEverything:true,cacheTtl:300}});
+  if(!r.ok)return {state:'unavailable',rows:[],detail:'HydroServer HTTP '+r.status};
+  const j=await r.json();if(!Array.isArray(j.value))return {state:'unavailable',rows:[],detail:'Invalid source response'};
+  const unique=new Map();
+  for(const x of j.value){const t=Date.parse(x.phenomenonTime);if(typeof x.result!=='number'||!Number.isFinite(x.result)||!Number.isFinite(t)||t>now)continue;if(hours&&t<now-hours*3600000)continue;unique.set(t,{observed_at:new Date(t).toISOString(),value:x.result,quality:x.resultQuality??null})}
+  const rows=[...unique.entries()].sort((a,b)=>a[0]-b[0]).map(x=>x[1]);return {state:rows.length?'ok':'empty',rows};
+ }catch{return {state:'unavailable',rows:[],detail:'HydroServer unavailable'}}
+}
+async function readStateHistory(key,hours){
+ const g=HYDRO_STATE_STREAMS[key];if(!g)return null;
+ const [flow,stage,daily]=await Promise.all([hydroStateSeries(g.flow,hours,1),hydroStateSeries(g.stage,hours,1),hydroStateSeries(g.daily,hours,24)]);
+ return {station_id:g.station_id,station_name:g.station_name,source:'Utah DWRi HydroServer',flow,stage,daily};
+}
 const STATE_GAUGE_LAYER='https://services.arcgis.com/ZzrwjTRez6FJiOq4/ArcGIS/rest/services/Utah_Diversion_Measurement_Stations/FeatureServer/0';
 const STATE_GAUGE_PORTAL='https://maps.waterrights.utah.gov/EsriMap/map.asp?layersToAdd=distribution';
 function gaugeName(v){return String(v||'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim()}
@@ -1516,12 +1564,13 @@ if (path === '/api/me' && method === 'GET') return json(actor);
     const extByStation=new Map();for(const row of ext.results||[]){const g=UTAH_GAUGES[row.source_key];if(!g)continue;if(!extByStation.has(row.station_id))extByStation.set(row.station_id,[]);extByStation.get(row.station_id).push({key:row.source_key,name:g.name,source_url:STATE_GAUGE_PORTAL,lat:g.lat,lon:g.lon})}
     return json({ clients: clients.results, sites: sites.results, stations:stationRows.map(st=>({...st,mesh_links:byStation.get(st.id)||[],external_sources:extByStation.get(st.id)||[]})), alerts: alerts.results,mesh_inventory });
   }
-  if(path==='/api/client-external'&&method==='GET'){
+  if((path==='/api/client-external'||path==='/api/client-state-history')&&method==='GET'){
     const stationId=url.searchParams.get('station'),key=url.searchParams.get('source');
     const st=await env.DB.prepare('SELECT client_id FROM stations WHERE id=?').bind(stationId).first();
     if(!st||!mayAccess(actor,st.client_id))return fail('Not found',404);
     const e=await env.DB.prepare('SELECT source_key FROM station_external_sources WHERE station_id=? AND source_key=?').bind(stationId,key).first();
     if(!e||!UTAH_GAUGES[key])return fail('Not found',404);
+    if(path==='/api/client-state-history'){const h=url.searchParams.get('hours')??'0';if(!['0','24','168','720'].includes(h))return fail('Invalid history range',400);return json({source:key,...await readStateHistory(key,Number(h))});}
     return json({source:key,...await readUtahGauge(key)});
   }
   if(path==='/api/client-mesh'&&method==='GET'){
