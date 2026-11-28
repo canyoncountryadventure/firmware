@@ -18,7 +18,23 @@ assert.equal(ing.stationMeasurements(null,null),null);
 const tok='A'.repeat(40),tokenHash=await ing.hash(tok);
 async function report(profile,packet){
  let inserted,updates=0;
- const env={DB:{prepare(sql){return {bind(...args){return {first:async()=>sql.startsWith('SELECT id,client_id,token_hash')?{id:'station',client_id:'client',token_hash:tokenHash,profile_json:profile?JSON.stringify(profile):null}:null,run:async()=>{if(sql.startsWith('INSERT OR IGNORE INTO readings'))inserted=args;if(sql.startsWith('UPDATE stations'))updates++;return {meta:{changes:1}}}}}}}};
+ const env={DB:{
+   prepare(sql){
+     return {
+       bind(...args){
+         return {
+           first:async()=>sql.startsWith('SELECT id,client_id,token_hash')?{id:'station',client_id:'client',token_hash:tokenHash,profile_json:profile?JSON.stringify(profile):null}:null,
+           run:async()=>{
+             if(sql.startsWith('INSERT OR IGNORE INTO readings'))inserted=args;
+             if(sql.startsWith('UPDATE stations'))updates++;
+             return {meta:{changes:1}};
+           }
+         };
+       }
+     };
+   }
+ }};
+
  // Use an old observation so alert side effects are deliberately not invoked by this test.
  const request=new Request('https://example.com/api/ingest/station',{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({message_id:'sample_001',observed_at:'2020-01-01T00:00:00Z',...packet})});
  const response=await ing.ingest(request,env,'station');return {status:response.status,body:await response.json(),inserted,updates}
