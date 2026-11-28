@@ -274,7 +274,7 @@ function appendStateHourlyTable(container,data,hours){
  if(!rows.length){details.append(el('p','workspace-source','No hourly readings returned. Missing data are not estimated.'));container.append(details);return}
  details.append(el('p','workspace-source','Published state gauge height and discharge; matched by exact observation time. Blank values indicate no observation.'));
  const wrap=el('div','readings-table'),table=el('table'),head=el('tr');for(const title of ['Observed · MT','Raw gauge height · ft','Discharge · cfs'])head.append(el('th','',title));table.append(head);
- for(const r of rows.slice().reverse()){const tr=el('tr');for(const v of [stamp(r.observed_at),r.height_ft??'—',r.discharge_cfs??'—'])tr.append(el('td','',String(v)));table.append(tr)}wrap.append(table);details.append(wrap);
+ for(const r of rows.slice().reverse()){const tr=el('tr');for(const v of [new Date(r.observed_at).toLocaleString('en-US',{timeZone:'America/Denver',timeZoneName:'short'}),r.height_ft??'—',r.discharge_cfs??'—'])tr.append(el('td','',String(v)));table.append(tr)}wrap.append(table);details.append(wrap);
  const btn=el('button','workspace-button','Download raw height + cfs CSV');btn.type='button';btn.onclick=()=>{const csv=[['observed_at_utc','raw_gauge_height_ft','discharge_cfs'],...rows.map(r=>[r.observed_at,r.height_ft??'',r.discharge_cfs??''])].map(r=>r.join(',')).join(String.fromCharCode(13,10));const u=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),a=el('a');a.href=u;a.download='utah-gauge-'+data.station_id+'-'+hours+'h-hourly.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)};details.append(btn);container.append(details)
 }
 function externalInstrument(st,g,show48=true){
