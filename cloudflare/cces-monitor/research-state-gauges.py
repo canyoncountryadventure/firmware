@@ -54,3 +54,5 @@ for station,fields in streams.items():
   series[field]=rows
   print('48H',station,field,'count',len(rows),'first',min(rows),'last',max(rows),'latest',rows[max(rows)],'nextLink',bool(payload.get('@iot.nextLink')),flush=True)
  print('48H paired',station,len(set(series['height_ft']) & set(series['discharge_cfs'])),flush=True)
+
+ print('CCES_STATE_48_JSON',json.dumps({'station':station,'series':series},separators=(',',':')),flush=True)
