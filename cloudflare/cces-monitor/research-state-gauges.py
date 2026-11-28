@@ -22,8 +22,18 @@ def job(sid):
    did=d.get('id')
    if not did:continue
    try:
-    q=hs+'/api/sensorthings/v1.1/Datastreams('+str(did)+')/Observations?'+p.urlencode({'$top':3,'$orderby':'phenomenonTime desc'})
-    print(sid,'observations',did,json.dumps(get(q))[:10000],flush=True)
+    base=hs+'/api/sensorthings/v1.1/'
+    queries=[('quoted',base+"Datastreams('"+str(did)+"')/Observations?"+p.urlencode({'$top':3,'$orderby':'phenomenonTime desc'})),('filter',base+'Observations?'+p.urlencode({'$filter':"Datastream/id eq '"+str(did)+"'",'$top':3,'$orderby':'phenomenonTime desc'})),('navigation',base+'Observations?'+p.urlencode({'$filter':"Datastream/@iot.id eq '"+str(did)+"'",'$top':3,'$orderby':'phenomenonTime desc'}))]
+    for label,q in queries:
+     try:
+      j=get(q); print(sid,label,did,json.dumps(j)[:3500],flush=True)
+      if j.get('value'):break
+     except Exception as e:print(sid,label,did,str(e),flush=True)
+    for suffix in ['/csv','/observations']:
+     try:
+      url=hs+'/api/data/datastreams/'+str(did)+suffix+'?'+p.urlencode({'start_time':'2026-11-27T00:00:00Z','end_time':'2026-11-29T00:00:00Z'})
+      with u.urlopen(u.Request(url,headers={'User-Agent':'CCES public water data research'}),timeout=12) as rr:print(sid,suffix,did,rr.status,rr.read(1200).decode(errors='replace'),flush=True)
+     except Exception as e:print(sid,suffix,did,str(e),flush=True)
    except Exception as e:print(sid,'observations',did,str(e),flush=True)
  except Exception as e:print(sid,'datastreams',str(e),flush=True)
 with cf.ThreadPoolExecutor(max_workers=2) as pool:list(pool.map(job,[9920,9921]))
