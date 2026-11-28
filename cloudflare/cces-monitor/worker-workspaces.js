@@ -256,7 +256,7 @@ function selectOptions(selector,values,label){document.querySelectorAll(selector
 function formatChannel(c,v){if(v==null)return '—';if(c.kind==='boolean')return v===true?'On':v===false?'Off':'—';if(c.kind==='number')return typeof v==='number'&&Number.isFinite(v)?Number(v.toFixed(3)).toLocaleString()+(c.unit?' '+c.unit:''):'—';return String(v)}
 function draw(){let alarm=0,offline=0,normal=0,shown=0;const wrap=$('#stations'),siteFilter=$('#site-filter').value,q=$('#station-search').value.trim().toLowerCase();wrap.replaceChildren();for(const station of scopedStations()){const site=state.sites.find(x=>x.id===station.site_id),client=state.clients.find(x=>x.id===station.client_id);const age=minutes(station.last_seen_at);const down=!!station.commissioned&&age>=station.offline_after_minutes;const active=state.alerts.some(x=>x.station_id===station.id&&x.kind==='alarm');const profile=stationConfig(station);let status=!station.commissioned?'Awaiting first report':down?'Offline':active?'Alarm active':profile&&!profile.alarm_enabled?'Reporting':'Normal';if(down)offline++;else if(active)alarm++;else if(station.commissioned)normal++;if((siteFilter&&station.site_id!==siteFilter)||(q&&!(station.name+' '+(site?.name||'')+' '+(client?.name||'')).toLowerCase().includes(q)))continue;shown++;
 const card=el('article','card'),top=el('div','cardtop');top.append(el('span','eyebrow',client?.name||'Client'),el('span','pill'+(down?' warn':active?' bad':''),status));card.append(top,el('h3','',station.name),el('small','',site?.name||'Site'));
-if(profile){card.append(el('small','',profile.category+(profile.model?' · '+profile.model:'')))}const values=readValues({measurements_json:station.latest_measurements});const items=profile?[['Last report',stamp(station.last_seen_at)],...profile.channels.map(c=>[c.label,formatChannel(c,values[c.key])]),...(profile.alarm_enabled?[['Alarm',active?'Active':station.commissioned?'Clear':'Not reported']]:[])]:[['Last report',stamp(station.last_seen_at)],['Level',station.latest_level??'—'],['Battery',station.latest_battery??'—']];const metrics=el('div',profile?'metrics station-measurements':'metrics three');for(const [title,value] of items){const block=el('div');block.append(el('span','',title),el('b','',String(value)));metrics.append(block)}card.append(metrics);const tools=el('div','tools'),more=el('button','link','Explore data →');more.onclick=()=>showReadings(station);tools.append(more);card.append(tools);wrap.append(card)}
+if(profile){card.append(el('small','',profile.category+(profile.model?' · '+profile.model:'')))}const values=readValues({measurements_json:station.latest_measurements});const items=profile?[['Last report',stamp(station.last_seen_at)],...profile.channels.map(c=>[c.label,formatChannel(c,values[c.key])]),...(station.latest_level!=null?[['Legacy level (as reported)',station.latest_level]]:[]),...(station.latest_battery!=null?[['Legacy battery (as reported)',station.latest_battery]]:[]),...(profile.alarm_enabled?[['Alarm',active?'Active':station.commissioned?'Clear':'Not reported']]:[])]:[['Last report',stamp(station.last_seen_at)],['Level',station.latest_level??'—'],['Battery',station.latest_battery??'—']];const metrics=el('div',profile?'metrics station-measurements':'metrics three');for(const [title,value] of items){const block=el('div');block.append(el('span','',title),el('b','',String(value)));metrics.append(block)}card.append(metrics);const tools=el('div','tools'),more=el('button','link','Explore data →');more.onclick=()=>showReadings(station);tools.append(more);card.append(tools);wrap.append(card)}
 if(!shown)wrap.append(el('div','empty',scopedStations().length?'No stations match these filters.':'No stations configured for this client yet. Administrators can add stations in Setup.'));
 $('#total').textContent=scopedStations().length;$('#normal').textContent=normal;$('#alarms').textContent=alarm;$('#offline').textContent=offline;$('#updated').textContent='Updated '+new Date().toLocaleTimeString();
 const banner=$('#banner');banner.replaceChildren();if(alarm||offline)banner.append(el('div','notice',alarm+' active alarm(s), '+offline+' station(s) offline. Confirm conditions onsite.'));else if(scopedStations().length&&!scopedStations().some(s=>s.commissioned))banner.append(el('div','notice',scopedStations().length+' station(s) configured · awaiting first gateway reports.'));
@@ -497,7 +497,7 @@ function builderProfile(){
 function builderPreview(){
  const p=builderProfile(),measurements=Object.create(null);
  for(const c of p.channels)if(/^[a-z][a-z0-9_]{0,39}$/.test(c.key)&&!['constructor','prototype','__proto__'].includes(c.key))measurements[c.key]=c.kind==='number'?1.25:c.kind==='boolean'?false:'example';
- const sample={message_id:'example_001',observed_at:'2026-11-28T17:00:00Z',...(p.alarm_enabled?{alarm:false}:{}),...(p.pump_enabled?{pumps:{'1':{running:false},'2':{running:false}}}:{}),...(Object.keys(measurements).length?{measurements}:{})};
+ const sample={message_id:'example_001',observed_at:new Date().toISOString(),...(p.alarm_enabled?{alarm:false}:{}),...(p.pump_enabled?{pumps:{'1':{running:false},'2':{running:false}}}:{}),...(Object.keys(measurements).length?{measurements}:{})};
  $('#builder-payload').textContent='POST /api/ingest/'+(builderEditing||'<station-id>')+'\\nAuthorization: Bearer <station-token>\\nContent-Type: application/json\\n\\n'+JSON.stringify(sample,null,2);
 }
 function builderReset(){
@@ -673,11 +673,12 @@ function renderInstrumentHistory(station,profile,readings,hours,truncated){
   const data=readings.map(r=>{const v=readValues(r)[c.key];return {...r,channel_value:c.kind==='boolean'?(typeof v==='boolean'?Number(v):null):typeof v==='number'?v:null}});
   charts.append(trendChart(data,'channel_value',c.label,['#285e78','#237c72','#8e6541','#70548b'][i%4],station,hours,c.kind==='boolean'?'0 = off · 1 = on':c.unit))
  }
+ if(readings.some(r=>r.level!=null))charts.append(trendChart(readings,'level','Legacy level','#285e78',station,hours));if(readings.some(r=>r.battery!=null))charts.append(trendChart(readings,'battery','Legacy battery','#8e6541',station,hours));
  if(charts.children.length)content.append(charts);
  const details=el('details');details.open=true;details.append(el('summary','','Latest reports (up to 250)'));const wrap=el('div','readings-table'),table=el('table'),head=el('tr');
- for(const title of ['Received','Observed',...(profile.alarm_enabled?['Alarm']:[]),...profile.channels.map(c=>c.label+(c.unit?' ('+c.unit+')':'')),'Notes'])head.append(el('th','',title));table.append(head);
+ for(const title of ['Received','Observed',...(profile.alarm_enabled?['Alarm']:[]),...profile.channels.map(c=>c.label+(c.unit?' ('+c.unit+')':'')),'Legacy level','Legacy battery','Notes'])head.append(el('th','',title));table.append(head);
  for(const r of readings.slice(-250).reverse()){
-  const values=readValues(r),row=el('tr');for(const value of [stamp(r.received_at),stamp(r.observed_at),...(profile.alarm_enabled?[r.alarm?'Active':'Clear']:[]),...profile.channels.map(c=>formatChannel(c,values[c.key])),r.note||'—'])row.append(el('td','',String(value)));table.append(row)
+  const values=readValues(r),row=el('tr');for(const value of [stamp(r.received_at),stamp(r.observed_at),...(profile.alarm_enabled?[r.alarm?'Active':'Clear']:[]),...profile.channels.map(c=>formatChannel(c,values[c.key])),r.level??'—',r.battery??'—',r.note||'—'])row.append(el('td','',String(value)));table.append(row)
  }
  wrap.append(table);details.append(wrap);content.append(details)
 }
@@ -1045,6 +1046,7 @@ async function ingest(request, env, stationId) {
     measurements=stationMeasurements(data.measurements,profile);
   } catch(e){return fail(e.message)}
   if(profile&&!requiresAlarm&&!measurements&&data.level==null&&data.battery==null)return fail('Configured measurement or heartbeat value required');
+  if(!requiresAlarm&&data.alarm===true)return fail('Alarm monitoring is not configured');
   const alarm=requiresAlarm?data.alarm:false;
   const note = clean(data.note, 240);
   const observed = typeof data.observed_at === 'string' ? new Date(data.observed_at) : null;

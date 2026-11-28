@@ -338,6 +338,7 @@ async function ingest(request, env, stationId) {
     measurements=stationMeasurements(data.measurements,profile);
   } catch(e){return fail(e.message)}
   if(profile&&!requiresAlarm&&!measurements&&data.level==null&&data.battery==null)return fail('Configured measurement or heartbeat value required');
+  if(!requiresAlarm&&data.alarm===true)return fail('Alarm monitoring is not configured');
   const alarm=requiresAlarm?data.alarm:false;
   const note = clean(data.note, 240);
   const observed = typeof data.observed_at === 'string' ? new Date(data.observed_at) : null;

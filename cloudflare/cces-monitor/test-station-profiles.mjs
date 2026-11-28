@@ -23,9 +23,10 @@ async function report(profile,packet){
  const request=new Request('https://example.com/api/ingest/station',{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({message_id:'sample_001',observed_at:'2020-01-01T00:00:00Z',...packet})});
  const response=await ing.ingest(request,env,'station');return {status:response.status,body:await response.json(),inserted,updates}
 }
-let r=await report(p,{measurements:{temp_f:43,running:false}});assert.equal(r.status,200);assert.equal(r.inserted[6],0);assert.equal(r.inserted[10],'{"temp_f":43,"running":false}');
-r=await report(null,{alarm:false,level:2,battery:12});assert.equal(r.status,200);assert.equal(r.inserted[6],0);assert.equal(r.inserted[7],2);assert.equal(r.inserted[8],12);assert.equal(r.inserted[10],null);
+let r=await report(p,{measurements:{temp_f:43,running:false}});assert.equal(r.status,200);assert.equal(r.inserted[5],0);assert.equal(r.inserted[10],'{"temp_f":43,"running":false}');
+r=await report(null,{alarm:false,level:2,battery:12});assert.equal(r.status,200);assert.equal(r.inserted[5],0);assert.equal(r.inserted[6],2);assert.equal(r.inserted[7],12);assert.equal(r.inserted[10],null);
 r=await report(null,{level:2});assert.equal(r.status,400);
 r=await report({...p,alarm_enabled:true},{measurements:{temp_f:43}});assert.equal(r.status,400);
 r=await report(p,{measurements:{temp_f:'bad'}});assert.equal(r.status,400);
+r=await report(p,{alarm:true,measurements:{temp_f:43}});assert.equal(r.status,400);
 console.log('PASS station profiles, channel validation, legacy ingress and custom packet persistence');
