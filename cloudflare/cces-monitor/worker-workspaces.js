@@ -136,6 +136,20 @@ button.workspace-card:hover{border-color:var(--aqua);box-shadow:0 2px 8px #18364
 .setup-token-row strong{flex:1;min-width:170px}
 .setup-token-row button{padding:8px 10px;border:1px solid var(--line);border-radius:4px;color:var(--aqua);background:#fff}
 @media(max-width:620px){.workspace-intro{display:block}.workspace-grid{grid-template-columns:1fr}.workspace-tools{gap:6px}.nav{gap:4px}.nav button{font-size:12px;padding:9px 10px}}
+
+.station-builder{grid-column:1/-1}
+.station-builder .fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.station-builder .builder-label,.builder-template label{display:block;color:var(--muted);font-size:12px;margin:9px 0 12px}
+.station-builder select,.station-builder input:not([type=checkbox]){min-width:0;max-width:100%;width:100%;padding:9px;border:1px solid var(--line);border-radius:4px;background:#fff;color:#202c35}
+.builder-template{display:flex;align-items:end;flex-wrap:wrap;gap:9px;margin-top:12px}.builder-template label{flex:1;min-width:180px;margin:0}
+.builder-template button,.builder-channel button{border:1px solid var(--line);background:#fff;color:var(--aqua);font-weight:700;border-radius:4px;padding:9px}
+.builder-flags{display:flex;gap:20px;flex-wrap:wrap;margin:16px 0;font-size:13px}.builder-flags label{display:flex;gap:8px;align-items:center}
+.builder-channel{display:grid;grid-template-columns:1.1fr 1.2fr .65fr .7fr auto;gap:8px;align-items:end;background:#f5f7f8;border:1px solid var(--line);border-radius:5px;padding:10px;margin:8px 0}
+.builder-channel label{display:block;font-size:11px;color:var(--muted)}
+.builder-channel button{color:#9a3030}
+.builder-preview pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#f3f6f8;padding:13px;border:1px solid var(--line);border-radius:5px}
+.station-measurements{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px!important}.station-measurements b{overflow-wrap:anywhere}
+@media(max-width:650px){.station-builder .fields{grid-template-columns:1fr}.builder-channel{grid-template-columns:1fr 1fr}.builder-channel button{justify-self:start}.builder-template button{flex:1}}
 </style></head><body><main class="shell"><header class="top"><div class="brand">CANYON COUNTRY <b>·</b> ECOLOGICAL SERVICES</div><small id="signedin">Loading account…</small></header>
 <nav class="nav" aria-label="CCES workspaces"><button type="button" data-view="home" aria-current="page">Overview</button><button type="button" data-view="watersheds" data-owner hidden>SE Utah Watersheds</button><span id="workspace-nav"></span><button type="button" data-view="admin" data-owner hidden>Administrative</button></nav>
 <section id="home-view" class="workspace-page">
@@ -157,8 +171,23 @@ button.workspace-card:hover{border-color:var(--aqua);box-shadow:0 2px 8px #18364
 <section id="setup-view" class="workspace-page" hidden><div class="workspace-tools"><button type="button" data-view="admin">← Administrative</button></div><div class="mesh-eyebrow">CCES · OWNER ONLY</div><h1>Client &amp; station setup</h1><p>New clients automatically receive a workspace and a navigation link. Create their sites, stations and contacts here. Cloudflare Access sign-in permissions remain a separate security step.</p><div id="setup-content"><section class="admin-panel" id="admin" hidden><div class="sectionhead"><h2>Station setup</h2><span>Administrator</span></div><p>Create a client first, then its sites and stations. The client workspace is generated immediately; add contacts and Cloudflare Access permissions when ready.</p><details open><summary>Client, facility and contact forms</summary><div class="admin-grid">
 <form class="formbox" data-route="clients"><h3>1 · New client</h3><div class="fields"><label>Client name<input name="name" required maxlength="120"></label><label>Alert recipient email<input name="alert_email" type="email" required></label></div><button type="submit">Create client</button></form>
 <form class="formbox" data-route="sites"><h3>2 · New site</h3><div class="fields"><label>Client<select name="client_id" data-clients required></select></label><label>Site name<input name="name" required maxlength="120"></label><label>Details<input name="description" maxlength="240"></label></div><button type="submit">Create site</button></form>
-<form class="formbox" data-route="stations"><h3>3 · New station</h3><div class="fields"><label>Site<select name="site_id" data-sites required></select></label><label>Station name<input name="name" required maxlength="120"></label><label>Report interval, minutes<input name="report_interval_minutes" type="number" min="1" max="60" value="5"></label><label>Offline after, minutes<input name="offline_after_minutes" type="number" min="10" max="240" value="15"></label></div><button type="submit">Create station</button></form>
-<form class="formbox" data-route="users"><h3>4 · Client contact</h3><p>Save their name and email here. Add the same email to the Cloudflare Access policy separately before they can sign in.</p><div class="fields"><label>Client<select name="client_id" data-clients required></select></label><label>Person's name<input name="name" required maxlength="120"></label><label>Email<input name="email" type="email" required></label></div><button type="submit">Save client contact</button></form></div><div id="access-list"></div><div id="key"></div><div id="message" role="status"></div></details></section></div><section class="admin-panel"><h2>Facility gateway tokens</h2><p>Reveal or replace existing station credentials only when needed.</p><div id="setup-token-list"></div></section><div id="setup-mesh-content"><details class="mesh-section mesh-admin" id="mesh-remote-panel"><summary>Gateway &amp; node administration <span>Station registration, DM rules, firmware policy</span></summary>
+<form class="formbox station-builder" id="station-builder" data-route="stations"><h3>3 · Station &amp; instrument builder</h3>
+<p>Create a monitoring station from one or more instrument templates, or enter your own measurements. Each channel has its own label, units and data type.</p>
+<label class="builder-label">Edit an existing station (optional)<select id="builder-existing"><option value="">Create new station</option></select></label>
+<div class="fields"><label>Site<select name="site_id" data-sites required></select></label><label>Station name<input name="name" required maxlength="120" placeholder="North Creek · bridge"></label>
+<label>Station category<input name="category" list="station-categories" required maxlength="80" placeholder="Choose or enter a category"><datalist id="station-categories"><option value="Stream / surface water"><option value="Groundwater"><option value="Temperature"><option value="Weather"><option value="Lift station"><option value="Pump / equipment"><option value="Alarm / contact"><option value="Soil / environmental"><option value="Water quality"><option value="Custom"></datalist></label>
+<label>Instrument model(s)<input name="model" maxlength="120" placeholder="HOBO MX2001, DYP-A08, custom"></label>
+<label>Connection / data source<input name="connection" list="station-connections" maxlength="100" placeholder="Select or enter connection"><datalist id="station-connections"><option value="HTTP gateway / ESP32"><option value="Meshtastic / RAK"><option value="Bluetooth / HOBO"><option value="RS-485 / Modbus"><option value="SDI-12"><option value="4–20 mA"><option value="Digital contact"><option value="Wi-Fi"><option value="Cellular"><option value="Manual / custom integration"></datalist></label>
+<label>Installation notes<input name="notes" maxlength="240" placeholder="Datum, mounting, logger or wiring notes"></label>
+<label>Expected report interval, minutes<input name="report_interval_minutes" type="number" min="1" max="1440" value="5" required></label>
+<label>Offline threshold, minutes<input name="offline_after_minutes" type="number" min="2" max="10080" value="15" required></label></div>
+<div class="builder-flags"><label><input name="alarm_enabled" type="checkbox">Alarm indicator / notification</label><label><input name="pump_enabled" type="checkbox">Dual pump diagnostics</label></div>
+<div class="builder-template"><label>Instrument template<select id="builder-template"></select></label><button type="button" id="builder-add-template">Add instrument</button><button type="button" id="builder-add-channel">+ Custom measurement</button></div>
+<p class="workspace-source">Mix templates at the same station. Edit each measurement before saving. Keys are the JSON field names your gateway sends; units are labels, not automatic conversions.</p>
+<div id="builder-channels"></div><p id="builder-status" class="workspace-status"></p>
+<details class="builder-preview"><summary>Gateway payload example</summary><p>Use the station's unique ingest URL and bearer token. The actual logger or radio must be integrated separately; selecting an instrument does not configure its hardware.</p><pre id="builder-payload"></pre></details>
+<div class="workspace-tools"><button type="submit" id="builder-save">Create station</button><button type="button" id="builder-reset">Start a new station</button></div></form>
+<form class="formbox" data-route="users"><h3>4 · Client contact</h3><p>Save their name and email here. Add the same email to the Cloudflare Access policy separately before they can sign in.</p><div class="fields"><label>Client<select name="client_id" data-clients required></select></label><label>Person's name<input name="name" required maxlength="120"></label><label>Email<input name="email" type="email" required></label></div><button type="submit">Save client contact</button></form></div><div id="access-list"></div><div id="key"></div><div id="message" role="status"></div></details></section></div><section class="admin-panel"><h2>Station gateway credentials</h2><p>Reveal or replace existing station credentials only when needed.</p><div id="setup-token-list"></div></section><div id="setup-mesh-content"><details class="mesh-section mesh-admin" id="mesh-remote-panel"><summary>Gateway &amp; node administration <span>Station registration, DM rules, firmware policy</span></summary>
 <div class="mesh-heading"><div><p class="mesh-eyebrow">CLOUDFLARE CONTROL</p><h2>Remote management</h2><p>Station registration, existing V9 auto-DM overrides, and signed Heltec firmware policy.</p></div><button type="button" id="mesh-remote-refresh">Refresh controls</button></div>
 <div class="mesh-remote-stats" id="mesh-remote-stats">Reading gateway configuration…</div>
 <div class="mesh-remote-forms">
@@ -215,18 +244,22 @@ button.workspace-card:hover{border-color:var(--aqua);box-shadow:0 2px 8px #18364
 let state={clients:[],sites:[],stations:[],alerts:[]},me=null,assigned=[],selectedStation=null,readingCache=[],currentView='home',activeClient=null,initialized=false,loadBusy=false,watershedBusy=false,watershedLoadedAt=0,portfolioBusy=false,watershedSummary=null,portfolioSummary=null;
 const scopedStations=()=>state.stations.filter(x=>x.client_id===activeClient);
 const scopedSites=()=>state.sites.filter(x=>x.client_id===activeClient);
+const stationConfig=st=>{try{return st?.profile_json?JSON.parse(st.profile_json):null}catch{return null}};
+const pumpStations=()=>scopedStations().filter(st=>!stationConfig(st)||stationConfig(st).pump_enabled);
+const readValues=r=>{try{return r?.measurements_json?JSON.parse(r.measurements_json):{}}catch{return {}}};
 const clientRoute=(id,tab='alarms')=>'client/'+id+'/'+tab;
 const $=s=>document.querySelector(s), el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n};
 const stamp=t=>t?new Date(t).toLocaleString(): 'Never';
 const minutes=t=>t?Math.floor((Date.now()-Date.parse(t))/60000):Infinity;
 async function request(path,options={}){const r=await fetch(path,{credentials:'same-origin',...options});const v=await r.json();if(!r.ok)throw Error(v.error||'Request failed');return v}
 function selectOptions(selector,values,label){document.querySelectorAll(selector).forEach(s=>{const previous=s.value;s.replaceChildren(el('option','',label));for(const item of values){const o=el('option','',item.name);o.value=item.id;s.append(o)}if(values.some(x=>x.id===previous))s.value=previous})}
-function draw(){let alarm=0,offline=0,normal=0,shown=0;const wrap=$('#stations'),siteFilter=$('#site-filter').value,q=$('#station-search').value.trim().toLowerCase();wrap.replaceChildren();for(const station of scopedStations()){const site=state.sites.find(x=>x.id===station.site_id),client=state.clients.find(x=>x.id===station.client_id);const age=minutes(station.last_seen_at);const down=!!station.commissioned&&age>=station.offline_after_minutes;const active=state.alerts.some(x=>x.station_id===station.id&&x.kind==='alarm');let status=!station.commissioned?'Awaiting first report':down?'Offline':active?'Alarm active':'Normal';if(down)offline++;else if(active)alarm++;else if(station.commissioned)normal++;if((siteFilter&&station.site_id!==siteFilter)||(q&&!(station.name+' '+(site?.name||'')+' '+(client?.name||'')).toLowerCase().includes(q)))continue;shown++;
+function formatChannel(c,v){if(v==null)return '—';if(c.kind==='boolean')return v===true?'On':v===false?'Off':'—';if(c.kind==='number')return typeof v==='number'&&Number.isFinite(v)?Number(v.toFixed(3)).toLocaleString()+(c.unit?' '+c.unit:''):'—';return String(v)}
+function draw(){let alarm=0,offline=0,normal=0,shown=0;const wrap=$('#stations'),siteFilter=$('#site-filter').value,q=$('#station-search').value.trim().toLowerCase();wrap.replaceChildren();for(const station of scopedStations()){const site=state.sites.find(x=>x.id===station.site_id),client=state.clients.find(x=>x.id===station.client_id);const age=minutes(station.last_seen_at);const down=!!station.commissioned&&age>=station.offline_after_minutes;const active=state.alerts.some(x=>x.station_id===station.id&&x.kind==='alarm');const profile=stationConfig(station);let status=!station.commissioned?'Awaiting first report':down?'Offline':active?'Alarm active':profile&&!profile.alarm_enabled?'Reporting':'Normal';if(down)offline++;else if(active)alarm++;else if(station.commissioned)normal++;if((siteFilter&&station.site_id!==siteFilter)||(q&&!(station.name+' '+(site?.name||'')+' '+(client?.name||'')).toLowerCase().includes(q)))continue;shown++;
 const card=el('article','card'),top=el('div','cardtop');top.append(el('span','eyebrow',client?.name||'Client'),el('span','pill'+(down?' warn':active?' bad':''),status));card.append(top,el('h3','',station.name),el('small','',site?.name||'Site'));
-const metrics=el('div','metrics three');for(const [title,value] of [['Last report',stamp(station.last_seen_at)],['Level',station.latest_level??'—'],['Battery',station.latest_battery??'—']]){const block=el('div');block.append(el('span','',title),el('b','',String(value)));metrics.append(block)}card.append(metrics);const tools=el('div','tools'),more=el('button','link','Explore data →');more.onclick=()=>showReadings(station);tools.append(more);card.append(tools);wrap.append(card)}
+if(profile){card.append(el('small','',profile.category+(profile.model?' · '+profile.model:'')))}const values=readValues({measurements_json:station.latest_measurements});const items=profile?[['Last report',stamp(station.last_seen_at)],...profile.channels.map(c=>[c.label,formatChannel(c,values[c.key])]),...(profile.alarm_enabled?[['Alarm',active?'Active':station.commissioned?'Clear':'Not reported']]:[])]:[['Last report',stamp(station.last_seen_at)],['Level',station.latest_level??'—'],['Battery',station.latest_battery??'—']];const metrics=el('div',profile?'metrics station-measurements':'metrics three');for(const [title,value] of items){const block=el('div');block.append(el('span','',title),el('b','',String(value)));metrics.append(block)}card.append(metrics);const tools=el('div','tools'),more=el('button','link','Explore data →');more.onclick=()=>showReadings(station);tools.append(more);card.append(tools);wrap.append(card)}
 if(!shown)wrap.append(el('div','empty',scopedStations().length?'No stations match these filters.':'No stations configured for this client yet. Administrators can add stations in Setup.'));
 $('#total').textContent=scopedStations().length;$('#normal').textContent=normal;$('#alarms').textContent=alarm;$('#offline').textContent=offline;$('#updated').textContent='Updated '+new Date().toLocaleTimeString();
-const banner=$('#banner');banner.replaceChildren();if(alarm||offline)banner.append(el('div','notice',alarm+' active alarm(s), '+offline+' station(s) offline. Confirm conditions onsite.'));else if(scopedStations().length&&!scopedStations().some(s=>s.commissioned))banner.append(el('div','notice',scopedStations().length+' lift station(s) configured · awaiting first gateway reports. No live lift telemetry yet.'));
+const banner=$('#banner');banner.replaceChildren();if(alarm||offline)banner.append(el('div','notice',alarm+' active alarm(s), '+offline+' station(s) offline. Confirm conditions onsite.'));else if(scopedStations().length&&!scopedStations().some(s=>s.commissioned))banner.append(el('div','notice',scopedStations().length+' station(s) configured · awaiting first gateway reports.'));
 selectOptions('[data-clients]',state.clients,'Select a client');selectOptions('[data-sites]',state.sites.map(x=>({...x,name:(state.clients.find(c=>c.id===x.client_id)?.name||'Client')+' · '+x.name})),'Select a site');selectOptions('#site-filter',scopedSites(),'All sites')}
 
 
@@ -424,7 +457,7 @@ function updateHomeLift(){
   const values=[['Watershed stations',primary?primary.stations.length:'—'],['Cloudflare sensors',local?local.stations.length:'—']];
   grid.append(workspaceCard('Environmental monitoring','SE Utah Watersheds',primary?.public_only?'Public feed only · private summaries temporarily unavailable.':'Water levels, temperature, groundwater, and Cloudflare mesh sensors.',()=>showView('watersheds'),values))
  }
- for(const c of state.clients){const st=clientStats(c.id);grid.append(workspaceCard('Client workspace',c.name==='Fishlake NF'?'Fishlake NF':c.name,st.awaiting?st.awaiting+' station(s) awaiting commissioning.':'Facility alarms, readings and pump diagnostics.',()=>showView(clientRoute(c.id)),[['Stations',st.stations],['Reporting',st.reporting],['Alarms',st.alerts,st.alerts?'workspace-alert':''],['Offline',st.offline,st.offline?'workspace-warn':'']]))}
+ for(const c of state.clients){const st=clientStats(c.id);grid.append(workspaceCard('Client workspace',c.name==='Fishlake NF'?'Fishlake NF':c.name,st.awaiting?st.awaiting+' station(s) awaiting commissioning.':'Configured instruments, measurements, alerts and station history.',()=>showView(clientRoute(c.id)),[['Stations',st.stations],['Reporting',st.reporting],['Alarms',st.alerts,st.alerts?'workspace-alert':''],['Offline',st.offline,st.offline?'workspace-warn':'']]))}
  if(me?.role==='admin')grid.append(workspaceCard('Owner only','Administrative','Firmware, auto DM, scheduled polls and client setup.',()=>showView('admin')));
  if(!grid.children.length)grid.append(el('div','empty','No client workspaces assigned.'));
  $('#home-checked').textContent='Checked '+new Date().toLocaleTimeString()
@@ -442,6 +475,67 @@ async function loadHome(){
   $('#home-message').textContent=''
  }catch(e){$('#home-message').textContent='Gateway summary unavailable: '+e.message}finally{portfolioBusy=false}
 }
+
+const instrumentTemplates=[["hobo_temp","HOBO temperature logger","Temperature","HOBO temperature logger","Bluetooth / HOBO",false,false,[["temperature_f","Temperature","°F","number"]]],["hobo_level","HOBO MX2001 · water level + temperature","Stream / surface water","HOBO MX2001","Bluetooth / HOBO",false,false,[["water_level_ft","Water level","ft","number"],["water_temperature_f","Water temperature","°F","number"]]],["hobo_flow","HOBO flow / discharge","Stream / surface water","HOBO / flow logger","Bluetooth / HOBO",false,false,[["flow_cfs","Discharge","cfs","number"],["water_level_ft","Water level","ft","number"],["water_temperature_f","Water temperature","°F","number"]]],["ultrasonic","Ultrasonic water sensor","Stream / surface water","DYP-A08 / ultrasonic","Meshtastic / RAK",false,false,[["distance_ft","Sensor-to-water distance","ft","number"],["stage_ft","Calibrated stage","ft","number"]]],["groundwater","Groundwater / pressure logger","Groundwater","HOBO MX2001 / Rugged TROLL","Bluetooth / HOBO",false,false,[["depth_to_water_ft","Depth to water","ft","number"],["water_level_ft","Water column","ft","number"],["water_temperature_f","Water temperature","°F","number"]]],["radar","Radar water level","Stream / surface water","Radar level sensor","RS-485 / Modbus",false,false,[["distance_ft","Sensor-to-water distance","ft","number"],["stage_ft","Calibrated stage","ft","number"]]],["alarm","Alarm indicator / dry contact","Alarm / contact","Dry-contact input","Digital contact",true,false,[]],["lift","Lift station + dual pumps","Lift station","Pump control panel","HTTP gateway / ESP32",true,true,[["level_ft","Wet well level","ft","number"]]],["equipment","Equipment condition monitoring","Pump / equipment","Equipment monitor","HTTP gateway / ESP32",true,false,[["running","Equipment running","","boolean"],["runtime_hours","Runtime","hr","number"],["current_a","Current","A","number"],["voltage_v","Voltage","V","number"],["equipment_temperature_f","Equipment temperature","°F","number"]]],["weather","Weather / air temperature","Weather","Weather sensor","Meshtastic / RAK",false,false,[["air_temperature_f","Air temperature","°F","number"],["humidity_percent","Relative humidity","%","number"],["rainfall_in","Rainfall","in","number"],["pressure_hpa","Atmospheric pressure","hPa","number"]]],["quality","Water quality","Water quality","Multiparameter probe","SDI-12",false,false,[["water_temperature_f","Water temperature","°F","number"],["ph","pH","pH","number"],["conductivity_us_cm","Specific conductance","µS/cm","number"],["dissolved_oxygen_mg_l","Dissolved oxygen","mg/L","number"],["turbidity_ntu","Turbidity","NTU","number"]]],["soil","Soil moisture / temperature","Soil / environmental","Soil probe","SDI-12",false,false,[["soil_moisture_percent","Soil moisture","%","number"],["soil_temperature_f","Soil temperature","°F","number"]]],["airquality","Air quality / particulate matter","Weather","PM sensor","HTTP gateway / ESP32",false,false,[["pm25_ug_m3","PM2.5","µg/m³","number"],["pm10_ug_m3","PM10","µg/m³","number"]]],["power","Battery / solar / power","Pump / equipment","Power monitor","HTTP gateway / ESP32",false,false,[["battery_v","Battery voltage","V","number"],["battery_percent","Battery charge","%","number"],["solar_w","Solar power","W","number"]]],["custom","Custom instrument","Custom","","",false,false,[]]];
+const bf=$('#station-builder'),bc=$('#builder-channels');
+let builderEditing=null;
+function builderField(label,tag,value,options=[]){
+ const wrap=el('label','',label),input=el(tag);if(tag==='select'){for(const [id,name] of options){const o=el('option','',name);o.value=id;input.append(o)}}else input.type='text';input.value=value;wrap.append(input);return [wrap,input]
+}
+function builderAddChannel(c={key:'',label:'',unit:'',kind:'number'},locked=false){
+ if(bc.children.length>=16){$('#builder-status').textContent='Maximum 16 channels per station.';return}
+ const row=el('div','builder-channel');const [kw,k]=builderField('JSON key','input',c.key),[lw,l]=builderField('Display label','input',c.label),[uw,u]=builderField('Units','input',c.unit),[tw,t]=builderField('Data type','select',c.kind,[['number','Numeric'],['boolean','On / off'],['text','Text']]);
+ k.dataset.field='key';l.dataset.field='label';u.dataset.field='unit';t.dataset.field='kind';k.maxLength=40;l.maxLength=80;u.maxLength=30;k.required=true;l.required=true;k.pattern='[a-z][a-z0-9_]{0,39}';
+ k.readOnly=locked;u.readOnly=locked;t.disabled=locked;u.disabled=c.kind!=='number'&&!locked;
+ const remove=el('button','','Remove');remove.type='button';remove.disabled=locked;remove.onclick=()=>{row.remove();builderPreview()};
+ t.onchange=()=>{u.disabled=t.value!=='number';if(u.disabled)u.value='';builderPreview()};
+ row.append(kw,lw,uw,tw,remove);bc.append(row);builderPreview()
+}
+function builderProfile(){
+ return {category:bf.elements.category.value.trim(),model:bf.elements.model.value.trim(),connection:bf.elements.connection.value.trim(),notes:bf.elements.notes.value.trim(),alarm_enabled:bf.elements.alarm_enabled.checked,pump_enabled:bf.elements.pump_enabled.checked,channels:[...bc.children].map(row=>Object.fromEntries([...row.querySelectorAll('[data-field]')].map(i=>[i.dataset.field,i.value.trim()])))}
+}
+function builderPreview(){
+ const p=builderProfile(),measurements=Object.create(null);
+ for(const c of p.channels)if(/^[a-z][a-z0-9_]{0,39}$/.test(c.key)&&!['constructor','prototype','__proto__'].includes(c.key))measurements[c.key]=c.kind==='number'?1.25:c.kind==='boolean'?false:'example';
+ const sample={message_id:'example_001',observed_at:'2026-11-28T17:00:00Z',...(p.alarm_enabled?{alarm:false}:{}),...(p.pump_enabled?{pumps:{'1':{running:false},'2':{running:false}}}:{}),...(Object.keys(measurements).length?{measurements}:{})};
+ $('#builder-payload').textContent='POST /api/ingest/'+(builderEditing||'<station-id>')+'\\nAuthorization: Bearer <station-token>\\nContent-Type: application/json\\n\\n'+JSON.stringify(sample,null,2);
+}
+function builderReset(){
+ bf.reset();builderEditing=null;bc.replaceChildren();$('#builder-existing').value='';$('#builder-save').textContent='Create station';
+ bf.elements.site_id.disabled=false;bf.elements.name.readOnly=false;bf.elements.report_interval_minutes.readOnly=false;bf.elements.offline_after_minutes.readOnly=false;bf.elements.alarm_enabled.disabled=false;bf.elements.pump_enabled.disabled=false;$('#builder-status').textContent='Choose an instrument template or create custom measurements.';builderPreview()
+}
+function builderEdit(id){
+ const st=state.stations.find(x=>x.id===id);if(!st){builderReset();return}
+ builderReset();builderEditing=st.id;$('#builder-existing').value=st.id;bf.elements.site_id.value=st.site_id;bf.elements.name.value=st.name;bf.elements.report_interval_minutes.value=st.report_interval_minutes;bf.elements.offline_after_minutes.value=st.offline_after_minutes;
+ const p=stationConfig(st)||{category:'Lift station',model:'Existing alarm / pump gateway',connection:'HTTP gateway / ESP32',notes:'Legacy telemetry retained',alarm_enabled:true,pump_enabled:true,channels:[]};
+ for(const k of ['category','model','connection','notes'])bf.elements[k].value=p[k]||'';
+ bf.elements.alarm_enabled.checked=!!p.alarm_enabled;bf.elements.pump_enabled.checked=!!p.pump_enabled;
+ for(const c of p.channels)builderAddChannel(c,!!st.commissioned);
+ if(st.commissioned){if(p.alarm_enabled)bf.elements.alarm_enabled.disabled=true;if(p.pump_enabled)bf.elements.pump_enabled.disabled=true}
+ bf.elements.site_id.disabled=true;bf.elements.name.readOnly=true;bf.elements.report_interval_minutes.readOnly=true;bf.elements.offline_after_minutes.readOnly=true;
+ $('#builder-save').textContent='Save instrument profile';$('#builder-status').textContent=st.commissioned?'Existing channel keys, types and units are locked to protect historical data; you may add channels.':'Edit the profile without changing the station token or site.';builderPreview()
+}
+function builderOptions(){
+ const selected=builderEditing||$('#builder-existing').value;
+ selectOptions('#builder-existing',state.stations.map(st=>({...st,name:(state.clients.find(c=>c.id===st.client_id)?.name||'Client')+' · '+st.name})),'Create new station');
+ if(selected&&state.stations.some(st=>st.id===selected))$('#builder-existing').value=selected
+}
+for(const t of instrumentTemplates){const opt=el('option','',t[1]);opt.value=t[0];$('#builder-template').append(opt)}
+$('#builder-add-template').onclick=()=>{
+ const t=instrumentTemplates.find(x=>x[0]===$('#builder-template').value);if(!t)return;
+ if(!bf.elements.category.value)bf.elements.category.value=t[2];if(t[3]&&!bf.elements.model.value)bf.elements.model.value=t[3];if(t[4]&&!bf.elements.connection.value)bf.elements.connection.value=t[4];
+ if(t[5])bf.elements.alarm_enabled.checked=true;if(t[6])bf.elements.pump_enabled.checked=true;
+ const used=new Set(builderProfile().channels.map(c=>c.key));
+ for(const [key,label,unit,kind] of t[7]){let k=key,n=2;while(used.has(k))k=key+'_'+n++;used.add(k);builderAddChannel({key:k,label,unit,kind})}
+ if(t[0]==='custom'&&!t[7].length)builderAddChannel();
+ $('#builder-status').textContent='Instrument added. Adjust labels and keys as needed.';builderPreview()
+};
+$('#builder-add-channel').onclick=()=>builderAddChannel();
+$('#builder-reset').onclick=builderReset;
+$('#builder-existing').onchange=()=>builderEdit($('#builder-existing').value);
+bf.addEventListener('input',()=>{if(bf.elements.pump_enabled.checked)bf.elements.alarm_enabled.checked=true;builderPreview()});
+builderReset();
+
 function renderSetupTokens(){
  const box=$('#setup-token-list');box.replaceChildren();
  for(const station of state.stations){
@@ -450,7 +544,7 @@ function renderSetupTokens(){
   for(const [label,action] of [['Reveal token','reveal'],['Replace token','rotate']]){const b=el('button','',label);b.type='button';b.onclick=()=>stationToken(station,action);row.append(b)}
   box.append(row)
  }
- if(!state.stations.length)box.append(el('p','','No facility stations configured.'))
+ if(!state.stations.length)box.append(el('p','','No stations configured.'))
 }
 function renderLocalWatersheds(data){
  const grid=$('#watershed-local');grid.replaceChildren();
@@ -502,8 +596,8 @@ async function loadWatersheds(force=false,localData=null){
  }finally{watershedBusy=false}
 }
 function refreshPumpSelect(){
- selectOptions('#pump-station',scopedStations().map(s=>({...s,name:(state.sites.find(site=>site.id===s.site_id)?.name||'Site')+' · '+s.name})),'Select station');
- if(!$('#pump-station').value&&scopedStations().length)$('#pump-station').value=scopedStations()[0].id
+ selectOptions('#pump-station',pumpStations().map(s=>({...s,name:(state.sites.find(site=>site.id===s.site_id)?.name||'Site')+' · '+s.name})),'Select station');
+ if(!$('#pump-station').value&&pumpStations().length)$('#pump-station').value=pumpStations()[0].id
 }
 function showView(route){
  if(!me||!initialized)return;
@@ -528,7 +622,7 @@ function showView(route){
  if(view==='dm')loadDm();
  if(view==='setup'){renderSetupTokens();loadMeshRemote()}
  if(view==='lift'||view==='pumps'){
-  $('#client-title').textContent=client.name;
+  $('#client-title').textContent=client.name;$('#client-pump-tab').hidden=!pumpStations().length;
   $('#pump-client-title').textContent=client.name+' · PUMP DIAGNOSTICS';
   draw();refreshPumpSelect();if(view==='pumps')loadPumpDiagnostics()
  }
@@ -550,14 +644,14 @@ async function load(){
  try{
   if(!me){me=await request('/api/me');$('#signedin').textContent=me.email+' · '+(me.role==='admin'?'Administrator':'Client');$('#admin').hidden=me.role!=='admin'}
   state=await request('/api/overview');
-  if(me.role==='admin'){assigned=(await request('/api/users')).users;drawAccess();renderSetupTokens()}
+  if(me.role==='admin'){assigned=(await request('/api/users')).users;drawAccess();renderSetupTokens();builderOptions()}
   renderWorkspaceNav();updateHomeLift();
   // Keep setup options global; station and pump views are scoped to the active client.
   selectOptions('[data-clients]',state.clients,'Select a client');
   selectOptions('[data-sites]',state.sites.map(x=>({...x,name:(state.clients.find(c=>c.id===x.client_id)?.name||'Client')+' · '+x.name})),'Select a site');
   if(!initialized){initialized=true;showView(location.hash.slice(1)||'home')}
   else if(activeClient&&!state.clients.some(c=>c.id===activeClient))showView('home');
-  else if(currentView==='lift'||currentView==='pumps'){draw();refreshPumpSelect();if(currentView==='pumps')loadPumpDiagnostics()}
+  else if(currentView==='lift'||currentView==='pumps'){$('#client-pump-tab').hidden=!pumpStations().length;draw();refreshPumpSelect();if(currentView==='pumps')loadPumpDiagnostics()}
   else if(currentView==='home')loadHome();
   else if(currentView==='watersheds')loadWatersheds()
  }catch(e){$('#home-message').textContent='Workspace data unavailable: '+e.message;if(initialized)showView('home')}
@@ -565,10 +659,32 @@ async function load(){
 }
 const svgEl=(tag,attrs={})=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [key,value] of Object.entries(attrs))n.setAttribute(key,String(value));return n};
 function sampledPoints(points){if(points.length<=450)return points;const size=Math.ceil(points.length/180),selected=[];for(let i=0;i<points.length;i+=size){const group=points.slice(i,i+size),low=group.reduce((a,b)=>a.value<b.value?a:b),high=group.reduce((a,b)=>a.value>b.value?a:b);selected.push(...[group[0],low,high,group[group.length-1]].filter((v,j,a)=>a.indexOf(v)===j).sort((a,b)=>a.time-b.time))}return selected}
-function trendChart(readings,field,title,color,station,hours){const panel=el('div','trend'),head=el('h3','',title);panel.append(head,el('small','','Reported values · units not specified'));const valid=readings.map(r=>({time:Date.parse(r.received_at),value:Number(r[field])})).filter((p,i)=>readings[i][field]!=null&&Number.isFinite(p.time)&&Number.isFinite(p.value));if(!valid.length){panel.append(el('div','trend-empty','No '+title.toLowerCase()+' readings in this period'));return panel}const min=Math.min(...valid.map(p=>p.value)),max=Math.max(...valid.map(p=>p.value)),spread=max-min||1,now=Date.now(),start=now-hours*3600000,svg=svgEl('svg',{viewBox:'0 0 600 165',role:'img','aria-label':title+' history from '+stamp(readings[0]?.received_at)+' to '+stamp(readings.at(-1)?.received_at)});for(const y of [16,82,148])svg.append(svgEl('line',{x1:0,y1:y,x2:600,y2:y,stroke:'#28444a','stroke-dasharray':'3 5'}));const points=sampledPoints(valid),gapMs=Math.max(station.report_interval_minutes*3,20)*60000;let part=[],last=null;function flush(){if(part.length){svg.append(svgEl('polyline',{points:part.join(' '),fill:'none',stroke:color,'stroke-width':2.5,'stroke-linecap':'round','stroke-linejoin':'round'}));part=[]}}for(const p of points){if(last&&p.time-last.time>gapMs)flush();const x=Math.max(0,Math.min(600,(p.time-start)/(hours*3600000)*600)),y=148-(p.value-min)/spread*132;part.push(x.toFixed(1)+','+y.toFixed(1));last=p}flush();panel.append(svg);const foot=el('div','chart-foot');foot.append(el('span','','Min '+min.toFixed(2)),el('span','','Max '+max.toFixed(2)));panel.append(foot);const times=el('div','chart-foot');times.append(el('span','',stamp(new Date(start).toISOString())),el('span','',stamp(new Date(now).toISOString())));panel.append(times);return panel}
-function renderReadings(station,readings,hours,truncated){const content=$('#history-content');content.replaceChildren();const summary=el('div','reading-summary'),alarmCount=readings.filter(r=>r.alarm).length,gaps=[];for(let i=1;i<readings.length;i++){const interval=(Date.parse(readings[i].received_at)-Date.parse(readings[i-1].received_at))/60000;if(interval>Math.max(3*station.report_interval_minutes,20))gaps.push({at:readings[i].received_at,minutes:Math.round(interval)})}for(const [label,value] of [['Reports received',readings.length.toLocaleString()],['Alarm reports',alarmCount.toLocaleString()],['Reporting gaps',gaps.length.toLocaleString()]]){const card=el('div');card.append(el('small','',label),el('strong','',value));summary.append(card)}content.append(summary);if(truncated)content.append(el('div','notice','This period has more than 12,000 reports. Showing the latest 12,000; CSV has the same limit.'));if(!readings.length){content.append(el('div','empty','No reports received during this period. Check the station status and try a longer range.'));return}const charts=el('div','trend-grid');charts.append(trendChart(readings,'level','Level','#6ee1c7',station,hours),trendChart(readings,'battery','Battery','#f3c57c',station,hours));content.append(charts);const events=el('div');events.append(el('h3','','Notable reports'));const list=el('ul','event-list'),items=[],gapByTime=new Map(gaps.map(g=>[g.at,g]));for(let i=0;i<readings.length;i++){const r=readings[i];if(r.alarm&&(!i||!readings[i-1].alarm))items.push({at:r.received_at,label:'Alarm reported'});const gap=gapByTime.get(r.received_at);if(gap)items.push({at:r.received_at,label:'Report gap of '+gap.minutes+' minutes'})}items.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));for(const item of items.slice(0,8)){const li=el('li');li.append(el('b','',item.label+' · '),document.createTextNode(stamp(item.at)));list.append(li)}if(!items.length)list.append(el('li','','No alarm transitions or large report gaps in these received readings.'));events.append(list);content.append(events);const details=document.createElement('details');details.append(el('summary','','Recent raw reports (latest 250)'));details.append(el('p','','Download CSV for all '+readings.length.toLocaleString()+' reports in this selection.'));const wrap=el('div','readings-table'),table=el('table'),head=el('tr');for(const title of ['Received','Observed','Alarm','Level','Battery','Notes'])head.append(el('th','',title));table.append(head);for(const r of readings.slice(-250).reverse()){const row=el('tr');for(const value of [stamp(r.received_at),stamp(r.observed_at),r.alarm?'Active':'Clear',r.level??'—',r.battery??'—',r.note||'—'])row.append(el('td','',String(value)));table.append(row)}wrap.append(table);details.append(wrap);content.append(details)}
+function trendChart(readings,field,title,color,station,hours,units=''){const panel=el('div','trend'),head=el('h3','',title);panel.append(head,el('small','',units?'Reported values · '+units:'Reported values · units not specified'));const valid=readings.map(r=>({time:Date.parse(r.received_at),value:Number(r[field])})).filter((p,i)=>readings[i][field]!=null&&Number.isFinite(p.time)&&Number.isFinite(p.value));if(!valid.length){panel.append(el('div','trend-empty','No '+title.toLowerCase()+' readings in this period'));return panel}const min=Math.min(...valid.map(p=>p.value)),max=Math.max(...valid.map(p=>p.value)),spread=max-min||1,now=Date.now(),start=now-hours*3600000,svg=svgEl('svg',{viewBox:'0 0 600 165',role:'img','aria-label':title+' history from '+stamp(readings[0]?.received_at)+' to '+stamp(readings.at(-1)?.received_at)});for(const y of [16,82,148])svg.append(svgEl('line',{x1:0,y1:y,x2:600,y2:y,stroke:'#28444a','stroke-dasharray':'3 5'}));const points=sampledPoints(valid),gapMs=Math.max(station.report_interval_minutes*3,20)*60000;let part=[],last=null;function flush(){if(part.length){svg.append(svgEl('polyline',{points:part.join(' '),fill:'none',stroke:color,'stroke-width':2.5,'stroke-linecap':'round','stroke-linejoin':'round'}));part=[]}}for(const p of points){if(last&&p.time-last.time>gapMs)flush();const x=Math.max(0,Math.min(600,(p.time-start)/(hours*3600000)*600)),y=148-(p.value-min)/spread*132;part.push(x.toFixed(1)+','+y.toFixed(1));last=p}flush();panel.append(svg);const foot=el('div','chart-foot');foot.append(el('span','','Min '+min.toFixed(2)),el('span','','Max '+max.toFixed(2)));panel.append(foot);const times=el('div','chart-foot');times.append(el('span','',stamp(new Date(start).toISOString())),el('span','',stamp(new Date(now).toISOString())));panel.append(times);return panel}
+
+function renderInstrumentHistory(station,profile,readings,hours,truncated){
+ const content=$('#history-content');content.replaceChildren();
+ const summary=el('div','reading-summary');
+ for(const [label,value] of [['Reports received',readings.length],['Configured channels',profile.channels.length],['Alarm reports',profile.alarm_enabled?readings.filter(r=>r.alarm).length:'Not enabled']]){const card=el('div');card.append(el('small','',label),el('strong','',String(value)));summary.append(card)}content.append(summary);
+ if(truncated)content.append(el('div','notice','Showing the latest 12,000 reports; CSV has the same limit.'));
+ if(!readings.length){content.append(el('div','empty','No reports received during this period.'));return}
+ const charts=el('div','trend-grid');
+ for(const [i,c] of profile.channels.entries()){
+  if(c.kind==='text')continue;
+  const data=readings.map(r=>{const v=readValues(r)[c.key];return {...r,channel_value:c.kind==='boolean'?(typeof v==='boolean'?Number(v):null):typeof v==='number'?v:null}});
+  charts.append(trendChart(data,'channel_value',c.label,['#285e78','#237c72','#8e6541','#70548b'][i%4],station,hours,c.kind==='boolean'?'0 = off · 1 = on':c.unit))
+ }
+ if(charts.children.length)content.append(charts);
+ const details=el('details');details.open=true;details.append(el('summary','','Latest reports (up to 250)'));const wrap=el('div','readings-table'),table=el('table'),head=el('tr');
+ for(const title of ['Received','Observed',...(profile.alarm_enabled?['Alarm']:[]),...profile.channels.map(c=>c.label+(c.unit?' ('+c.unit+')':'')),'Notes'])head.append(el('th','',title));table.append(head);
+ for(const r of readings.slice(-250).reverse()){
+  const values=readValues(r),row=el('tr');for(const value of [stamp(r.received_at),stamp(r.observed_at),...(profile.alarm_enabled?[r.alarm?'Active':'Clear']:[]),...profile.channels.map(c=>formatChannel(c,values[c.key])),r.note||'—'])row.append(el('td','',String(value)));table.append(row)
+ }
+ wrap.append(table);details.append(wrap);content.append(details)
+}
+
+function renderReadings(station,readings,hours,truncated){const profile=stationConfig(station);if(profile)return renderInstrumentHistory(station,profile,readings,hours,truncated);const content=$('#history-content');content.replaceChildren();const summary=el('div','reading-summary'),alarmCount=readings.filter(r=>r.alarm).length,gaps=[];for(let i=1;i<readings.length;i++){const interval=(Date.parse(readings[i].received_at)-Date.parse(readings[i-1].received_at))/60000;if(interval>Math.max(3*station.report_interval_minutes,20))gaps.push({at:readings[i].received_at,minutes:Math.round(interval)})}for(const [label,value] of [['Reports received',readings.length.toLocaleString()],['Alarm reports',alarmCount.toLocaleString()],['Reporting gaps',gaps.length.toLocaleString()]]){const card=el('div');card.append(el('small','',label),el('strong','',value));summary.append(card)}content.append(summary);if(truncated)content.append(el('div','notice','This period has more than 12,000 reports. Showing the latest 12,000; CSV has the same limit.'));if(!readings.length){content.append(el('div','empty','No reports received during this period. Check the station status and try a longer range.'));return}const charts=el('div','trend-grid');charts.append(trendChart(readings,'level','Level','#6ee1c7',station,hours),trendChart(readings,'battery','Battery','#f3c57c',station,hours));content.append(charts);const events=el('div');events.append(el('h3','','Notable reports'));const list=el('ul','event-list'),items=[],gapByTime=new Map(gaps.map(g=>[g.at,g]));for(let i=0;i<readings.length;i++){const r=readings[i];if(r.alarm&&(!i||!readings[i-1].alarm))items.push({at:r.received_at,label:'Alarm reported'});const gap=gapByTime.get(r.received_at);if(gap)items.push({at:r.received_at,label:'Report gap of '+gap.minutes+' minutes'})}items.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));for(const item of items.slice(0,8)){const li=el('li');li.append(el('b','',item.label+' · '),document.createTextNode(stamp(item.at)));list.append(li)}if(!items.length)list.append(el('li','','No alarm transitions or large report gaps in these received readings.'));events.append(list);content.append(events);const details=document.createElement('details');details.append(el('summary','','Recent raw reports (latest 250)'));details.append(el('p','','Download CSV for all '+readings.length.toLocaleString()+' reports in this selection.'));const wrap=el('div','readings-table'),table=el('table'),head=el('tr');for(const title of ['Received','Observed','Alarm','Level','Battery','Notes'])head.append(el('th','',title));table.append(head);for(const r of readings.slice(-250).reverse()){const row=el('tr');for(const value of [stamp(r.received_at),stamp(r.observed_at),r.alarm?'Active':'Clear',r.level??'—',r.battery??'—',r.note||'—'])row.append(el('td','',String(value)));table.append(row)}wrap.append(table);details.append(wrap);content.append(details)}
 async function showReadings(station,scroll=true){selectedStation=station;readingCache=[];$('#export-readings').disabled=true;const box=$('#history'),content=$('#history-content'),hours=Number($('#history-range').value);$('#history-title').textContent=station.name+' · '+(state.sites.find(s=>s.id===station.site_id)?.name||'Site');box.classList.add('show');content.replaceChildren(el('p','','Loading reports…'));try{const data=await request('/api/readings?station='+encodeURIComponent(station.id)+'&hours='+hours);if(selectedStation?.id!==station.id||Number($('#history-range').value)!==hours)return;readingCache=data.readings;$('#export-readings').disabled=false;renderReadings(station,data.readings,hours,data.truncated)}catch(e){content.textContent=e.message}if(scroll)box.scrollIntoView({behavior:'smooth',block:'start'})}
-function downloadReadings(){if(!selectedStation)return;const lines=[['received_at','observed_at','alarm','level','battery','note'],...readingCache.map(r=>[r.received_at,r.observed_at||'',r.alarm?'1':'0',r.level??'',r.battery??'',['=','+','@'].includes((r.note||'')[0])||[9,13].includes((r.note||'').charCodeAt(0))?"'"+r.note:r.note||''])],csv=lines.map(row=>row.map(value=>'"'+String(value).replaceAll('"','""')+'"').join(',')).join(String.fromCharCode(13,10)),blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='cces-'+selectedStation.name.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'-'+$('#history-range').value+'h.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+function downloadReadings(){if(!selectedStation)return;const channels=stationConfig(selectedStation)?.channels||[],safe=v=>typeof v==='string'&&(['=','+','-','@'].includes(v.trim()[0])||[9,13].includes(v.charCodeAt(0)))?"'"+v:v??'';const lines=[['received_at','observed_at','alarm','level','battery','note',...channels.map(c=>safe(c.key+(c.unit?' ('+c.unit+')':'')))],...readingCache.map(r=>[r.received_at,r.observed_at||'',r.alarm?'1':'0',r.level??'',r.battery??'',safe(r.note),...channels.map(c=>safe(readValues(r)[c.key]))])],csv=lines.map(row=>row.map(value=>'"'+String(value).replaceAll('"','""')+'"').join(',')).join(String.fromCharCode(13,10)),blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='cces-'+selectedStation.name.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'-'+$('#history-range').value+'h.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function answer(box,question,value){const row=el('div','answer-row');row.append(el('b','',question),el('span','',value));box.append(row)}
 function phaseText(pump){const values=pump.latest?.phase_amps;if(!values)return 'Not measured';const text=values.map((n,i)=>'ABC'[i]+': '+n.toFixed(1)+' A').join(' · '),mean=values.reduce((a,b)=>a+b,0)/3;return text+(mean>0&&pump.latest.running===true?' · spread '+((Math.max(...values)-Math.min(...values))/mean*100).toFixed(0)+'% of mean':' · not confirmed under load')}
 function renderPumpDiagnostics(data,station){
@@ -606,7 +722,7 @@ function renderPumpDiagnostics(data,station){
   box.append(el('p','diagnostic-caveat','A running feedback signal shows the contactor or controller state, not proof of flow or motor health. Fault diagnosis still needs panel logs and onsite electrical checks.'))
 }
 async function loadPumpDiagnostics(){
-  const station=scopedStations().find(s=>s.id===$('#pump-station').value),box=$('#pump-results');
+  const station=pumpStations().find(s=>s.id===$('#pump-station').value),box=$('#pump-results');
   if(!station){box.replaceChildren(el('div','empty','No station is available for pump diagnostics.'));return}
   const hours=Number($('#pump-range').value);box.replaceChildren(el('p','','Loading motor evidence…'));
   try{const data=await request('/api/pump-diagnostics?station='+encodeURIComponent(station.id)+'&hours='+hours);if($('#pump-station').value===station.id&&Number($('#pump-range').value)===hours)renderPumpDiagnostics(data,station)}catch(e){box.replaceChildren(el('div','notice',e.message))}
@@ -685,7 +801,7 @@ document.querySelector('#fw-github').onsubmit=async e=>{
 };
 setInterval(()=>{if(!document.querySelector('#firmware-view').hidden)loadFirmware()},45000);
 
-document.querySelectorAll('form[data-route]').forEach(form=>form.addEventListener('submit',async event=>{event.preventDefault();const route=form.dataset.route,payload=Object.fromEntries(new FormData(form));$('#message').textContent='Saving…';try{const result=await request('/api/'+route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});$('#message').textContent=route==='users'?'Client contact saved. Add this email to Cloudflare Access manually before they can sign in.':'Saved.';if(result.token)showToken('Station '+result.id+' · gateway token',result.token);form.reset();await load();if(route==='clients')$('#message').textContent='Client created. Its new workspace is now available in Overview and navigation.'}catch(e){$('#message').textContent=e.message}}));
+document.querySelectorAll('form[data-route]').forEach(form=>form.addEventListener('submit',async event=>{event.preventDefault();const route=form.dataset.route,payload=Object.fromEntries(new FormData(form));let endpoint='/api/'+route,method='POST';if(route==='stations'){payload.profile=builderProfile();if(builderEditing){endpoint='/api/stations/'+builderEditing+'/profile';method='PATCH'}}$('#message').textContent='Saving…';try{const result=await request(endpoint,{method,headers:{'content-type':'application/json'},body:JSON.stringify(payload)});$('#message').textContent=route==='users'?'Client contact saved. Add this email to Cloudflare Access manually before they can sign in.':'Saved.';if(result.token)showToken('Station '+result.id+' · gateway token',result.token);if(route==='stations'){builderReset()}else form.reset();await load();if(route==='clients')$('#message').textContent='Client created. Its new workspace is now available in Overview and navigation.'}catch(e){$('#message').textContent=e.message;if(route==='stations')$('#builder-status').textContent=e.message}}));
 $('#pump-station').onchange=loadPumpDiagnostics;$('#pump-range').onchange=loadPumpDiagnostics;$('#pump-refresh').onclick=loadPumpDiagnostics;$('#refresh').onclick=()=>{load();if(selectedStation&&$('#history').classList.contains('show'))showReadings(selectedStation,false)};$('#close-history').onclick=()=>$('#history').classList.remove('show');$('#history-range').onchange=()=>{if(selectedStation)showReadings(selectedStation,false)};$('#export-readings').onclick=downloadReadings;$('#mesh-refresh').onclick=loadMesh;$('#home-refresh').onclick=load;setInterval(()=>{if(!$('#mesh-view').hidden)loadMesh()},60000);$('#station-search').oninput=draw;$('#site-filter').onchange=draw;load();setInterval(load,60_000);
 </script></body></html>`;
 
@@ -872,35 +988,80 @@ async function closeAlert(env, stationId, kind, now) {
   await deliverPending(env, result.id);
 }
 
+
+const stationKinds=new Set(['number','boolean','text']);
+function stationProfile(value){
+ if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Station profile required');
+ const category=clean(value.category,80),model=clean(value.model,120),connection=clean(value.connection,100),notes=clean(value.notes,240);
+ if(!category||typeof value.alarm_enabled!=='boolean'||typeof value.pump_enabled!=='boolean')throw Error('Choose or enter a station type and alarm/pump options');
+ if(!Array.isArray(value.channels)||value.channels.length>16)throw Error('Configure up to 16 measurement channels');
+ const keys=new Set(),channels=value.channels.map(c=>{
+  const key=typeof c?.key==='string'?c.key.trim():'',label=clean(c?.label,80),kind=c?.kind,unit=clean(c?.unit,30);
+  if(!/^[a-z][a-z0-9_]{0,39}$/.test(key)||['constructor','prototype','__proto__'].includes(key)||keys.has(key)||!label||!stationKinds.has(kind))throw Error('Each channel needs a unique lowercase key, label and valid data type');
+  keys.add(key);return {key,label,kind,unit:kind==='number'?unit:''};
+ });
+ if(!channels.length&&!value.alarm_enabled&&!value.pump_enabled)throw Error('Add a measurement, alarm indicator or pump monitor');
+ if(value.pump_enabled&&!value.alarm_enabled)throw Error('Pump monitoring requires the alarm indicator');
+ return {schema:1,category,model,connection,notes,alarm_enabled:value.alarm_enabled,pump_enabled:value.pump_enabled,channels};
+}
+function storedProfile(value){
+ if(!value)return null;
+ try{return stationProfile(typeof value==='string'?JSON.parse(value):value)}catch{return null}
+}
+function stationMeasurements(value,profile){
+ if(value==null)return null;
+ if(!profile)throw Error('Station has no configured measurement channels');
+ if(typeof value!=='object'||Array.isArray(value))throw Error('Measurements must be a JSON object');
+ const keys=new Map(profile.channels.map(c=>[c.key,c])),out=Object.create(null);
+ for(const [key,val] of Object.entries(value)){
+  const channel=keys.get(key);
+  if(!channel)throw Error('Unconfigured measurement: '+key);
+  if(val===null)continue;
+  if(channel.kind==='number'&&(typeof val!=='number'||!Number.isFinite(val)))throw Error('Numeric value required: '+key);
+  if(channel.kind==='boolean'&&typeof val!=='boolean')throw Error('Boolean value required: '+key);
+  if(channel.kind==='text'&&(typeof val!=='string'||val.length>160))throw Error('Text value (max 160 characters) required: '+key);
+  out[key]=val;
+ }
+ return Object.keys(out).length?JSON.stringify(out):null;
+}
+
 async function ingest(request, env, stationId) {
   const token = request.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9_-]{32,128})$/)?.[1];
   if (!token) return fail('Unauthorized', 401);
-  const station = await env.DB.prepare('SELECT id,client_id,token_hash,last_seen_at FROM stations WHERE id=?').bind(stationId).first();
+  const station = await env.DB.prepare('SELECT id,client_id,token_hash,last_seen_at,profile_json,last_status FROM stations WHERE id=?').bind(stationId).first();
   if (!station || await hash(token) !== station.token_hash) return fail('Unauthorized', 401);
   let data;
   try { data = await body(request); } catch { return fail('Invalid JSON'); }
-  if (typeof data.alarm !== 'boolean' || typeof data.message_id !== 'string' || !/^[A-Za-z0-9_-]{8,80}$/.test(data.message_id) ||
+  const profile=storedProfile(station.profile_json);
+  if(station.profile_json&&!profile)return fail('Invalid station profile',503);
+  const requiresAlarm=!profile||profile.alarm_enabled;
+  if ((requiresAlarm&&typeof data.alarm!=='boolean')||(!requiresAlarm&&data.alarm!=null&&typeof data.alarm!=='boolean') || typeof data.message_id !== 'string' || !/^[A-Za-z0-9_-]{8,80}$/.test(data.message_id) ||
       (data.level != null && (typeof data.level !== 'number' || !Number.isFinite(data.level))) ||
       (data.battery != null && (typeof data.battery !== 'number' || !Number.isFinite(data.battery)))) return fail('Invalid telemetry');
-  let pumps;
-  try { pumps = pumpTelemetry(data.pumps); } catch (e) { return fail(e.message); }
+  let pumps,measurements;
+  try {
+    pumps=pumpTelemetry(data.pumps);
+    if(profile&&!profile.pump_enabled&&pumps)return fail('Pump monitoring is not configured');
+    measurements=stationMeasurements(data.measurements,profile);
+  } catch(e){return fail(e.message)}
+  if(profile&&!requiresAlarm&&!measurements&&data.level==null&&data.battery==null)return fail('Configured measurement or heartbeat value required');
+  const alarm=requiresAlarm?data.alarm:false;
   const note = clean(data.note, 240);
   const observed = typeof data.observed_at === 'string' ? new Date(data.observed_at) : null;
   if (!observed || !Number.isFinite(observed.getTime()) || observed.getTime() > Date.now() + 5 * 60_000) return fail('Valid observed_at required (gateway UTC clock)');
   const now = new Date().toISOString();
   // The gateway retries with the same message_id; the row key prevents duplicate readings.
   const readingId = `${stationId}:${data.message_id}`;
-  const inserted = await env.DB.prepare('INSERT OR IGNORE INTO readings(id,station_id,client_id,received_at,observed_at,alarm,level,battery,note,pump_telemetry) VALUES(?,?,?,?,?,?,?,?,?,?)')
-    .bind(readingId, stationId, station.client_id, now, observed?.toISOString() || null, Number(data.alarm), data.level ?? null, data.battery ?? null, note, pumps).run();
+  const inserted = await env.DB.prepare('INSERT OR IGNORE INTO readings(id,station_id,client_id,received_at,observed_at,alarm,level,battery,note,pump_telemetry,measurements_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(readingId, stationId, station.client_id, now, observed?.toISOString() || null, Number(alarm), data.level ?? null, data.battery ?? null, note, pumps, measurements).run();
   if (!inserted.meta?.changes) return json({ ok: true, duplicate: true });
   // Delayed packets cannot reset the current alarm state. Only the newest observed time wins.
   const latest = await env.DB.prepare('SELECT MAX(observed_at) AS observed_at FROM readings WHERE station_id=? AND id<>?').bind(stationId, readingId).first();
   const isNewest = Date.now() - observed.getTime() <= 10 * 60_000 && (!latest?.observed_at || observed.toISOString() >= latest.observed_at);
   if (isNewest) {
-    await env.DB.prepare('UPDATE stations SET last_seen_at=?,last_status=?,commissioned=1 WHERE id=?').bind(now, data.alarm ? 'alarm' : 'normal', stationId).run();
+    await env.DB.prepare('UPDATE stations SET last_seen_at=?,last_status=?,commissioned=1 WHERE id=?').bind(now, alarm ? 'alarm' : 'normal', stationId).run();
     await closeAlert(env, stationId, 'offline', now);
-    if (data.alarm) await openAlert(env, station, 'alarm', now);
-    else await closeAlert(env, stationId, 'alarm', now);
+    if(requiresAlarm){if(alarm)await openAlert(env,station,'alarm',now);else await closeAlert(env,stationId,'alarm',now);}
   }
   return json({ ok: true, duplicate: false });
 }
@@ -1221,7 +1382,7 @@ if (path === '/api/me' && method === 'GET') return json(actor);
       [clients, sites, stations, alerts] = await Promise.all([
         env.DB.prepare('SELECT id,name,alert_email FROM clients ORDER BY name').all(),
         env.DB.prepare('SELECT id,client_id,name,description FROM sites ORDER BY name').all(),
-        env.DB.prepare('SELECT id,client_id,site_id,name,report_interval_minutes,offline_after_minutes,commissioned,last_seen_at,last_status,(SELECT level FROM readings WHERE station_id=stations.id ORDER BY received_at DESC LIMIT 1) AS latest_level,(SELECT battery FROM readings WHERE station_id=stations.id ORDER BY received_at DESC LIMIT 1) AS latest_battery FROM stations ORDER BY name').all(),
+        env.DB.prepare('SELECT id,client_id,site_id,name,report_interval_minutes,offline_after_minutes,commissioned,last_seen_at,last_status,profile_json,(SELECT measurements_json FROM readings WHERE station_id=stations.id ORDER BY observed_at DESC,received_at DESC LIMIT 1) AS latest_measurements,(SELECT level FROM readings WHERE station_id=stations.id ORDER BY received_at DESC LIMIT 1) AS latest_level,(SELECT battery FROM readings WHERE station_id=stations.id ORDER BY received_at DESC LIMIT 1) AS latest_battery FROM stations ORDER BY name').all(),
         env.DB.prepare("SELECT id,client_id,station_id,kind,status,opened_at,closed_at,sent_at FROM alerts WHERE status='open' ORDER BY opened_at DESC LIMIT 100").all()
       ]);
     } else {
@@ -1229,7 +1390,7 @@ if (path === '/api/me' && method === 'GET') return json(actor);
       [clients, sites, stations, alerts] = await Promise.all([
         env.DB.prepare(`SELECT id,name,alert_email FROM clients WHERE id IN (${q}) ORDER BY name`).bind(...scope).all(),
         env.DB.prepare(`SELECT id,client_id,name,description FROM sites WHERE client_id IN (${q}) ORDER BY name`).bind(...scope).all(),
-        env.DB.prepare(`SELECT id,client_id,site_id,name,report_interval_minutes,offline_after_minutes,commissioned,last_seen_at,last_status,(SELECT level FROM readings WHERE station_id=stations.id ORDER BY received_at DESC LIMIT 1) AS latest_level,(SELECT battery FROM readings WHERE station_id=stations.id ORDER BY received_at DESC LIMIT 1) AS latest_battery FROM stations WHERE client_id IN (${q}) ORDER BY name`).bind(...scope).all(),
+        env.DB.prepare(`SELECT id,client_id,site_id,name,report_interval_minutes,offline_after_minutes,commissioned,last_seen_at,last_status,profile_json,(SELECT measurements_json FROM readings WHERE station_id=stations.id ORDER BY observed_at DESC,received_at DESC LIMIT 1) AS latest_measurements,(SELECT level FROM readings WHERE station_id=stations.id ORDER BY received_at DESC LIMIT 1) AS latest_level,(SELECT battery FROM readings WHERE station_id=stations.id ORDER BY received_at DESC LIMIT 1) AS latest_battery FROM stations WHERE client_id IN (${q}) ORDER BY name`).bind(...scope).all(),
         env.DB.prepare(`SELECT id,client_id,station_id,kind,status,opened_at,closed_at,sent_at FROM alerts WHERE client_id IN (${q}) AND status='open' ORDER BY opened_at DESC LIMIT 100`).bind(...scope).all()
       ]);
     }
@@ -1242,7 +1403,7 @@ if (path === '/api/me' && method === 'GET') return json(actor);
     const station = await env.DB.prepare('SELECT client_id FROM stations WHERE id=?').bind(stationId).first();
     if (!station || !mayAccess(actor, station.client_id)) return fail('Not found', 404);
     const cutoff = new Date(Date.now() - hours * 3_600_000).toISOString();
-    const rows = await env.DB.prepare('SELECT received_at,observed_at,alarm,level,battery,note,pump_telemetry FROM readings WHERE station_id=? AND client_id=? AND received_at>=? ORDER BY received_at DESC LIMIT 12001').bind(stationId, station.client_id, cutoff).all();
+    const rows = await env.DB.prepare('SELECT received_at,observed_at,alarm,level,battery,note,pump_telemetry,measurements_json FROM readings WHERE station_id=? AND client_id=? AND received_at>=? ORDER BY received_at DESC LIMIT 12001').bind(stationId, station.client_id, cutoff).all();
     return json({ readings: rows.results.slice(0, 12000).reverse(), truncated: rows.results.length > 12000, hours });
   }
   if (path === '/api/pump-diagnostics' && method === 'GET') {
@@ -1290,12 +1451,29 @@ if (path === '/api/me' && method === 'GET') return json(actor);
     const site = await env.DB.prepare('SELECT client_id FROM sites WHERE id=?').bind(v.site_id).first();
     if (!name || !site) return fail('Name and site required');
     const interval = Number(v.report_interval_minutes || 5), offline = Number(v.offline_after_minutes || 15);
-    if (!Number.isInteger(interval) || interval < 1 || interval > 60 || !Number.isInteger(offline) || offline < 10 || offline > 240 || offline < interval * 2) return fail('Invalid heartbeat settings');
+    if (!Number.isInteger(interval) || interval < 1 || interval > 1440 || !Number.isInteger(offline) || offline < 2 || offline > 10080 || offline < interval * 2) return fail('Offline threshold must be at least twice the report interval; report interval 1–1440 minutes, offline threshold 2–10080 minutes');
+    let profile=null;try{if(v.profile!=null)profile=JSON.stringify(stationProfile(v.profile))}catch(e){return fail(e.message)}
     const key = id(), token = newToken();
     let sealed; try { sealed = await sealToken(token, key, env); } catch { return fail('Token vault is not configured', 503); }
-    await env.DB.prepare('INSERT INTO stations(id,client_id,site_id,name,token_hash,token_ciphertext,report_interval_minutes,offline_after_minutes) VALUES(?,?,?,?,?,?,?,?)')
-      .bind(key, site.client_id, v.site_id, name, await hash(token), sealed, interval, offline).run();
+    await env.DB.prepare('INSERT INTO stations(id,client_id,site_id,name,token_hash,token_ciphertext,report_interval_minutes,offline_after_minutes,profile_json) VALUES(?,?,?,?,?,?,?,?,?)')
+      .bind(key, site.client_id, v.site_id, name, await hash(token), sealed, interval, offline,profile).run();
     return json({ id: key, token, warning: 'The token can be revealed later by the CCES administrator.' }, 201);
+  }
+  const profileRoute=path.match(/^\/api\/stations\/([a-f0-9-]{36})\/profile$/);
+  if(profileRoute&&method==='PATCH'){
+    const st=await env.DB.prepare('SELECT id,profile_json,commissioned,last_status FROM stations WHERE id=?').bind(profileRoute[1]).first();
+    if(!st)return fail('Station not found',404);
+    let p;try{p=stationProfile((await body(request)).profile)}catch(e){return fail(e.message)}
+    const old=storedProfile(st.profile_json);
+    if(st.profile_json&&!old)return fail('Existing profile invalid',409);
+    const history=await env.DB.prepare('SELECT 1 AS present FROM readings WHERE station_id=? LIMIT 1').bind(st.id).first();
+    if(st.commissioned||history){
+      if((!old||old.alarm_enabled)&&!p.alarm_enabled)return fail('Existing alarm monitoring cannot be disabled on a station with telemetry',409);
+      if((!old||old.pump_enabled)&&!p.pump_enabled)return fail('Existing pump diagnostics cannot be disabled on a station with telemetry',409);
+      for(const c of old?.channels||[]){const next=p.channels.find(x=>x.key===c.key);if(!next||next.kind!==c.kind||next.unit!==c.unit)return fail('Historical channel '+c.key+' must retain its key, type and units',409)}
+    }
+    await env.DB.prepare('UPDATE stations SET profile_json=? WHERE id=?').bind(JSON.stringify(p),st.id).run();
+    return json({ok:true,profile:p});
   }
   const tokenRoute = path.match(/^\/api\/stations\/([a-f0-9-]{36})\/(reveal|rotate)$/);
   if (tokenRoute && method === 'POST') {
