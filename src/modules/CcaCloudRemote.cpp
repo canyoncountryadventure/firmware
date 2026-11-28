@@ -51,6 +51,7 @@ std::atomic<bool> requestedSync{false};
 bool forcedSyncUsed = false;
 uint32_t lastForcedSync = 0;
 uint16_t preventiveHours = 12;
+char bootToken[17]={};
 cca_v14_schedule::Remote remoteSchedule;
 char otaVersion[64] = {};
 char otaReason[48] = "not authorized";
@@ -120,6 +121,7 @@ CcaCloudRemote *ccaCloudRemote = nullptr;
 CcaCloudRemote::CcaCloudRemote() : concurrency::OSThread("cca_cloud_remote")
 {
     bootAt = millis();
+    snprintf(bootToken,sizeof(bootToken),"%08lx%08lx",static_cast<unsigned long>(esp_random()),static_cast<unsigned long>(esp_random()));
     Preferences p;
     if (p.begin("cca_cf_remote", true)) {
         const uint8_t count = p.getUChar("count", 0);
@@ -314,6 +316,7 @@ bool CcaCloudRemote::syncConfig()
             return false;
         }
         http.addHeader("X-Ingest-Key", HOBO_HTTP_GATEWAY_INGEST_KEY);
+        http.addHeader("X-CCA-Gateway-Version","14");
         const int status = http.GET();
         operation.memory.response(status, client);
         lastCloudCode = status;
@@ -518,11 +521,18 @@ bool CcaCloudRemote::postHealth(bool full)
         ",\"note\":" + safeJsonString(CcaRemoteOtaStage::healthNote() + "; " +
                                              ccaHeltecGatewaySupervisorHealthNote());
     body += ",\"boot\":" + String(CcaTlsMemory::bootNumber());
+    body += ",\"boot_token\":" + safeJsonString(bootToken);
+    body += ",\"failure_sequence\":" + String(CcaTlsMemory::lastFailureSequence());
+    body += ",\"config_http\":" + String(transportEvidence.configStatus);
+    body += ",\"health_http\":" + String(transportEvidence.healthStatus);
+    body += ",\"legacy_http\":" + String(transportEvidence.legacyStatus);
+    body += ",\"probe_http\":" + String(transportEvidence.probeStatus);
     body += ",\"reset_reason_code\":" + String(static_cast<int>(esp_reset_reason()));
     body += ",\"heap\":" + CcaTlsMemory::currentHeapJson();
     body += ",\"preventive_reboot_hours\":" + String(preventiveHours);
     body += ",\"verbose_diagnostics\":" + String(verboseHealth ? "true" : "false");
     if (full) {
+        body += ",\"trace_key\":" + safeJsonString(String(bootToken)+":"+String(healthPolicy.lastFull)+":"+String(CcaTlsMemory::lastFailureSequence()));
         char diag[530] = {};
         esp32FieldDiagFormat(diag, sizeof(diag));
         String diagnostic(diag);
@@ -547,10 +557,20 @@ bool CcaCloudRemote::postHealth(bool full)
     operation.memory.response(rc, client);
     lastHealthCode = rc;
     transportEvidence.recordHealth(rc);
-    if (rc == 200) CcaRemoteOtaStage::markCloudConfirmed();
-    else LOG_WARN("CCA V12 remote: health HTTP %d: %s", rc, http.errorToString(rc).c_str());
+    bool acknowledgedTrace=false;
+    if (rc == 200) {
+        CcaRemoteOtaStage::markCloudConfirmed();
+        if(full&&includedFull) {
+            String ack=http.getString();
+            if(ack.length()<=512) {
+                std::unique_ptr<JSONValue> value(JSON::Parse(ack.c_str()));
+                JSONValue *accepted=value&&value->IsObject()?value->Child("trace_accepted"):nullptr;
+                acknowledgedTrace=accepted&&accepted->IsBool()&&accepted->AsBool();
+            }
+        }
+    } else LOG_WARN("CCA V14 remote: health HTTP %d: %s", rc, http.errorToString(rc).c_str());
     http.end();
-    return rc == 200 && (!full || includedFull);
+    return rc == 200 && (!full || acknowledgedTrace);
 }
 
 int32_t CcaCloudRemote::runOnce()

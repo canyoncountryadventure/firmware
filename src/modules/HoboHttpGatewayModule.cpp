@@ -953,6 +953,7 @@ String HoboHttpGatewayModule::autoDmSnapshotJson() const
         json += ",\"custom_interval\":" + String(autoFallback.nodeHasIntervalOverride(w.node) ? "true" : "false");
         json += ",\"last_auto_age_seconds\":" + (w.lastAutoMs ? String((now - w.lastAutoMs) / 1000UL) : String("null"));
         json += ",\"last_request_age_seconds\":" + (w.attempted ? String((now - w.lastAttemptMs) / 1000UL) : String("null"));
+        json += ",\"last_reply_age_seconds\":" + (recentDmValid[i] ? String((now-recentDmMs[i])/1000UL) : String("null"));
         json += '}';
     }
     json += "],\"schedule_revision\":" + String(scheduleState.revision);

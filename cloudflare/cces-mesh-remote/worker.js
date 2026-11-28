@@ -19,6 +19,40 @@ async function signedManifest(secret,version,url,sha){
   const signature=await crypto.subtle.sign("HMAC",key,encoder.encode(input));
   return [...new Uint8Array(signature)].map(b=>b.toString(16).padStart(2,"0")).join("");
 }
+function v14ValidSlots(s) {
+  const modes={1949224949:3,1695962694:2,1683604927:1,2004386937:1,2425602407:1,3044869407:1,1577197109:1,647393146:1,2650172798:1,4241345683:1};
+  const mask=m=>m===0?1:m===1?2:m===2?3:0;
+  if(!Array.isArray(s)||s.length!==4)return false;
+  for(let i=0;i<4;i++){
+    const x=s[i];if(!x||!Number.isInteger(x.node)||!Number.isInteger(x.interval_minutes)||!Number.isInteger(x.mode))return false;
+    if(x.node===0){if(x.interval_minutes!==0||x.mode!==0)return false;continue;}
+    const m=mask(x.mode);
+    if(!m||!modes[x.node]||(modes[x.node]&m)!==m||![15,30,45,60,180,360,720,1440].includes(x.interval_minutes))return false;
+    for(let j=0;j<i;j++)if(s[j].node===x.node&&(mask(s[j].mode)&m))return false;
+  }
+  return true;
+}
+function v14Slots(s){return s.map(x=>({node:x.node,interval_minutes:x.interval_minutes,mode:x.mode}));}
+function v14Control(c){
+  if(!c)return null;
+  let slots;try{slots=JSON.parse(c.slots_json)}catch{return null}
+  if(!v14ValidSlots(slots))return null;
+  return {revision:Number(c.schedule_revision),force_revision:Number(c.force_revision),slots,
+          control_revision:Number(c.control_revision),verbose_diagnostics:!!c.verbose_diagnostics,preventive_reboot_hours:Number(c.preventive_reboot_hours)};
+}
+export {v14ValidSlots};
+function v14Compact(d){
+  if(d.firmware!=="HELTEC-GATEWAY-V14")return null;
+  const uint=n=>Number.isInteger(n)&&n>=0&&n<=4294967295;
+  const signed=n=>Number.isInteger(n)&&n>=-2147483648&&n<=2147483647;
+  if(!/^[0-9a-f]{16}$/.test(d.boot_token)||!uint(d.boot)||!uint(d.uptime_seconds)||
+     !uint(d.reset_reason_code)||d.reset_reason_code>=256||!d.heap||!["free","largest","minimum","psram"].every(k=>uint(d.heap[k]))||
+     !uint(d.failure_sequence)||!["config_http","health_http","legacy_http","probe_http"].every(k=>signed(d[k]))||
+     ![0,12,24,168].includes(d.preventive_reboot_hours)||typeof d.verbose_diagnostics!=="boolean")return null;
+  return {boot_token:d.boot_token,boot:d.boot,reset_reason:d.reset_reason_code,heap:d.heap,
+    failure_sequence:d.failure_sequence,config_http:d.config_http,health_http:d.health_http,legacy_http:d.legacy_http,probe_http:d.probe_http,
+    preventive_reboot_hours:d.preventive_reboot_hours,verbose_diagnostics:d.verbose_diagnostics};
+}
 export function validTlsMemory(d){
   const uint=n=>Number.isInteger(n)&&n>=0&&n<=4294967295;
   const heap=a=>Array.isArray(a)&&a.length===4&&a.every(uint);
@@ -60,7 +94,14 @@ export default {
         if(candidate.enabled&&(/^https:\/\/(raw\.githubusercontent\.com|github\.com)\//.test(candidate.url)||/^https:\/\/cces-mesh-remote\.raspy-lake-a7f4\.workers\.dev\/v10\/firmware\/[a-f0-9]{64}$/.test(candidate.url))&&/^[0-9a-f]{64}$/.test(candidate.sha256)&&candidate.version.length<90){
           candidate.signature=await signedManifest(env.GATEWAY_KEY,candidate.version,candidate.url,candidate.sha256);
         }else candidate.enabled=false;
-        return json({gateway:"heltec-moab",version:Number(gate.version),poll_seconds:300,
+        let extra={};
+        if(request.headers.get("x-cca-gateway-version")==="14"){
+          const control=v14Control(await env.DB.prepare("SELECT * FROM mesh_gateway_v14_controls WHERE gateway_id='heltec-moab'").first());
+          if(!control)return json({error:"V14 controls missing"},503);
+          extra={scheduled:{revision:control.revision,force_revision:control.force_revision,slots:control.slots},
+                 verbose_diagnostics:control.verbose_diagnostics,preventive_reboot_hours:control.preventive_reboot_hours};
+        }
+        return json({gateway:"heltec-moab",version:Number(gate.version),poll_seconds:300,...extra,
           nodes:(stations.results||[]).map(s=>({id:Number(s.node_num),name:s.long_name,sensor_type:Number(s.sensor_type),destination:"cloudflare"})),
           auto_dm:(dm.results||[]).map(s=>({id:Number(s.node_num),enabled:!!s.enabled,interval_minutes:Number(s.interval_minutes)})),
           ota:candidate});
@@ -99,8 +140,13 @@ export default {
         const raw=await request.text();if(raw.length>8192)return json({error:"too large"},413);
         const d=JSON.parse(raw),uptime=Number(d.uptime_seconds),queue=Number(d.queue_depth),status=Number(d.last_http_status),ver=Number(d.config_version);
         const note=String(d.note||"").slice(0,300);
-        await env.DB.prepare("INSERT INTO mesh_gateway_health(gateway_id,firmware,uptime_seconds,queue_depth,last_http_status,config_version,note) VALUES (?,?,?,?,?,?,?)")
-          .bind("heltec-moab",String(d.firmware||"").slice(0,90),Number.isFinite(uptime)?uptime:null,Number.isFinite(queue)?queue:null,Number.isFinite(status)?status:null,Number.isFinite(ver)?ver:null,note).run();
+        const compact=v14Compact(d),v14=d.firmware==="HELTEC-GATEWAY-V14";
+        if(v14&&!compact)return json({error:"invalid V14 compact health"},400);
+        const basic=["heltec-moab",String(d.firmware||"").slice(0,90),Number.isFinite(uptime)?uptime:null,Number.isFinite(queue)?queue:null,Number.isFinite(status)?status:null,Number.isFinite(ver)?ver:null,note];
+        if(v14)await env.DB.prepare("INSERT INTO mesh_gateway_health(gateway_id,firmware,uptime_seconds,queue_depth,last_http_status,config_version,note,v14_json) VALUES (?,?,?,?,?,?,?,?)")
+          .bind(...basic,JSON.stringify(compact)).run();
+        else await env.DB.prepare("INSERT INTO mesh_gateway_health(gateway_id,firmware,uptime_seconds,queue_depth,last_http_status,config_version,note) VALUES (?,?,?,?,?,?,?)").bind(...basic).run();
+        let traceAccepted=false,resetAccepted=false;
         // Optional V12+ effective auto-DM snapshot, authenticated with the same
         // gateway ingest secret as health. V11 continues posting health unchanged.
         // Incomplete/malformed snapshots never block remote-OTA boot confirmation.
@@ -108,14 +154,20 @@ export default {
         if(typeof d.reset_diagnostic==="string"&&d.reset_diagnostic.startsWith("HELTEC V4 DIAG")&&d.reset_diagnostic.length<=650&&
            Number.isInteger(d.reset_reason_code)&&d.reset_reason_code>=0&&d.reset_reason_code<256){
           try{
-            await env.DB.prepare("INSERT INTO mesh_gateway_reset_diag(gateway_id,firmware,uptime_seconds,reset_reason,detail) VALUES ('heltec-moab',?,?,?,?)")
-              .bind(String(d.firmware||"").slice(0,90),Number.isFinite(uptime)?uptime:null,d.reset_reason_code,d.reset_diagnostic).run();
+            const args=[String(d.firmware||"").slice(0,90),Number.isFinite(uptime)?uptime:null,d.reset_reason_code,d.reset_diagnostic];
+            if(v14)await env.DB.prepare("INSERT OR IGNORE INTO mesh_gateway_reset_diag(gateway_id,firmware,uptime_seconds,reset_reason,detail,boot_token) VALUES ('heltec-moab',?,?,?,?,?)").bind(...args,compact.boot_token).run();
+            else await env.DB.prepare("INSERT INTO mesh_gateway_reset_diag(gateway_id,firmware,uptime_seconds,reset_reason,detail) VALUES ('heltec-moab',?,?,?,?)").bind(...args).run();
+            resetAccepted=true;
           }catch(_ignored){console.warn("Reset diagnostics storage unavailable")}
         }
         if(validTlsMemory(d.tls_memory)){
           try{
-            await env.DB.prepare("INSERT INTO mesh_gateway_tls_diag(gateway_id,firmware,uptime_seconds,boot,diagnostic_json) VALUES ('heltec-moab',?,?,?,?)")
-              .bind(String(d.firmware||"").slice(0,90),Number.isFinite(uptime)?uptime:null,d.tls_memory.boot,JSON.stringify(d.tls_memory)).run();
+            const args=[String(d.firmware||"").slice(0,90),Number.isFinite(uptime)?uptime:null,d.tls_memory.boot,JSON.stringify(d.tls_memory)];
+            if(v14){
+              if(typeof d.trace_key!=="string"||!d.trace_key.startsWith(compact.boot_token+":")||!/^[0-9a-f]{16}:[0-9]{1,10}:[0-9]{1,10}$/.test(d.trace_key)||d.tls_memory.boot!==compact.boot)throw Error("invalid trace identity");
+              await env.DB.prepare("INSERT OR IGNORE INTO mesh_gateway_tls_diag(gateway_id,firmware,uptime_seconds,boot,diagnostic_json,trace_key) VALUES ('heltec-moab',?,?,?,?,?)").bind(...args,d.trace_key).run();
+            }else await env.DB.prepare("INSERT INTO mesh_gateway_tls_diag(gateway_id,firmware,uptime_seconds,boot,diagnostic_json) VALUES ('heltec-moab',?,?,?,?)").bind(...args).run();
+            traceAccepted=true;
           }catch(_ignored){console.warn("TLS memory diagnostics storage unavailable")}
         }
         const dm=d.auto_dm_state;
@@ -132,11 +184,18 @@ export default {
             dm.configured_polls.every(x=>Number.isInteger(x.node)&&x.node>=0&&x.node<=4294967295&&
               Number.isInteger(x.interval_minutes)&&x.interval_minutes>=0&&x.interval_minutes<=1440&&
               Number.isInteger(x.mode)&&x.mode>=0&&x.mode<=2);
-          const snapshot=valid?JSON.stringify(dm):"";
-          if(valid&&snapshot.length<=6000){
+          const validScheduled=!v14||(v14ValidSlots(dm.configured_polls)&&Number.isInteger(dm.schedule_revision)&&dm.schedule_revision>=0&&dm.schedule_revision<=4294967295&&typeof dm.schedule_dirty==="boolean"&&typeof dm.schedule_conflict==="boolean"&&typeof dm.schedule_storage_error==="boolean");
+          const snapshot=valid&&validScheduled?JSON.stringify(dm):"";
+          if(valid&&validScheduled&&snapshot.length<=6000){
             try {
               await env.DB.prepare("INSERT INTO mesh_gateway_dm_state(gateway_id,reported_at,firmware,config_version,snapshot_json) VALUES ('heltec-moab',CURRENT_TIMESTAMP,?,?,?) ON CONFLICT(gateway_id) DO UPDATE SET reported_at=CURRENT_TIMESTAMP,firmware=excluded.firmware,config_version=excluded.config_version,snapshot_json=excluded.snapshot_json")
                 .bind(String(d.firmware||"").slice(0,90),Number.isInteger(ver)?ver:0,snapshot).run();
+              // Local radio edits are compare-and-swap against the schedule revision.
+              // A simultaneous cloud edit wins neither silently: the device reports a conflict.
+              if(v14&&dm.schedule_dirty&&!dm.schedule_storage_error){
+                const slots=JSON.stringify(v14Slots(dm.configured_polls));
+                await env.DB.prepare("UPDATE mesh_gateway_v14_controls SET slots_json=?,schedule_revision=schedule_revision+1,force_revision=0,updated_at=CURRENT_TIMESTAMP WHERE gateway_id='heltec-moab' AND schedule_revision=? AND slots_json<>?").bind(slots,dm.schedule_revision,slots).run();
+              }
             }catch(_ignored){console.warn("Optional auto-DM snapshot storage failed")}
           }
         }
@@ -151,7 +210,7 @@ export default {
               .bind(crypto.randomUUID(),release?.id||null,done.version,'gateway','Gateway boot confirmed; OTA authorization disabled').run();
           }
         }
-        return json({ok:true});
+        return json({ok:true,trace_accepted:traceAccepted&&resetAccepted});
       }
       return json({error:"not found"},404);
     }catch(e){return json({error:"internal error"},500)}

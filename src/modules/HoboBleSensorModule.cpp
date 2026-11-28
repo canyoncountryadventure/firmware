@@ -4,6 +4,7 @@
 #if defined(ARCH_ESP32) && defined(HELTEC_V4) && !MESHTASTIC_EXCLUDE_BLUETOOTH
 
 #include "HoboHttpGatewayModule.h"
+#include "CcaCloudRemote.h"
 #include "FSCommon.h"
 #include "MeshService.h"
 #include "NodeDB.h"
@@ -1138,8 +1139,15 @@ ProcessMessage HoboBleSensorModule::handleReceived(const meshtastic_MeshPacket &
     }
 
     if (strcmp(command, "WATCHDOG") == 0) {
-        sendTextReply(mp.from, mp.channel,
-                      "HELTEC V4 WATCHDOG\nTask watchdog:90s\nPreventive reboot:12h\nDIAG:RTC retained + boot snapshot");
+        String info="HELTEC V4 WATCHDOG\nTask watchdog:90s\nPreventive reboot:";
+#if HAS_WIFI
+        const uint16_t hours=CcaCloudRemote::preventiveRebootHours();
+        info+=hours?String(hours)+"h":String("OFF");
+#else
+        info+="12h";
+#endif
+        info+="\nDIAG:RTC retained + boot snapshot";
+        sendTextReply(mp.from,mp.channel,info.c_str());
         return ProcessMessage::CONTINUE;
     }
 

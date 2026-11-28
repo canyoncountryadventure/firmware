@@ -843,7 +843,7 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
 #endif
     // V14 control messages use the same decoded direct PKI/LongFast trust boundary.
     if(text=="HELP") {
-        sendGatewayReply(sender,mp.channel,"V14 HELP: DIAG [1|2], STATUS, NET, MEM, SYNC, REBOOT; AUTO DM <station> <interval|OFF>, AUTO DM STATUS, DM STATUS <station>; POLL <station> [READ|WATER|BOTH]; SCHED STATUS or SCHED <1-4> ...");
+        sendGatewayReply(sender,mp.channel,"V14: DIAG [1|2], STATUS, NET, MEM, SYNC, REBOOT; AUTO DM STATUS, AUTO DM <station> <interval|OFF>; DM STATUS <station>; POLL <station> [READ|WATER|BOTH]; SCHED STATUS, SCHED <1-4> ...");
         return;
     }
     if(text=="DIAG"||text=="CRASHLOG"||text.startsWith("DIAG ")||text.startsWith("CRASHLOG ")) {

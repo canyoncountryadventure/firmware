@@ -73,6 +73,10 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -I. test/test_heltec_v14/test_diag.cpp -o /tmp/test_v14_diag
           /tmp/test_v14_diag
+      - name: Test V14 remote Worker and dashboard syntax
+        run: |
+          node test/test_heltec_v14/test_worker.mjs
+          node test/test_heltec_v14/test_dashboard.mjs
       - name: Test packet-safe diagnostic replies
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -I. test/test_heltec_v13/test_diagnostic_text.cpp -o /tmp/test_diagnostic_text
