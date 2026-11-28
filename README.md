@@ -9,7 +9,7 @@ R12 completed its twelve-hour preventive cycle: boot 65 ran 43,213 seconds and b
 ## V14 release files
 
 <!-- V14_RELEASE_LINKS_START -->
-V14 BIN and ZIP pending successful compatibility tests and ESP32-S3 build. [Build progress](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_cca_heltec_gateway_v14.yml).
+[Download V14 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v14/downloads/Heltec-Gateway-v14/Heltec-Gateway-v14-11-28-26-r5.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v14/downloads/Heltec-Gateway-v14/Heltec-Gateway-v14-11-28-26-r5.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v14/downloads/Heltec-Gateway-v14/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/46163471398)
 <!-- V14_RELEASE_LINKS_END -->
 
 [Flashing, commands and acceptance guide](downloads/Heltec-Gateway-v14/README.md)

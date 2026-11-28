@@ -3,7 +3,7 @@
 **Target: Heltec WiFi LoRa 32 V4 OLED (ESP32-S3), PlatformIO heltec-v4.** Candidate, not yet field-certified. Do not flash a different hardware target. The BIN is the application-only image; use the existing signed OTA approval path, or the established wired flashing procedure for this board. Do not overwrite the bootloader, partition table or stored configuration with this application BIN. The ZIP contains companion build files. 
 
 <!-- V14_RELEASE_LINKS_START -->
-V14 BIN and ZIP pending successful compatibility tests and ESP32-S3 build. [Build progress](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_cca_heltec_gateway_v14.yml).
+[Download V14 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v14/downloads/Heltec-Gateway-v14/Heltec-Gateway-v14-11-28-26-r5.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v14/downloads/Heltec-Gateway-v14/Heltec-Gateway-v14-11-28-26-r5.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v14/downloads/Heltec-Gateway-v14/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/46163471398)
 <!-- V14_RELEASE_LINKS_END -->
 
 ## Operating behavior
