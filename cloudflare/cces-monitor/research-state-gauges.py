@@ -37,3 +37,20 @@ def job(sid):
    except Exception as e:print(sid,'observations',did,str(e),flush=True)
  except Exception as e:print(sid,'datastreams',str(e),flush=True)
 with cf.ThreadPoolExecutor(max_workers=2) as pool:list(pool.map(job,[9920,9921]))
+
+# Verify the exact production 48-hour request for both hourly streams.
+from datetime import datetime, timezone, timedelta
+now=datetime.now(timezone.utc)
+streams={
+ '9921':{'height_ft':'01a04875-f62c-7712-9b23-ebe4c620b55a','discharge_cfs':'01a04875-ee71-7c5e-93c0-694701ec8661'},
+ '9920':{'height_ft':'01a04876-0e89-7b27-b497-36fda4478fe2','discharge_cfs':'01a04876-0669-7bf1-81f0-4186c13bb87d'}}
+for station,fields in streams.items():
+ series={}
+ for field,uid in fields.items():
+  url=hs+"/api/sensorthings/v1.1/Datastreams('"+uid+"')/Observations?"+p.urlencode({'$top':51,'$orderby':'phenomenonTime desc'})
+  payload=get(url)
+  rows={x['phenomenonTime']:x['result'] for x in payload['value'] if now-timedelta(hours=48)<=datetime.fromisoformat(x['phenomenonTime'])<=now and isinstance(x['result'],(int,float))}
+  assert rows, (station,field,'no observations')
+  series[field]=rows
+  print('48H',station,field,'count',len(rows),'first',min(rows),'last',max(rows),'latest',rows[max(rows)],'nextLink',bool(payload.get('@iot.nextLink')),flush=True)
+ print('48H paired',station,len(set(series['height_ft']) & set(series['discharge_cfs'])),flush=True)
