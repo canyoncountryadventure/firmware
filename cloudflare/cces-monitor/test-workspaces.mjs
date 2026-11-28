@@ -25,3 +25,14 @@ globalThis.fetch=async(url)=>{if(String(url).endsWith('/sql'))return new Respons
 response=await mod.api(req(path),env,admin,new URL(req(path).url));data=await response.json();assert.equal(response.status,200);assert.equal(data.public_only,true);assert.deepEqual(data.stations.map(x=>x.node_num),[1]);
 assert.equal(mod.mayAccess(actor,'fishlake'),true);assert.equal(mod.mayAccess(actor,'test'),false);
 console.log('PASS module/browser syntax, retained views, private summary authorization, restricted fallback and client isolation');
+
+const hostRoute=html.match(/function brandedWorkspaceRoute\(\)\{[\s\S]*?\n\}/)[0];
+function defaultRoute(host,role,clients){return vm.runInNewContext(hostRoute+';brandedWorkspaceRoute()', {location:{hostname:host},me:{role},state:{clients},clientRoute:id=>'client/'+id+'/alarms'})}
+const castle={id:'castle',name:'Castle Valley'},fish={id:'fish',name:'Fishlake NF'};
+assert.equal(defaultRoute('castlevalley.canyoncountryecological.com','client',[castle]),'client/castle/alarms');
+assert.equal(defaultRoute('fishlake.canyoncountryecological.com','client',[castle]),'home');
+assert.equal(defaultRoute('fishlake.canyoncountryecological.com','admin',[castle,fish]),'client/fish/alarms');
+assert.equal(defaultRoute('watersheds.canyoncountryecological.com','client',[castle]),'home');
+assert.equal(defaultRoute('watersheds.canyoncountryecological.com','admin',[castle,fish]),'watersheds');
+assert.equal(defaultRoute('monitor.canyoncountryecological.com','admin',[castle,fish]),'home');
+console.log('PASS branded hostname navigation does not expand workspace permissions');
