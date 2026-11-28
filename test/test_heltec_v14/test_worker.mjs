@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {webcrypto} from 'node:crypto';
-globalThis.crypto=webcrypto;
+if(!globalThis.crypto)globalThis.crypto=webcrypto;
 const source=readFileSync('cloudflare/cces-mesh-remote/worker.js','utf8');
 const {default:worker,v14ValidSlots}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 const off=()=>({node:0,interval_minutes:0,mode:0});

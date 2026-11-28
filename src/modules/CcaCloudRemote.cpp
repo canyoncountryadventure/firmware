@@ -599,11 +599,12 @@ int32_t CcaCloudRemote::runOnce()
     const uint32_t failure = CcaTlsMemory::lastFailureSequence();
     const bool urgent = requestedHealth.load();
     if (healthPolicy.due(now, failure, urgent, verboseHealth) && CcaTlsMemory::canAttempt(2)) {
-        const bool full = healthPolicy.fullDue(now, failure, verboseHealth, requestedHealth.exchange(false));
+        const bool requested = requestedHealth.exchange(false);
+        const bool full = healthPolicy.fullDue(now, failure, verboseHealth, requested);
         healthPolicy.begin(now);
         const bool accepted = postHealth(full);
         healthPolicy.finish(millis(), accepted, full, failure);
-        if (!accepted && urgent) requestedHealth = true;
+        if (!accepted && requested) requestedHealth = true;
     } else if (!configDue && transportEvidence.configFailures >= 2 &&
                (!lastProbeMs || !Throttle::isWithinTimespanMs(lastProbeMs, CONFIG_INTERVAL_MS)) && CcaTlsMemory::canAttempt(4)) {
         lastProbeMs = now;

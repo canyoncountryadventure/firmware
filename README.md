@@ -1,13 +1,23 @@
-# Heltec Gateway V14 — staged development
+# Heltec Gateway V14 — production candidate
 
-**Not a production release. Do not OTA this branch until every approved V14 feature, actual ESP32 build and field acceptance gate is complete.** V13 R12 remains the field baseline. As of Nov 28 08:47 MST: boot 65, uptime 42,166 seconds, 6,093,564 PSRAM allocation calls, zero fallback/allocation failures, no new network repairs; ten accepted DM-sourced HOBO readings had reached Neon.
+**Production candidate only. Do not approve OTA until compatibility tests, ESP32-S3 build, artifact checksums and backward-compatible Cloudflare deployment are verified. Field acceptance follows installation.** V13 R12 remains the field baseline. As of Nov 28 08:47 MST: boot 65, uptime 42,166 seconds, 6,093,564 PSRAM allocation calls, zero fallback/allocation failures, no new network repairs; ten accepted DM-sourced HOBO readings had reached Neon.
 
 [Known working R12 BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/18847a4b324325e8ccdaa0590a14f1e25813cf9a/downloads/Heltec-Gateway-v13/Heltec-Gateway-v13-11-27-26-r12.bin) · [R12 ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/18847a4b324325e8ccdaa0590a14f1e25813cf9a/downloads/Heltec-Gateway-v13/Heltec-Gateway-v13-11-27-26-r12.zip) · [R12 build hashes](https://github.com/canyoncountryadventure/firmware/blob/18847a4b324325e8ccdaa0590a14f1e25813cf9a/downloads/Heltec-Gateway-v13/BUILD.txt) · [V14 CI](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_cca_heltec_gateway_v14.yml)
 
+R12 completed its twelve-hour preventive cycle: boot 65 ran 43,213 seconds and boot 66 reported SOFTWARE(3), previous event `12H_REBOOT`, at 09:05:02 MST on November 28. No unexpected reset was observed in that cycle. R12 remains the rollback baseline.
+
+## V14 release files
+
+<!-- V14_RELEASE_LINKS_START -->
+V14 BIN and ZIP pending successful compatibility tests and ESP32-S3 build. [Build progress](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_cca_heltec_gateway_v14.yml).
+<!-- V14_RELEASE_LINKS_END -->
+
+[Flashing, commands and acceptance guide](downloads/Heltec-Gateway-v14/README.md)
+
 ## Approved V14 scope and staged status
 
-- Stage A (source under CI): 5-minute configuration, **15-minute compact heartbeat**, hourly full TLS diagnostics, expedited boot/new failure/config-change reporting; keep existing RTC recorder, allocator and retry gates. New compact heap/boot fields have staged Worker/dashboard persistence; verbose mode explicitly restores five-minute health while active. Failed diagnostic posts are retried with throttling and are not marked delivered until HTTP 200. Routine heartbeat count drops from 288 to 96 per day. No change to sensor ingestion cadence.
-- Stage B (firmware, radio and Worker/dashboard source prepared; field validation pending): four persistent scheduled polling slots, remote configuration and conflict reconciliation, 3-hour scheduled interval, exact station/mode validation, no duplicate scheduled/rescue traffic, per-slot result and due times. Preserve the one-time and missing-AUTO slots.
+- Stage A (source under CI): 5-minute configuration, **15-minute compact heartbeat**, hourly full TLS diagnostics, expedited boot/new failure/config-change reporting; keep existing RTC recorder, allocator and retry gates. New compact heap/boot fields have staged Worker/dashboard persistence; verbose mode explicitly restores five-minute health while active. Failed diagnostic posts are retried with throttling; full traces require a positive storage acknowledgement. Routine heartbeat count drops from 288 to 96 per day. No change to sensor ingestion cadence.
+- Stage B (firmware, radio and Worker/dashboard source prepared; field validation pending): four persistent scheduled polling slots, remote configuration and conflict reconciliation, 3-hour scheduled interval, exact station/mode validation, coalesced recent scheduled/rescue DM traffic, per-slot result and due times. Preserve the one-time and missing-AUTO slots.
 - Stage C (firmware source under CI, actual radio reception pending): two paced DIAG replies per request and compatibility pages, HELP/STATUS/NET/MEM/SCHED/SYNC/DM STATUS commands, radio packet size and physical reception tests.
 - Stage D (Worker/dashboard source prepared; deployment pending CI): backward-compatible live Worker/dashboard changes, correct reset time, distinguish boot/heartbeat, track desired vs applied schedules and accepted readings, verbose control and configurable preventive reboot (12h default, OFF/24h/7d optional after validation).
 - Stage E (pending): CI, artifact publication with verified exact SHA, approved OTA and field checks including real scheduled and fallback DM, diagnostics reception, overnight cycle. Keep V13 source and artifacts intact; do not deploy intermediate stages.

@@ -1,4 +1,4 @@
-name: Build Heltec Gateway V14 staged verification
+name: Build Heltec Gateway V14 verified publication
 on:
   workflow_dispatch:
   push:
@@ -17,6 +17,7 @@ on:
       - 'test/test_heltec_v13/**'
       - 'test/test_heltec_v14/**'
       - 'cloudflare/cces-mesh-remote/**'
+      - 'cloudflare/cces-monitor/worker-v14.js'
       - 'tools/cca_remote_ota/**'
       - '.github/workflows/build_firmware.yml'
 concurrency:
@@ -98,4 +99,74 @@ jobs:
       version: cca-heltec-v14-cloud-${{ github.run_number }}
       pio_env: heltec-v4
       platform: esp32s3
-
+  publish-v14:
+    if: github.ref == 'refs/heads/Heltec-Gateway-v14'
+    needs: [build-heltec-v14, gateway-compat-tests]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download exact Heltec V14 output
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: firmware-esp32s3-heltec-v4-cca-heltec-v14-cloud-*
+          path: heltec-firmware
+          merge-multiple: true
+      - name: Prepare dated firmware and checksum metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          date_stamp="$(TZ=America/Denver date +%m-%d-%y)"
+          date_stamp="$date_stamp-r${GITHUB_RUN_NUMBER}"
+          echo "DATE_STAMP=$date_stamp" >> "$GITHUB_ENV"
+          src="$(find heltec-firmware -maxdepth 1 -name 'firmware-heltec-v4-*.bin' ! -name '*.factory.bin' -print -quit)"
+          test -n "$src"
+          mkdir -p release-pack
+          cp "$src" "release-pack/Heltec-Gateway-v14-$date_stamp.bin"
+          (cd heltec-firmware && zip -q -r "../release-pack/Heltec-Gateway-v14-$date_stamp.zip" .)
+          {
+            echo "TARGET=Heltec-Gateway-v14"
+            echo "HARDWARE=Heltec WiFi LoRa 32 V4 OLED"
+            echo "PIO_ENV=heltec-v4"
+            echo "FORMAT=ESP32-S3 BIN; ZIP includes companion OTA/flash files"
+            echo "SOURCE_COMMIT=$GITHUB_SHA"
+            echo "BUILD_RUN=https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            (cd release-pack && sha256sum *.bin *.zip)
+          } > release-pack/BUILD.txt
+      - name: Publish only verified current source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch Heltec-Gateway-v14 "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" publish
+          cd publish
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          latest="$(git rev-parse HEAD)"
+          if [[ "$latest" != "$GITHUB_SHA" ]]; then
+            echo "::error::Source branch advanced. Refusing stale Heltec release."
+            exit 1
+          fi
+          mkdir -p downloads/Heltec-Gateway-v14
+          cp ../release-pack/* downloads/Heltec-Gateway-v14/
+          python3 - <<'PYDOC'
+          import os
+          from pathlib import Path
+          folder = Path("downloads/Heltec-Gateway-v14")
+          stem = "Heltec-Gateway-v14-" + os.environ["DATE_STAMP"]
+          prefix = "https://github.com/" + os.environ["GITHUB_REPOSITORY"] + "/raw/refs/heads/Heltec-Gateway-v14/"
+          a = "<!-- V14_RELEASE_LINKS_START -->"
+          b = "<!-- V14_RELEASE_LINKS_END -->"
+          binfile, zipfile = folder / (stem + ".bin"), folder / (stem + ".zip")
+          assert binfile.is_file() and zipfile.is_file()
+          links = f"[Download V14 application BIN]({prefix}{binfile}) · [Companion ZIP]({prefix}{zipfile}) · [BUILD.txt (SHA-256 and exact source)]({prefix}{folder}/BUILD.txt) · [CI run](https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']})"
+          for page in [Path("README.md"), folder / "README.md"]:
+              doc = page.read_text()
+              assert doc.count(a) == doc.count(b) == 1
+              i, j = doc.index(a), doc.index(b)
+              assert i < j
+              page.write_text(doc[:i] + a + "\n" + links + "\n" + doc[j:])
+          PYDOC
+          git add README.md downloads/Heltec-Gateway-v14
+          git commit -m "Publish Heltec V14 gateway image $DATE_STAMP [skip ci]"
+          git push origin HEAD:Heltec-Gateway-v14

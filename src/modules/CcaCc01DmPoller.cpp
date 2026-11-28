@@ -666,7 +666,7 @@ void HoboHttpGatewayModule::handleConfiguredPollReply(const meshtastic_MeshPacke
     char reply[241] = {};
     memcpy(reply, mp.decoded.payload.bytes, n);
     ConfiguredPoll &poll = configuredPolls[configuredPollActive];
-    if (!poll.attempts || uint32_t(millis()-poll.requestMs)>CC01_REPLY_TIMEOUT_MS) return;
+    if (!poll.attempts) return; // Retain R12 acceptance of delayed same-target replies while the slot is active.
     String normalized(reply); normalized.toUpperCase();
     if (normalized.indexOf("HOBO UNAVAILABLE") >= 0) {
         // The station was unreachable. Log locally; never wake Neon to report a failed DM.
