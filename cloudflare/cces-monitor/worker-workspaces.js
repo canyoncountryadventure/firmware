@@ -668,6 +668,13 @@ function refreshPumpSelect(){
  selectOptions('#pump-station',pumpStations().map(s=>({...s,name:(state.sites.find(site=>site.id===s.site_id)?.name||'Site')+' · '+s.name})),'Select station');
  if(!$('#pump-station').value&&pumpStations().length)$('#pump-station').value=pumpStations()[0].id
 }
+function brandedWorkspaceRoute(){
+ const host=location.hostname;
+ if(host==='watersheds.canyoncountryecological.com')return me.role==='admin'?'watersheds':'home';
+ const name=host==='castlevalley.canyoncountryecological.com'?'Castle Valley':host==='fishlake.canyoncountryecological.com'?'Fishlake NF':null;
+ const client=name&&state.clients.find(c=>c.name===name);
+ return client?clientRoute(client.id):'home'
+}
 function showView(route){
  if(!me||!initialized)return;
  let view=route,client=null;
@@ -718,7 +725,7 @@ async function load(){
   // Keep setup options global; station and pump views are scoped to the active client.
   selectOptions('[data-clients]',state.clients,'Select a client');
   selectOptions('[data-sites]',state.sites.map(x=>({...x,name:(state.clients.find(c=>c.id===x.client_id)?.name||'Client')+' · '+x.name})),'Select a site');
-  if(!initialized){initialized=true;showView(location.hash.slice(1)||'home')}
+  if(!initialized){initialized=true;showView(location.hash.slice(1)||brandedWorkspaceRoute())}
   else if(activeClient&&!state.clients.some(c=>c.id===activeClient))showView('home');
   else if(currentView==='lift'||currentView==='pumps'){$('#client-pump-tab').hidden=!pumpStations().length;draw();refreshPumpSelect();if(currentView==='pumps')loadPumpDiagnostics()}
   else if(currentView==='home')loadHome();
