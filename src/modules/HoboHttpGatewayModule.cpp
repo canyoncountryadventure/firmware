@@ -946,13 +946,22 @@ String HoboHttpGatewayModule::autoDmSnapshotJson() const
         json += ",\"last_request_age_seconds\":" + (w.attempted ? String((now - w.lastAttemptMs) / 1000UL) : String("null"));
         json += '}';
     }
-    json += "],\"configured_polls\":[";
+    json += "],\"schedule_revision\":" + String(scheduleState.revision);
+    json += ",\"schedule_dirty\":" + String(scheduleState.dirty ? "true" : "false");
+    json += ",\"schedule_conflict\":" + String(scheduleConflict ? "true" : "false");
+    json += ",\"schedule_storage_error\":" + String(scheduleStorageError ? "true" : "false");
+    json += ",\"configured_polls\":[";
     for (size_t i = 0; i < CONFIGURED_POLL_PERSISTENT_SLOTS; ++i) {
         if (i) json += ',';
         const auto &p = configuredPolls[i];
         json += "{\"node\":" + String(p.node);
         json += ",\"interval_minutes\":" + String(p.intervalMinutes);
-        json += ",\"mode\":" + String(static_cast<uint8_t>(p.mode)) + "}";
+        json += ",\"mode\":" + String(static_cast<uint8_t>(p.mode));
+        json += ",\"last_request_age_seconds\":" + (p.requestMs ? String((now-p.requestMs)/1000UL) : String("null"));
+        json += ",\"last_reply_age_seconds\":" + (p.hasReply ? String((now-p.lastReplyMs)/1000UL) : String("null"));
+        const uint32_t elapsed=now-p.lastPollMs, interval=uint32_t(p.intervalMinutes)*60000UL;
+        json += ",\"next_due_seconds\":" + (!p.node ? String("null") : String(!p.started||elapsed>=interval ? 0 : (interval-elapsed)/1000UL));
+        json += ",\"result\":" + String(p.result) + "}";
     }
     json += "]}";
     return json;
@@ -1093,6 +1102,8 @@ int32_t HoboHttpGatewayModule::runOnce()
         bool changed = false;
         for (size_t i = 0; i < n; ++i) {
             if (!autoFallback.isKnownNode(values[i].node)) continue;
+            if (autoFallback.nodeEnabled(values[i].node) == values[i].enabled &&
+                autoFallback.nodeIntervalMinutes(values[i].node) == values[i].minutes) continue;
             autoFallback.setNodeIntervalMinutes(values[i].node, values[i].minutes);
             autoFallback.setNodeEnabled(values[i].node, values[i].enabled);
             if (values[i].enabled) {
@@ -1107,6 +1118,7 @@ int32_t HoboHttpGatewayModule::runOnce()
     // V9: opt-in rescue only after 60 minutes without AUTO by default.
     // No unconditional Cottonwood or Matheson polling. LoRa still works
     // without Wi-Fi; captured DM replies queue for later upload.
+    serviceScheduledConfig();
     pollMissingAutomatic();
     pollConfiguredStations();
 

@@ -46,6 +46,11 @@ uint32_t dmRevision = 0;
 bool otaAvailable = false;
 bool verboseHealth = false;
 bool requestedHealth = false;
+bool requestedSync = false;
+bool forcedSyncUsed = false;
+uint32_t lastForcedSync = 0;
+uint16_t preventiveHours = 12;
+cca_v14_schedule::Remote remoteSchedule;
 char otaVersion[64] = {};
 char otaReason[48] = "not authorized";
 CcaNetworkEvidence transportEvidence;
@@ -117,6 +122,9 @@ CcaCloudRemote::CcaCloudRemote() : concurrency::OSThread("cca_cloud_remote")
     Preferences p;
     if (p.begin("cca_cf_remote", true)) {
         const uint8_t count = p.getUChar("count", 0);
+        const uint16_t hours = p.getUShort("reboot_hours", 12);
+        if (hours == 0 || hours == 12 || hours == 24 || hours == 168) preventiveHours = hours;
+        verboseHealth = p.getBool("verbose", false);
         if (count > 0 && count <= MAX_CLOUD_NODES &&
             p.getBytesLength("nodes") == count * sizeof(uint32_t)) {
             uint32_t stored[MAX_CLOUD_NODES] = {};
@@ -169,6 +177,28 @@ size_t CcaCloudRemote::readRemoteDmSettings(CcaRemoteDmSetting *out, size_t capa
     return count;
 }
 
+bool CcaCloudRemote::readScheduledSettings(cca_v14_schedule::Remote &out)
+{
+    portENTER_CRITICAL(&cloudLock);
+    out = remoteSchedule;
+    portEXIT_CRITICAL(&cloudLock);
+    return out.revision != 0;
+}
+void CcaCloudRemote::requestHealth() {
+    portENTER_CRITICAL(&cloudLock);
+    requestedHealth = true;
+    portEXIT_CRITICAL(&cloudLock);
+}
+bool CcaCloudRemote::requestSync() {
+    const uint32_t now = millis();
+    portENTER_CRITICAL(&cloudLock);
+    const bool allow = !requestedSync && (!forcedSyncUsed || uint32_t(now-lastForcedSync)>=60000UL);
+    if (allow) { requestedSync=true; forcedSyncUsed=true; lastForcedSync=now; }
+    portEXIT_CRITICAL(&cloudLock);
+    return allow;
+}
+uint16_t CcaCloudRemote::preventiveRebootHours() { return preventiveHours; }
+uint32_t CcaCloudRemote::preventiveRebootMs() { return uint32_t(preventiveHours)*3600000UL; }
 String CcaCloudRemote::statusJson()
 {
     uint32_t v = 0, revision = 0;
@@ -353,6 +383,37 @@ bool CcaCloudRemote::syncConfig()
         }
     }
 
+    cca_v14_schedule::Remote scheduled;
+    JSONValue *schedule = root->Child("scheduled");
+    if (schedule) {
+        if (!schedule->IsObject() || !numericValue(schedule->Child("revision"), scheduled.revision)) return false;
+        JSONValue *force=schedule->Child("force_revision"), *slots=schedule->Child("slots");
+        if (!force || !force->IsNumber() || force->AsNumber()<0 ||
+            force->AsNumber()>scheduled.revision || force->AsNumber()!=static_cast<uint32_t>(force->AsNumber()) ||
+            !slots || !slots->IsArray() || slots->AsArray().size()!=cca_v14_schedule::COUNT) return false;
+        scheduled.forceRevision=static_cast<uint32_t>(force->AsNumber());
+        size_t i=0;
+        for (JSONValue *item:slots->AsArray()) {
+            if (!item || !item->IsObject()) return false;
+            JSONValue *node=item->Child("node"), *mins=item->Child("interval_minutes"), *mode=item->Child("mode");
+            if (!node || !node->IsNumber() || node->AsNumber()<0 || node->AsNumber()>4294967295.0 ||
+                node->AsNumber()!=static_cast<uint32_t>(node->AsNumber()) ||
+                !mins || !mins->IsNumber() || mins->AsNumber()<0 || mins->AsNumber()>1440 ||
+                mins->AsNumber()!=static_cast<uint16_t>(mins->AsNumber()) ||
+                !mode || !mode->IsNumber() || mode->AsNumber()<0 || mode->AsNumber()>2 ||
+                mode->AsNumber()!=static_cast<uint8_t>(mode->AsNumber())) return false;
+            scheduled.slots[i++]={static_cast<uint32_t>(node->AsNumber()),static_cast<uint16_t>(mins->AsNumber()),
+                                  static_cast<uint8_t>(mode->AsNumber()),0};
+        }
+        if (!cca_v14_schedule::valid(scheduled)) return false;
+    }
+    JSONValue *reboot=root->Child("preventive_reboot_hours");
+    uint16_t newHours=preventiveHours;
+    if (reboot) {
+        if (!reboot->IsNumber() || (reboot->AsNumber()!=0 && reboot->AsNumber()!=12 &&
+            reboot->AsNumber()!=24 && reboot->AsNumber()!=168)) return false;
+        newHours=static_cast<uint16_t>(reboot->AsNumber());
+    }
     JSONValue *verbose = root->Child("verbose_diagnostics");
     if (verbose && !verbose->IsBool()) return false;
     // OTA is a signed manifest CHECK only in V10. It cannot install unattended.
@@ -381,25 +442,39 @@ bool CcaCloudRemote::syncConfig()
     // Update the in-memory allowlist first; existing hardcoded V9 stations are
     // not removed or redirected. Persist only a verified complete new snapshot.
     const bool configChanged = version != configVersion();
+    const bool newVerbose = verbose ? verbose->AsBool() : verboseHealth;
+    const bool controlsChanged = newVerbose != verboseHealth || newHours != preventiveHours;
     portENTER_CRITICAL(&cloudLock);
     memcpy(cloudNodes, proposed, count * sizeof(uint32_t));
     cloudCount = count;
     cloudVersion = version;
+    bool dmChanged = dmRevision == 0 || dmCount != newDmCount;
+    for (size_t i=0;!dmChanged && i<newDmCount;++i)
+        dmChanged = dmOverrides[i].node!=proposedDm[i].node || dmOverrides[i].minutes!=proposedDm[i].minutes ||
+                    dmOverrides[i].enabled!=proposedDm[i].enabled;
     dmCount = newDmCount;
     if (newDmCount) memcpy(dmOverrides, proposedDm, newDmCount * sizeof(CcaRemoteDmSetting));
-    if (configChanged) ++dmRevision;
+    if (dmChanged) ++dmRevision;
+    if (scheduled.revision && scheduled.revision >= remoteSchedule.revision) remoteSchedule=scheduled;
     otaAvailable = approved;
-    if (verbose) verboseHealth = verbose->AsBool();
-    if (configChanged) requestedHealth = true;
+    verboseHealth = newVerbose;
+    preventiveHours = newHours;
+    if (configChanged || controlsChanged) requestedHealth = true;
     portEXIT_CRITICAL(&cloudLock);
     snprintf(otaReason, sizeof(otaReason), "%s", approved ? "signed manifest verified; install disabled" : "not authorized");
 
-    if (configChanged) {
+    if (configChanged || controlsChanged) {
         Preferences p;
         if (p.begin("cca_cf_remote", false)) {
-            p.putBytes("nodes", proposed, count * sizeof(uint32_t));
-            p.putUChar("count", count);
-            p.putUInt("version", version);
+            if (configChanged) {
+                p.putBytes("nodes", proposed, count * sizeof(uint32_t));
+                p.putUChar("count", count);
+                p.putUInt("version", version);
+            }
+            if (controlsChanged) {
+                p.putUShort("reboot_hours", newHours);
+                p.putBool("verbose", newVerbose);
+            }
             p.end();
         }
     }
@@ -444,6 +519,8 @@ bool CcaCloudRemote::postHealth(bool full)
     body += ",\"boot\":" + String(CcaTlsMemory::bootNumber());
     body += ",\"reset_reason_code\":" + String(static_cast<int>(esp_reset_reason()));
     body += ",\"heap\":" + CcaTlsMemory::currentHeapJson();
+    body += ",\"preventive_reboot_hours\":" + String(preventiveHours);
+    body += ",\"verbose_diagnostics\":" + String(verboseHealth ? "true" : "false");
     if (full) {
         char diag[530] = {};
         esp32FieldDiagFormat(diag, sizeof(diag));
@@ -480,8 +557,11 @@ int32_t CcaCloudRemote::runOnce()
     const uint32_t now = millis();
     if ((now - bootAt) < BOOT_DELAY_MS) return 3000;
     if (!WiFi.isConnected()) return 10000; // preserve cached configuration offline
-    const bool configDue = (!lastConfigPoll || (now - lastConfigPoll) >= CONFIG_INTERVAL_MS) && CcaTlsMemory::canAttempt(1);
+    const bool configDue = (requestedSync || !lastConfigPoll || (now - lastConfigPoll) >= CONFIG_INTERVAL_MS) && CcaTlsMemory::canAttempt(1);
     if (configDue) {
+        portENTER_CRITICAL(&cloudLock);
+        requestedSync = false;
+        portEXIT_CRITICAL(&cloudLock);
         lastConfigPoll = now;
         if (syncConfig()) {
             ++successCount;

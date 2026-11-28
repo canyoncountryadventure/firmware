@@ -4,6 +4,7 @@
 
 #include "CcaNetworkRecovery.h"
 #include "CcaV14HealthPolicy.h"
+#include "CcaV14Schedule.h"
 #include "concurrency/OSThread.h"
 #include <Arduino.h>
 #include <cstdint>
@@ -22,6 +23,11 @@ class CcaCloudRemote : private concurrency::OSThread {
     static const CcaNetworkEvidence &networkEvidence();
     static void recordUploadResponse(bool cloudOnly, int status);
     static String statusJson();
+    static bool readScheduledSettings(cca_v14_schedule::Remote &out);
+    static void requestHealth();
+    static bool requestSync();
+    static uint32_t preventiveRebootMs();
+    static uint16_t preventiveRebootHours();
     static uint32_t remoteDmRevision();
     static size_t readRemoteDmSettings(CcaRemoteDmSetting *out, size_t capacity);
   protected:

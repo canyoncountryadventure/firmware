@@ -39,6 +39,7 @@
 #include "mesh/TypedQueue.h"
 #include "AutoFallbackPolicy.h"
 #include "HourlyRescueBatch.h"
+#include "CcaV14Schedule.h"
 
 #include <cstdint>
 
@@ -49,6 +50,7 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     String statusJson();
     // Bounded, read-only snapshot of actual local auto-DM watchdog + poll slots.
     String autoDmSnapshotJson() const;
+    String compactDmStatus() const;
     uint32_t healthCycles() const { return healthLoopCycles; }
     uint32_t healthHttpAttempts() const { return healthPostAttempts; }
     uint32_t healthHttpAccepted() const { return uploadedJobs; }
@@ -161,6 +163,10 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
         uint32_t node = 0;
         uint32_t lastPollMs = 0;
         uint32_t requestMs = 0;
+        uint32_t lastReplyMs = 0;
+        bool hasReply = false;
+        uint8_t result = 0; // 0 never, 1 requested, 2 reply queued, 3 timeout/unavailable, 4 coalesced
+        uint8_t successMask = 0;
         uint16_t intervalMinutes = 0;
         uint8_t attempts = 0;
         ConfiguredPollMode mode = ConfiguredPollMode::Read;
@@ -213,6 +219,16 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     static constexpr uint8_t CONFIGURED_POLL_SLOTS = CONFIGURED_POLL_PERSISTENT_SLOTS + 2;
     ConfiguredPoll configuredPolls[CONFIGURED_POLL_SLOTS] = {};
     int8_t configuredPollActive = -1;
+    cca_v14_schedule::State scheduleState;
+    cca_v14_schedule::State pendingSchedule;
+    bool scheduleLoaded = false, scheduleEditQueued = false, scheduleConflict = false, scheduleStorageError = false;
+    uint32_t recentDmMs[cca_auto_fallback::Policy::WATCH_COUNT] = {};
+    bool recentDmValid[cca_auto_fallback::Policy::WATCH_COUNT] = {};
+    void serviceScheduledConfig();
+    bool queueScheduleEdit(uint8_t slot, const cca_v14_schedule::Slot &value);
+    bool saveSchedule(const cca_v14_schedule::State &state);
+    bool recentDm(uint32_t node, bool water, uint32_t now) const;
+    void recordRecentDm(uint32_t node, bool water, uint32_t now);
     cca_auto_fallback::Policy autoFallback;
     cca_auto_fallback::HourlyRescueBatch hourlyRescue;
     uint32_t autoFallbackQueued = 0;

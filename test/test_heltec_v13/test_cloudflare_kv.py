@@ -4,7 +4,7 @@ root=Path(__file__).resolve().parents[2]
 cloud=(root/"src/modules/CcaCloudRemote.cpp").read_text()
 stage=(root/"src/modules/CcaRemoteOtaStage.cpp").read_text()
 worker=(root/"cloudflare/cces-mesh-remote/worker.js").read_text()
-assert "heltec-gateway-v13" in cloud
+assert "heltec-gateway-v14" in cloud
 assert "HELTEC-GATEWAY-V13" in cloud
 for src in [cloud,stage]:
     assert "https://cces-mesh-remote.raspy-lake-a7f4.workers.dev/v10/firmware/" in src

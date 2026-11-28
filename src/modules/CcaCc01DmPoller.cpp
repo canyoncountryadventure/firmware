@@ -1,6 +1,9 @@
 #include "HoboHttpGatewayModule.h"
 #include "CcaCc01DmParser.h"
 #include "CcaGatewayRebootDm.h"
+#include "CcaCloudRemote.h"
+#include "CcaTlsMemory.h"
+#include "CcaTlsAllocator.h"
 #if defined(ARCH_ESP32) && HAS_WIFI && HOBO_HTTP_GATEWAY_ENABLED
 #include "MeshService.h"
 #include "Router.h"
@@ -20,6 +23,7 @@ constexpr uint32_t CC01_POLL_NODE = 1695962694UL;
 constexpr uint32_t MATHESON_POLL_NODE = 2004386937UL;
 constexpr uint32_t MILL_CREEK_POLL_NODE = 1683604927UL;
 constexpr uint32_t PACK_CREEK_POLL_NODE = 1949224949UL;
+portMUX_TYPE scheduleLock = portMUX_INITIALIZER_UNLOCKED;
 
 bool validPollIntervalMinutes(uint32_t minutes)
 {
@@ -113,15 +117,7 @@ void HoboHttpGatewayModule::persistCc01Settings()
         prefs.putUShort("auto_dm_mask", autoFallback.pausedMask);
         prefs.putBytes("auto_dm_int", autoFallback.intervalOverridesMinutes.data(),
                        sizeof(autoFallback.intervalOverridesMinutes));
-        for (uint8_t i = 0; i < CONFIGURED_POLL_PERSISTENT_SLOTS; ++i) {
-            char key[18] = {};
-            snprintf(key, sizeof(key), "poll%u_node", i);
-            prefs.putUInt(key, configuredPolls[i].node);
-            snprintf(key, sizeof(key), "poll%u_interval", i);
-            prefs.putUShort(key, configuredPolls[i].intervalMinutes);
-            snprintf(key, sizeof(key), "poll%u_mode", i);
-            prefs.putUChar(key, static_cast<uint8_t>(configuredPolls[i].mode));
-        }
+        // V14 recurring settings have their own atomic NVS blob; leave V13 rollback keys unchanged.
         prefs.end();
     }
 }
@@ -230,6 +226,109 @@ bool HoboHttpGatewayModule::isConfiguredPollReply(uint32_t from) const
         configuredPolls[configuredPollActive].phase != ConfiguredPollPhase::Done;
 }
 
+bool HoboHttpGatewayModule::saveSchedule(const cca_v14_schedule::State &state)
+{
+    Preferences p;
+    if (!p.begin("cca_v14_sched",false)) return false;
+    const bool ok=p.putBytes("state",&state,sizeof(state))==sizeof(state);
+    p.end();
+    return ok;
+}
+bool HoboHttpGatewayModule::queueScheduleEdit(uint8_t slot,const cca_v14_schedule::Slot &value)
+{
+    if(slot>=cca_v14_schedule::COUNT || !cca_v14_schedule::valid(value)) return false;
+    portENTER_CRITICAL(&scheduleLock);
+    bool ok=scheduleLoaded && !scheduleEditQueued;
+    if(ok) {
+        pendingSchedule=scheduleState;
+        pendingSchedule.slots[slot]=value;
+        pendingSchedule.dirty=1;
+        ok=cca_v14_schedule::valid(pendingSchedule);
+        scheduleEditQueued=ok;
+    }
+    portEXIT_CRITICAL(&scheduleLock);
+    return ok;
+}
+void HoboHttpGatewayModule::serviceScheduledConfig()
+{
+    // Never retarget an in-flight request. The existing bounded job finishes first.
+    if(configuredPollActive>=0) return;
+    if(!scheduleLoaded) {
+        cca_v14_schedule::State stored;
+        Preferences p;
+        if(p.begin("cca_v14_sched",true)) {
+            if(p.getBytesLength("state")==sizeof(stored)) p.getBytes("state",&stored,sizeof(stored));
+            p.end();
+        }
+        if(!cca_v14_schedule::valid(stored)) stored=cca_v14_schedule::State{};
+        for(size_t i=0;i<cca_v14_schedule::COUNT;++i) {
+            configuredPolls[i]=ConfiguredPoll{};
+            configuredPolls[i].node=stored.slots[i].node;
+            configuredPolls[i].intervalMinutes=stored.slots[i].minutes;
+            configuredPolls[i].mode=static_cast<ConfiguredPollMode>(stored.slots[i].mode);
+        }
+        portENTER_CRITICAL(&scheduleLock);
+        scheduleState=stored;
+        scheduleLoaded=true;
+        portEXIT_CRITICAL(&scheduleLock);
+    }
+    cca_v14_schedule::State next;
+    bool local=false;
+    portENTER_CRITICAL(&scheduleLock);
+    local=scheduleEditQueued;
+    if(local) next=pendingSchedule;
+    portEXIT_CRITICAL(&scheduleLock);
+    cca_v14_schedule::Remote remote;
+    bool haveRemote=CcaCloudRemote::readScheduledSettings(remote);
+    bool apply=local;
+    if(!local && haveRemote) {
+        auto decision=cca_v14_schedule::reconcile(scheduleState,remote,next);
+        scheduleConflict=decision==cca_v14_schedule::Decision::Conflict;
+        apply=decision==cca_v14_schedule::Decision::Apply;
+    }
+    if(!apply) return;
+    if(!saveSchedule(next)) {
+        scheduleStorageError=true;
+        if(local) {
+            portENTER_CRITICAL(&scheduleLock);
+            scheduleEditQueued=false;
+            portEXIT_CRITICAL(&scheduleLock);
+        }
+        return;
+    }
+    for(size_t i=0;i<cca_v14_schedule::COUNT;++i) {
+        if(cca_v14_schedule::same(scheduleState.slots[i],next.slots[i])) continue;
+        auto &p=configuredPolls[i];
+        p=ConfiguredPoll{};
+        p.node=next.slots[i].node;p.intervalMinutes=next.slots[i].minutes;
+        p.mode=static_cast<ConfiguredPollMode>(next.slots[i].mode);
+    }
+    portENTER_CRITICAL(&scheduleLock);
+    scheduleState=next;
+    if(local) scheduleEditQueued=false;
+    portEXIT_CRITICAL(&scheduleLock);
+    scheduleStorageError=false;
+    scheduleConflict=local&&haveRemote&&remote.revision!=next.revision;
+    CcaCloudRemote::requestHealth();
+}
+bool HoboHttpGatewayModule::recentDm(uint32_t node,bool water,uint32_t now) const
+{
+    for(size_t i=0;i<autoFallback.watches.size();++i) {
+        const auto &w=autoFallback.watches[i];
+        if(w.node==node&&(w.kind==cca_auto_fallback::Kind::Water)==water&&recentDmValid[i])
+            return uint32_t(now-recentDmMs[i])<120000UL;
+    }
+    return false;
+}
+void HoboHttpGatewayModule::recordRecentDm(uint32_t node,bool water,uint32_t now)
+{
+    for(size_t i=0;i<autoFallback.watches.size();++i) {
+        const auto &w=autoFallback.watches[i];
+        if(w.node==node&&(w.kind==cca_auto_fallback::Kind::Water)==water) {
+            recentDmMs[i]=now;recentDmValid[i]=true;
+        }
+    }
+}
 void HoboHttpGatewayModule::pollConfiguredStations()
 {
     // A new pause command cancels outstanding rescue retries. Normal
@@ -255,8 +354,20 @@ void HoboHttpGatewayModule::pollConfiguredStations()
                 candidate.started = true;
                 candidate.lastPollMs = now;
                 candidate.attempts = 0;
-                candidate.phase = candidate.mode == ConfiguredPollMode::Water ||
-                    candidate.mode == ConfiguredPollMode::Both ? ConfiguredPollPhase::Water : ConfiguredPollPhase::Read;
+                candidate.successMask = 0;
+                candidate.result = 0;
+                const bool wantWater=candidate.mode!=ConfiguredPollMode::Read;
+                const bool wantRead=candidate.mode!=ConfiguredPollMode::Water;
+                // Deliberate manual POLL stays independent. Only coalesce due recurring
+                // and rescue jobs if a valid matching DM was queued within two minutes.
+                const bool coalesce=i<CONFIGURED_POLL_PERSISTENT_SLOTS || i==AUTO_FALLBACK_POLL_SLOT;
+                const bool waterDone=wantWater&&coalesce&&recentDm(candidate.node,true,now);
+                const bool readDone=wantRead&&coalesce&&recentDm(candidate.node,false,now);
+                if(waterDone) candidate.successMask|=2;
+                if(readDone) candidate.successMask|=1;
+                candidate.phase=wantWater&&!waterDone?ConfiguredPollPhase::Water:
+                    wantRead&&!readDone?ConfiguredPollPhase::Read:ConfiguredPollPhase::Done;
+                if(candidate.phase==ConfiguredPollPhase::Done) candidate.result=4;
                 configuredPollActive = static_cast<int8_t>(i);
                 LOG_INFO("CCA configured poll: node 0x%08lx mode=%u", static_cast<unsigned long>(candidate.node),
                          static_cast<unsigned>(candidate.mode));
@@ -275,7 +386,8 @@ void HoboHttpGatewayModule::pollConfiguredStations()
     if (cc01HasDmSent && Throttle::isWithinTimespanMs(cc01LastDmSendMs, CC01_DM_SPACING_MS)) return;
     if (poll.attempts > 0 && Throttle::isWithinTimespanMs(poll.requestMs, CC01_REPLY_TIMEOUT_MS)) return;
     if (poll.attempts >= CC01_ATTEMPT_LIMIT) {
-        if (poll.phase == ConfiguredPollPhase::Water && poll.mode == ConfiguredPollMode::Both) {
+        poll.result = 3;
+        if (poll.phase == ConfiguredPollPhase::Water && poll.mode == ConfiguredPollMode::Both && !(poll.successMask&1)) {
             poll.phase = ConfiguredPollPhase::Read;
             poll.attempts = 0;
         } else {
@@ -287,6 +399,7 @@ void HoboHttpGatewayModule::pollConfiguredStations()
     if (sendCc01Text(poll.node, command)) {
         ++poll.attempts;
         poll.requestMs = now;
+        poll.result = 1;
         cc01LastDmSendMs = now;
         cc01HasDmSent = true;
     }
@@ -458,10 +571,12 @@ void HoboHttpGatewayModule::handleConfiguredPollReply(const meshtastic_MeshPacke
     char reply[241] = {};
     memcpy(reply, mp.decoded.payload.bytes, n);
     ConfiguredPoll &poll = configuredPolls[configuredPollActive];
+    if (!poll.attempts || uint32_t(millis()-poll.requestMs)>CC01_REPLY_TIMEOUT_MS) return;
     String normalized(reply); normalized.toUpperCase();
     if (normalized.indexOf("HOBO UNAVAILABLE") >= 0) {
         // The station was unreachable. Log locally; never wake Neon to report a failed DM.
         ++configuredPollRejected;
+        poll.result=3;
         poll.phase = ConfiguredPollPhase::Done;
         return;
     }
@@ -486,7 +601,7 @@ void HoboHttpGatewayModule::handleConfiguredPollReply(const meshtastic_MeshPacke
             getFrom(&mp) == PACK_CREEK_POLL_NODE ? 3 : 0;
         job.distanceMm = water.distanceMm;
         job.stageMm = static_cast<int32_t>(lroundf(water.stageFeet * 304.8f));
-        if (poll.phase == ConfiguredPollPhase::Water && poll.mode == ConfiguredPollMode::Both) {
+        if (poll.phase == ConfiguredPollPhase::Water && poll.mode == ConfiguredPollMode::Both && !(poll.successMask&1)) {
             poll.phase = ConfiguredPollPhase::Read;
             poll.attempts = 0;
         } else {
@@ -497,7 +612,7 @@ void HoboHttpGatewayModule::handleConfiguredPollReply(const meshtastic_MeshPacke
         // groundwater stage configured on its station dashboard. Preserve
         // its rescue temperature as environmental telemetry in that case.
         bool temperatureOnly = false;
-        if (configuredPollActive == AUTO_FALLBACK_POLL_SLOT) {
+        {
             for (const auto &watch : autoFallback.watches) {
                 if (watch.node == getFrom(&mp) && watch.kind == cca_auto_fallback::Kind::Temperature) {
                     temperatureOnly = true;
@@ -533,6 +648,12 @@ void HoboHttpGatewayModule::handleConfiguredPollReply(const meshtastic_MeshPacke
         ++cc01QueueFull;
         return;
     }
+    const bool wasWater=originalPhase==ConfiguredPollPhase::Water;
+    poll.successMask|=wasWater?2:1;
+    poll.lastReplyMs=millis();poll.hasReply=true;
+    poll.result=(poll.phase==ConfiguredPollPhase::Done &&
+        (poll.successMask&cca_v14_schedule::mask(static_cast<uint8_t>(poll.mode)))!=cca_v14_schedule::mask(static_cast<uint8_t>(poll.mode)))?3:2;
+    recordRecentDm(poll.node,wasWater,poll.lastReplyMs);
     if (configuredPollActive == AUTO_FALLBACK_POLL_SLOT) ++autoFallbackReplies;
     ++configuredPollParsed;
     ++configuredPollQueued;
