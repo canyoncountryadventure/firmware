@@ -15,3 +15,12 @@ The additive view in neon-station-summary.sql exposes only station metadata and 
 
 ## Deployment and rollback
 Upload cloudflare/cces-monitor/worker-workspaces.js to the cces-monitor dashboard Worker only, preserving existing bindings, secrets, routes, compatibility date and settings, with the additional summary DSN secret. Do not deploy to cces-monitor-ingest or cces-mesh-remote. Previous dashboard Worker version: 8647e807-5c72-4af4-9058-fc5b97f9d0b1. The new read-only Neon view is additive; no D1 migration is required.
+
+## Branded dashboard links
+
+- https://monitor.canyoncountryecological.com/ — main overview.
+- https://castlevalley.canyoncountryecological.com/ — Castle Valley workspace.
+- https://fishlake.canyoncountryecological.com/ — Fishlake NF workspace.
+- https://watersheds.canyoncountryecological.com/ — administrator-only watershed workspace.
+
+All hostnames bind to the same cces-monitor dashboard Worker and the same existing Cloudflare Access application/audience and email allow policy. The hostname selects an initial view only after authentication and only among the client's authorized workspaces. Explicit hash navigation remains subject to the existing client and administrator authorization checks. An unauthorized workspace defaults to the user's permitted overview. No extra database, firmware changes, or permissions are created. The original workers.dev address is retained.
