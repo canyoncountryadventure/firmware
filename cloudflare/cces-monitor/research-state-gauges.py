@@ -18,6 +18,14 @@ jobs={
 for key,lat,lon in [('cvic',38.65077,-109.41620),('daystar',38.63375,-109.36712)]:
  for service,layer in [('Utah_Diversion_Measurement_Stations',0),('Utah_Water_Right_Distribution_Network',6)]:
   jobs[key+' '+service]=url(ROOT+service+'/FeatureServer/'+str(layer)+'/query',{'where':'1=1','geometry':f'{lon-.007},{lat-.006},{lon+.007},{lat+.006}','geometryType':'esriGeometryEnvelope','inSR':4326,'outSR':4326,'spatialRel':'esriSpatialRelIntersects','outFields':'*','returnGeometry':'true','f':'json'})
+
+for sid in [9920,9921]:
+ for year in [2026,2027]:
+  jobs[f'station {sid} year {year}']=url(f'https://waterrights.utah.gov/api/measurement/stations/{sid}',{'record_year':year})
+ jobs[f'collection {sid}']=url('https://waterrights.utah.gov/api/measurement/scrape/dvrt-collection-data',{'station_id':sid,'fromDateTime':'2026-11-20T00:00:00','toDateTime':'2026-11-28T23:59:59'})
+ jobs[f'legacy {sid}']=url('https://www.waterrights.utah.gov/cgi-bin/dvrtview.exe',{'Modinfo':'StationView','STATION_ID':sid,'RECORD_YEAR':2026})
+jobs={k:v for k,v in jobs.items() if k.startswith(('station ','collection ','legacy '))}
+
 def fetch(item):
  name,uri=item
  try:
@@ -29,6 +37,13 @@ def fetch(item):
     if name=='state api': j={'paths':j.get('paths',{})}
     if name=='hydro things':
      j={'value':j.get('value',[]),'next':j.get('@iot.nextLink'),'error':j.get('error')}
+    if name.startswith(('station ','collection ')):
+     def summarize(x,depth=0):
+      if isinstance(x,list):
+       return {'count':len(x),'first':summarize(x[0],depth+1) if x else None,'last':summarize(x[-1],depth+1) if x else None,'sample': [summarize(v,depth+1) for v in x[-3:]] if depth<2 else []}
+      if isinstance(x,dict):return {k:summarize(v,depth+1) for k,v in x.items()}
+      return x
+     j=summarize(j)
     result=json.dumps(j,ensure_ascii=True)
    except ValueError:
     result=' '.join(re.findall(r'.{0,120}(?:castle|daystar|station_id|gageview|dvrtview).{0,180}',data,re.I)[:35]) or data[:250]
