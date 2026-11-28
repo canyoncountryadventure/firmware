@@ -1,11 +1,20 @@
 # Castle Valley external state diversion gauges
 
-The existing Diversion station retains DYP-A08 sensor 2 and receives a separate Utah DWRi gauge card for Castle Valley Irrigation Company. Daystar is a new station for Castle Valley Incorporated. The state gauge identity is provisional until the active ArcGIS public feed returns a unique matching name and location within 500 meters of the documented inventory coordinates. The state portal link remains available regardless of API availability. Values and timestamps are displayed as published, with no inferred units, no synthetic readings, no mixing with the CCES ultrasonic measurements and no historical import until the upstream identifiers are verified. No cron, firmware, gateway control or ingestion changes.
+The Diversion station retains DYP-A08 sensor 2; Daystar is a separate station. Utah Division of Water Rights (DWRi) HydroServer observations are read-only, separate from CCES radio and HOBO records.
 
-Sources:
-- https://www.utah.gov/pmn/files/1510877.pdf (automated gauges at both diversions)
-- https://www.ucrcommission.com/wp-content/uploads/2025/04/UCRC-BIL-DCP-Diversion-Measurement-and-Telemetry-Needs-FINAL.pdf (approximate coordinates)
-- https://services.arcgis.com/ZzrwjTRez6FJiOq4/ArcGIS/rest/services/Utah_Diversion_Measurement_Stations/FeatureServer/0 (public latest value service)
-- https://maps.waterrights.utah.gov/EsriMap/map.asp?layersToAdd=distribution
+## Verified source identities
 
-Apply station-external-sources.sql first. Assign only the two intended station/source pairs. Dashboard endpoint checks client access and station assignment before making a fixed-host, read-only query. Previous dashboard version: d6315e2c-ffea-4f08-b69e-ac4cdf36ee3d.
+| Station | DWRi ID/name | Hourly discharge UUID | Hourly gauge height UUID | Daily discharge UUID |
+|---|---|---|---|---|
+| Diversion | 9921 / CVIC DIVERSION | 01a04875-ee71-7c5e-93c0-694701ec8661 | 01a04875-f62c-7712-9b23-ebe4c620b55a | 01a04875-fe2f-788e-8162-41312d0a01ff |
+| Daystar | 9920 / QUAKIE POND | 01a04876-0669-7bf1-81f0-4186c13bb87d | 01a04876-0e89-7b27-b497-36fda4478fe2 | 01a04876-172d-7c98-825b-74dc359b43bc |
+
+Hourly source record starts: July 7, 2025 (Diversion); June 20, 2025 (Daystar). Daily provisional discharge starts January 1, 2026 in HydroServer. The dashboard uses the existing 24-hour, 7-day and 30-day range selector; these are rolling windows. Hourly observations are raw, daily values provisional. Gauge height is relative to the state gauge's own datum, not CCES stage. Latest cards show published observation times, zero is valid, hourly data older than three hours is labeled stale, and unavailable series are not filled. State CSV export is separate. Data are requested on demand, with five-minute caching, no D1 duplication, no new cron or radio traffic.
+
+Correct URL syntax (UUID must be single-quoted): https://hydroserver.waterrights.utah.gov/api/sensorthings/v1.1/Datastreams('01a04875-ee71-7c5e-93c0-694701ec8661')/Observations
+
+[Live upstream verification](https://github.com/canyoncountryadventure/firmware/actions/runs/46176809563): Nov 28 2026 10:00 MST, CVIC 1.938 cfs / 0.632 ft; 11:00 MST, Daystar 0.000 cfs / 0.006 ft. Daily Nov 27: 1.897 and 0.020 cfs respectively.
+
+API requires the existing authorized station-to-client assignment; fixed datastream IDs are not caller-supplied. Existing ArcGIS fallback endpoint remains unchanged. No changes to firmware, ingestion, gateway control, cron, station data or client credentials. Previous production dashboard version: b272b5d6-731b-4344-80f7-2aed409fb2b0.
+
+Sources: [Utah state gauge portal](https://maps.waterrights.utah.gov/EsriMap/map.asp?layersToAdd=distribution), [HydroServer](https://hydroserver.waterrights.utah.gov), [Utah public station layer](https://services.arcgis.com/ZzrwjTRez6FJiOq4/ArcGIS/rest/services/Utah_Diversion_Measurement_Stations/FeatureServer/0).
