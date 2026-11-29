@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const src=await readFile(new URL('./worker.js',import.meta.url),'utf8');
+const {check}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+const env=()=>{const records=[];return {records,SCHEDULER_SECRET:'x'.repeat(64),DB:{prepare(){return {bind(...args){return {async run(){records.push(args)}}}}}}}};
+test('successful response records check count',async()=>{const e=env();const result=await check(e,async(url,opts)=>{assert.equal(opts.redirect,'manual');assert.equal(opts.headers.Authorization,'Bearer '+e.SCHEDULER_SECRET);return Response.json({ok:true,configured:true,checked:6,created:0,dispatched:0})});assert.equal(result.checked,6);assert.equal(e.records[0][0],'ok');assert.equal(e.records[0][1],200)});
+test('network timeout retries once, then records success',async()=>{const e=env();let attempts=0;await check(e,async()=>{if(++attempts===1)throw new DOMException('timeout','TimeoutError');return Response.json({ok:true,configured:true,checked:6})});assert.equal(attempts,2);assert.equal(e.records[0][0],'ok')});
+test('HTTP redirect is not followed, error is recorded',async()=>{const e=env();let attempts=0;await assert.rejects(check(e,async()=>{attempts++;return new Response(null,{status:302,headers:{Location:'https://example.com'}})}));assert.equal(attempts,1);assert.equal(e.records[0][6],'http');assert.equal(e.records[0][7],'unexpected_redirect')});
+test('persistent timeout has a diagnostic and no secret',async()=>{const e=env();let attempts=0;await assert.rejects(check(e,async()=>{attempts++;throw new DOMException('timeout','TimeoutError')}));assert.equal(attempts,2);assert.equal(e.records[0][6],'connect');assert.equal(e.records[0][7],'timeout');assert.ok(!JSON.stringify(e.records).includes(e.SCHEDULER_SECRET))});
