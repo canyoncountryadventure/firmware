@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS watershed_scheduler_health (id INTEGER PRIMARY KEY CHECK(id=1), checked_at TEXT NOT NULL,status TEXT NOT NULL,http_status INTEGER,rules_checked INTEGER,alerts_created INTEGER,emails_dispatched INTEGER,last_success_at TEXT);
