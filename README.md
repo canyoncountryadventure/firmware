@@ -1,10 +1,17 @@
 # Heltec Gateway V15 — additive RAK V9 DQ1 telemetry support
 
-**Candidate; Heltec WiFi LoRa 32 V4 OLED / ESP32-S3 / heltec-v4.** Based on published V14 R5 `51f112a6a44127a52220dcbfce1c87fd6a2125bb`. No OTA approval or live Worker deployment is part of this source change. Do not flash until verified CI publishes the application and checksums.
+**Published V15 R2; initial OTA deployment verified November 30, 2026. Heltec WiFi LoRa 32 V4 OLED / ESP32-S3 / heltec-v4.** Based on published V14 R5 `51f112a6a44127a52220dcbfce1c87fd6a2125bb`. Long-term operational stability and DQ1 end-to-end validation remain pending. Verify hardware target, exact release and checksum before flashing.
 
 <!-- V15_RELEASE_LINKS_START -->
 [Download V15 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v15/downloads/Heltec-Gateway-v15/Heltec-Gateway-v15-11-30-26-r2.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v15/downloads/Heltec-Gateway-v15/Heltec-Gateway-v15-11-30-26-r2.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v15/downloads/Heltec-Gateway-v15/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/46453764112)
 <!-- V15_RELEASE_LINKS_END -->
+
+## Deployment status — November 30, 2026
+
+- CI regression tests, compilation and publication passed for R2. Signed OTA approved at 09:03 MST; confirmed boot at 09:05 MST. OTA authorization automatically cleared; no failed OTA attempts were reported.
+- Initial post-install checks: Cloudflare HTTP 200, Vercel HTTP 201, empty upload queue, no TLS allocation failures. The 10:19 MST check reported 64 minutes uptime and no unexpected reboots. These are historical observations, not a live health guarantee.
+- Heartbeat/config identity remains V14 intentionally; use the authenticated OTA record and exact application release to identify V15 R2.
+- **Keep RAK `ADAPT EXTENDED OFF` until the live Cloudflare intake/schema and receiver tests are complete.** Gateway support is installed, but extended storage, dashboard QC displays and flood alerts are not yet validated or deployed as part of this release. Standard DS1 telemetry continues independently.
 
 ## Changes and compatibility
 
@@ -15,11 +22,11 @@
 - V14 config/health protocol identity intentionally unchanged so existing V14 Worker controls continue working. Exact V15 build identified by signed OTA release label, source and app build version. No changes to watchdog, Wi-Fi, PSRAM allocator, OTA, scheduled DM, missing AUTO, heartbeat or diagnostics.
 - [Complete V14 operations and incident history](README-V14.md) and [V14 release/rollback](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v14) retained. V13 R12 remains historical rollback baseline.
 
-## Deployment and verification
+## Deployment and verification checklist (future installs and pending backend work)
 
 1. Verify exact V15 CI and artifact hash. Preserve V14 R5 and currently installed image.
-2. Before enabling DQ, inspect the **live** Worker/schema and merge only the additive water_quality route from this branch; apply [v15-quality-schema.sql](cloudflare/cces-mesh-remote/v15-quality-schema.sql). Do not replace newer live Worker code with an old snapshot. The candidate Worker stores companion records separately with node/packet unique key; old ingest remains untouched. For legacy stations add explicit IDs to mesh_water_quality_nodes only; do not add them to mesh_stations just for DQ (would redirect DS1 away from Vercel). Cloud stations already registered can ingest DQ. No migrations deployed here.
-3. Register verified V15 application with existing signed OTA process only when explicitly approved. Verify boot, actual version, 15-min heartbeat, both existing ingestion routes, DIAG and auto-DM.
+2. Before enabling DQ, inspect the **live** Worker/schema and merge only the additive water_quality route from this branch; apply [v15-quality-schema.sql](cloudflare/cces-mesh-remote/v15-quality-schema.sql). Do not replace newer live Worker code with an old snapshot. The candidate Worker stores companion records separately with node/packet unique key; old ingest remains untouched. For legacy stations add explicit IDs to mesh_water_quality_nodes only; do not add them to mesh_stations just for DQ (would redirect DS1 away from Vercel). Cloud stations already registered can ingest DQ. No migration has been deployed as part of this firmware release.
+3. For future installations, register verified V15 application with the existing signed OTA process only when explicitly approved. Verify boot, actual version, 15-min heartbeat, both existing ingestion routes, DIAG and auto-DM. The initial gateway OTA is already confirmed; long-duration monitoring and full operational checks remain open.
 4. On one RAK V9 bench node only, enable ADAPT EXTENDED ON after receiver validation. Compare DS1 and DQ1, duplicate packet IDs, malformed input, multi-chunk windows, UTC missing, flood/recovery and queue pressure. ADAPT EXTENDED OFF disables companion without affecting DS1.
 5. Dashboard hydrograph, QC display and flood notifications are a separate follow-up; this version does not claim those are live. Correlate by node/sequence plus receipt/time context, not sequence alone across reboot. Do not turn raw distances into stage without correct calibration. Companion is best effort; queue loss/reboot can lose data. Explicit alerts require backend logic and end-to-end testing.
 
