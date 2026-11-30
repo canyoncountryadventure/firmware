@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const code=readFileSync('cloudflare/cces-monitor/worker-workspaces.js','utf8');
-const mod=await import('data:text/javascript;base64,'+Buffer.from(code+'\nexport {api,selectUtahGauge,readUtahGauge,readStateHistory};').toString('base64'));
+const mod=await import('data:text/javascript;base64,'+Buffer.from(code+'\nexport {api,selectUtahGauge,readUtahGauge,readStateHistory,syncStateGauge,readStoredState};').toString('base64'));
 const cvic={attributes:{STATION_ID:123,STATION_NAME:'Castle Valley Irrigation Company Diversion',VALUE:'1.2 cfs',LAST_READING:'11/28/2026 10:00 AM',STATUS:'lt_8_hrs'},geometry:{x:-109.41620,y:38.65077}};
 const day={attributes:{STATION_ID:124,STATION_NAME:'Castle Creek Incorporated Diversion',VALUE:'2.1 cfs'},geometry:{x:-109.36712,y:38.63375}};
 assert.equal(mod.selectUtahGauge('cvic',[cvic,day]).station_id,123);
@@ -17,25 +17,27 @@ r=await mod.api(req,env,{role:'client',clients:['castle']},new URL(req.url));ass
 globalThis.fetch=async()=>new Response('',{status:503});assert.equal((await mod.readUtahGauge('cvic')).state,'unavailable');
 console.log('PASS external state gauge match, access isolation and failure handling');
 
-let calls2=0;globalThis.fetch=async url=>{calls2++;const u=new URL(url);assert.equal(u.hostname,'hydroserver.waterrights.utah.gov');assert.match(u.pathname,/Datastreams\('[0-9a-f-]+'\)\/Observations/);assert.equal(u.searchParams.get('$orderby'),'phenomenonTime desc');return Response.json({value:[{phenomenonTime:new Date(Date.now()-3600000).toISOString(),result:0},{phenomenonTime:new Date(Date.now()-7200000).toISOString(),result:0.632},{phenomenonTime:new Date(Date.now()-90*86400000).toISOString(),result:4},{phenomenonTime:new Date().toISOString(),result:null}]})};
+const time=new Date(Date.now()-3600000).toISOString(),older=new Date(Date.now()-7200000).toISOString(),old=new Date(Date.now()-90*86400000).toISOString();
+const saved={flow:[{observed_at:older,value:0.632}],stage:[{observed_at:older,value:0.006}],daily:[]};let health=null,calls2=0;
+const DB={prepare(sql){return {bind(...args){return {
+ first:async()=>sql.startsWith('SELECT client_id')?{client_id:'castle'}:sql.startsWith('SELECT source_key')?{source_key:'cvic'}:sql.startsWith('SELECT max')?{latest:saved[args[1]].at(-1)?.observed_at||null}:health,
+ all:async()=>({results:(saved[args[1]]||[]).filter(r=>!args[2]||r.observed_at>=args[2])}),
+ run:async()=>{if(sql.startsWith('INSERT INTO state_gauge_observations')){for(const [key,name,at,value] of JSON.parse(args[0])){const existing=saved[name].find(r=>r.observed_at===at);if(existing)existing.value=value;else saved[name].push({observed_at:at,value});saved[name].sort((a,b)=>a.observed_at.localeCompare(b.observed_at))}return {meta:{changes:1}}}health={attempted_at:args[1],status:args[2],last_success_at:args[3]||health?.last_success_at,detail:args[4]};return {success:true}}
+ }}}}};
+const syncEnv={DB};
+globalThis.fetch=async url=>{calls2++;const u=new URL(url);assert.equal(u.hostname,'hydroserver.waterrights.utah.gov');assert.equal(u.searchParams.get('$orderby'),'phenomenonTime desc');return Response.json({value:[{phenomenonTime:time,result:0},{phenomenonTime:older,result:0.006},{phenomenonTime:old,result:4}]})};
 const hreq=new Request('https://monitor.example/api/client-state-history?station=station-a&source=cvic&hours=24');
-r=await mod.api(hreq,env,{role:'client',clients:['fishlake']},new URL(hreq.url));assert.equal(r.status,404);assert.equal(calls2,0);
-r=await mod.api(hreq,env,{role:'client',clients:['castle']},new URL(hreq.url));assert.equal(r.status,200);const h=await r.json();assert.equal(h.station_id,9921);assert.equal(calls2,3);assert.equal(h.flow.rows.length,2);assert.equal(h.flow.rows.at(-1).value,0);
-const bad=new Request('https://monitor.example/api/client-state-history?station=station-a&source=cvic&hours=99999');r=await mod.api(bad,env,{role:'client',clients:['castle']},new URL(bad.url));assert.equal(r.status,400);assert.equal(calls2,3);
-globalThis.fetch=async()=>new Response('',{status:503});const unavailable=await mod.readStateHistory('cvic',24);assert.equal(unavailable.flow.state,'unavailable');assert.equal(unavailable.station_id,9921);
-console.log('PASS verified HydroServer station routing, numeric zero, time filtering, range validation and source failure');
-
-globalThis.fetch=async url=>{const u=new URL(url);const top=Number(u.searchParams.get('$top'));assert.ok([51,5].includes(top));return Response.json({value:Array.from({length:top},(_,i)=>({phenomenonTime:new Date(Date.now()-(i+0.5)*3600000).toISOString(),result:i===0?0:i/100}))})};
-const req48=new Request('https://monitor.example/api/client-state-history?station=station-a&source=cvic&hours=48');r=await mod.api(req48,env,{role:'client',clients:['castle']},new URL(req48.url));assert.equal(r.status,200);const data48=await r.json();assert.equal(data48.flow.rows.length,48);assert.equal(data48.stage.rows.length,48);assert.equal(data48.flow.rows.at(-1).value,0);assert.equal(data48.stage.rows.at(-1).value,0);
-assert.match(code,/option value="48">48 hours/);assert.match(code,/stateHistoryRequest\(st,g,48,force\)/);assert.match(code,/Raw gauge height · ft/);assert.match(code,/raw_gauge_height_ft','discharge_cfs/);
-console.log('PASS 48-hour raw state gauge series and dashboard wiring');
-
-const time=new Date(Date.now()-3600000).toISOString();
-const cachedRows=[{series:'stage',observed_at:time,value:0.006},{series:'flow',observed_at:time,value:0}];
-const cacheDB={prepare(sql){return {bind(...args){return {first:async()=>sql.startsWith('SELECT client_id')?{client_id:'castle'}:{source_key:'cvic'},all:async()=>({results:cachedRows}),run:async()=>({success:true})}}}}};
-globalThis.fetch=async()=>new Response('',{status:503});
-const cachedReq=new Request('https://monitor.example/api/client-state-history?station=station-a&source=cvic&hours=48');
-r=await mod.api(cachedReq,{DB:cacheDB},{role:'client',clients:['castle']},new URL(cachedReq.url));assert.equal(r.status,200);const fallback=await r.json();assert.equal(fallback.stage.rows[0].value,0.006);assert.equal(fallback.flow.rows[0].value,0);assert.equal(fallback.stage.stored_fallback,true);assert.equal(fallback.flow.stored_fallback,true);
+r=await mod.api(hreq,syncEnv,{role:'client',clients:['fishlake']},new URL(hreq.url));assert.equal(r.status,404);
+r=await mod.api(hreq,syncEnv,{role:'client',clients:['castle']},new URL(hreq.url));assert.equal(r.status,200);assert.equal(calls2,0,'GET never polls upstream');
+const syncReq=new Request('https://monitor.example/api/client-state-sync?station=station-a&source=cvic',{method:'POST',headers:{origin:'https://monitor.example'}});
+r=await mod.api(syncReq,syncEnv,{role:'client',clients:['fishlake']},new URL(syncReq.url));assert.equal(r.status,404);assert.equal(calls2,0);
+r=await mod.api(syncReq,syncEnv,{role:'client',clients:['castle']},new URL(syncReq.url));assert.equal(r.status,200);assert.equal((await r.json()).ok,true);assert.equal(calls2,3);assert.equal(saved.flow.length,2);assert.equal(saved.flow.at(-1).value,0);assert.equal(saved.flow[0].value,0.006);
+r=await mod.api(hreq,syncEnv,{role:'client',clients:['castle']},new URL(hreq.url));const h=await r.json();assert.equal(h.station_id,9921);assert.equal(h.flow.rows.length,2);assert.equal(h.flow.rows.at(-1).value,0);assert.equal(calls2,3);
+const bad=new Request('https://monitor.example/api/client-state-history?station=station-a&source=cvic&hours=99999');r=await mod.api(bad,syncEnv,{role:'client',clients:['castle']},new URL(bad.url));assert.equal(r.status,400);
+globalThis.fetch=async()=>new Response('',{status:503});const failed=await mod.syncStateGauge(DB,'cvic');assert.equal(failed.status,'failed');assert.equal(saved.flow.length,2);assert.ok(health.last_success_at);
+const fallback=await mod.readStoredState('cvic',48,DB);assert.equal(fallback.stage.rows[0].value,0.006);assert.equal(fallback.flow.rows.at(-1).value,0);assert.equal(fallback.stage.stored_fallback,true);
+assert.match(code,/option value="48">48 hours/);assert.match(code,/Sync state data/);assert.match(code,/Raw gauge height · ft/);assert.match(code,/raw_gauge_height_ft','discharge_cfs/);
+console.log('PASS stored-only history, manual authorization, incremental sync, real zero, per-stream failure and preserved history');
 const vm=await import('node:vm');
 const browser=await import('data:text/javascript;base64,'+Buffer.from(code+'\nexport {dashboard};').toString('base64'));
 const script=[...browser.dashboard.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(x=>x[1]).find(x=>x.includes('function appendStateHourlyTable'));
