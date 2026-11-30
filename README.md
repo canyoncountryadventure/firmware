@@ -3,7 +3,7 @@
 **Candidate; Heltec WiFi LoRa 32 V4 OLED / ESP32-S3 / heltec-v4.** Based on published V14 R5 `51f112a6a44127a52220dcbfce1c87fd6a2125bb`. No OTA approval or live Worker deployment is part of this source change. Do not flash until verified CI publishes the application and checksums.
 
 <!-- V15_RELEASE_LINKS_START -->
-Build pending: [GitHub Actions](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_cca_heltec_gateway_v15.yml). Exact dated BIN, ZIP and BUILD.txt links will be written here by the successful publishing job.
+[Download V15 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v15/downloads/Heltec-Gateway-v15/Heltec-Gateway-v15-11-30-26-r2.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v15/downloads/Heltec-Gateway-v15/Heltec-Gateway-v15-11-30-26-r2.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v15/downloads/Heltec-Gateway-v15/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/46453764112)
 <!-- V15_RELEASE_LINKS_END -->
 
 ## Changes and compatibility
