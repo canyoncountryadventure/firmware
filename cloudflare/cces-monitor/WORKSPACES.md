@@ -24,3 +24,6 @@ Upload cloudflare/cces-monitor/worker-workspaces.js to the cces-monitor dashboar
 - https://watersheds.canyoncountryecological.com/ — administrator-only watershed workspace.
 
 All hostnames bind to the same cces-monitor dashboard Worker and the same existing Cloudflare Access application/audience and email allow policy. The hostname selects an initial view only after authentication and only among the client's authorized workspaces. Explicit hash navigation remains subject to the existing client and administrator authorization checks. An unauthorized workspace defaults to the user's permitted overview. No extra database, firmware changes, or permissions are created. The original workers.dev address is retained.
+
+### Water display precision
+Water levels, stage, sensor distance and discharge are displayed to two decimal places (including trailing zeros) throughout the client and watershed workspaces and history tables. Raw observations, CSV export precision, calibration, alert thresholds and battery/temperature formatting are unchanged. Invalid distance and uncalibrated stage remain missing.
