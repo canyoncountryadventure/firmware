@@ -1,6 +1,6 @@
 # RAK Water Distance + HOBO V9
 
-**Adaptive water monitoring candidate, RAK4631 / RAK19007.** Only flash after verified CI publishes files. V7 and V8 are unchanged. No temperature compensation changes.
+**Published adaptive water monitoring firmware, RAK4631 / RAK19007. Initial DYP-A08 bench deployment November 30, 2026; field validation ongoing.** Only flash verified CI artifacts. V7 and V8 are unchanged. No temperature compensation changes.
 
 ## Downloads
 - [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-Water-Distance-HOBO-v9/downloads/RAK-HOBO-v9/field-rak-water-hobo-v9-unified.uf2)
@@ -11,9 +11,15 @@
 
 404 means not published. Never use inherited V8 files as V9. Use app-only DFU/UF2; do not factory-reset. Verify VERSION after installation.
 
+## Initial deployment and operating status — November 30, 2026
+
+Both DYP-A08 test radios were flashed with V9. Operator-reported DM checks and initial telemetry confirmed adaptive mode on DYPA08 1 and instant mode on DYPA08 2. Both use 20 samples per burst and a 10-minute normal measurement/reporting schedule after the operator changed Sensor 1 to `600/600s`. Initial QC checks showed 8 and 9 passes respectively, zero rejects/retries and zero spread/MAD in the last burst. These are initial bench results, not proof of absolute accuracy, flood response or long-term stability. The counters were observed before completion of the comparison; they are not live values.
+
+[Heltec V15 R2 gateway](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v15) has been installed and verified by OTA; it supports DS1 and optional DQ1. The Cloudflare extended intake/schema and end-to-end receiver validation remain pending. Leave `ADAPT EXTENDED OFF` on deployed RAKs until those steps are complete.
+
 ## Quick start
 
-Calibration, configured sensor, legacy interval and sample count remain in the V8 A/B record. New settings use separate CRC-verified A/B slots. Default mode INSTANT for migration compatibility; set 20 samples and explicitly enable adaptive:
+Calibration, configured sensor, legacy interval and sample count remain in the V8 A/B record. New settings use separate CRC-verified A/B slots. Default mode INSTANT for migration compatibility; prior saved sample count, legacy interval and calibration are retained. QA/QC applies in every mode. No commands are required to continue the old schedule after a successful upgrade. To explicitly configure 20 samples and enable adaptive:
 ```
 VERSION
 WATER SENSOR
@@ -37,10 +43,19 @@ SEN0313 and MB7388 retain Pololu IO1/8-second settle; DYP-A08 controlled UART us
 | MODE ADAPTIVE | 15 min | 60 min |
 | AGG MEAN / AGG MEDIAN | unchanged | Normal aggregation method |
 
+Use ADAPTIVE for stream monitoring where event response matters; use fixed MEDIAN modes when an unchanging buffered schedule is required, and INSTANT for one report per accepted burst or controlled comparison tests. Quality control is active in every mode. The names of the fixed MEDIAN modes describe their default schedules; `AGG MEAN` / `AGG MEDIAN` select the normal aggregation method.
+
 Adaptive flood 5 min sample / 5 min report; recovery 5 min sample / 15 min report; 30 min quiet hold. Triggers 50 mm consecutive rise, 100 mm cumulative rise within 30 min or configured absolute stage. Shorter distance means rising water. Confirm suspect changes; failed suspected flood enters WATCH and samples faster, sends invalid telemetry. Clear within 20 mm of pre-event distance or configured calibrated stage. Renewed rise/high water returns to FLOOD. Baseline needed for rate triggers. Manual FLOOD ON / FLOOD AUTO. 15-min detection can miss rapid events, adjust before storms.
 
 ## Quality control
 3–20 fresh samples, twice count max attempts per burst. Median, spread and MAD. Retry after 5 sec if spread >50 mm, MAD >10 mm, insufficient samples, or >50 mm jump from accepted automatic baseline. Maximum three bursts; confirmed clean coherent rise or agreeing repeat accepted. Calibration stricter (spread <=20 mm). Failed verification invalid, no fabricated stage. Spread 21–50 mm questionable. QC STATUS exposes counts and last burst spread/MAD. Normal composites need >=50% expected accepted bursts except transitions. Manual reads do not enter window. Flood thresholds are provisional; field validation mandatory.
+
+## Read-only statistics
+
+- `QC STATUS`: accepted/pass, rejected and retry counters, latest burst spread and median absolute deviation (MAD), limits, sample count and jump threshold. A jump above the threshold triggers verification, not automatic rejection. Zero spread/MAD demonstrates repeatability, not absolute accuracy.
+- `BUFFER STATUS`: accepted buffered measurements, aggregate statistics and event peak; an empty window or no recorded event is not a zero water level.
+- `ADAPT STATUS`: mode, state and sampling/reporting intervals in seconds (first sample, then report); adaptive settings may be displayed while INSTANT is active.
+- `FLOOD STATUS`: flood state and configured triggers. Rate-based flood/recovery scheduling applies in ADAPTIVE mode.
 
 ## Commands (DM, optional WATER prefix)
 | Command | Meaning |
@@ -60,10 +75,10 @@ Adaptive flood 5 min sample / 5 min report; recovery 5 min sample / 15 min repor
 | ADAPT DEFAULTS | Defaults, preserve mode/calibration |
 | ADAPT HELP | Command reference |
 
-Sample >=60s, report exact multiple of sample and <=3h. Adjust report first when lengthening sample; sample first when shortening report. Mode changes discard partial window. WATER INTERVAL controls INSTANT only. Settings persist. Manual WATER TELEMETRY NOW is fresh reading, not buffer flush.
+Sample >=60s, report exact multiple of sample and <=3h. Every intermediate interval pair must also be valid. From the default adaptive 900/3600 seconds, send `ADAPT SAMPLE 10MIN`, then `ADAPT REPORT 10MIN`, then `ADAPT STATUS` to confirm 600/600 seconds. Mode changes discard partial window. WATER INTERVAL controls INSTANT only. Settings persist. Manual WATER TELEMETRY NOW is fresh reading, not buffer flush.
 
 ## Telemetry / limitations
-Legacy DS1 24-byte packet unchanged, normal representative stage, latest event stage, invalid flags. Existing gateway compatible with DS1; explicit warning and full scientific data require decoder changes. Optional DQ1 companion described in [protocol](ADAPTIVE-PROTOCOL.md); **do not enable before gateway/backend validation**. Window RAM retains up to 180 burst medians, times, spread/MAD, missed count; peak distance and time retained for event. Unfinished windows/event state lost on reboot; configuration persists. Allocation failure retains window, enqueue does not prove receipt; no end-to-end acknowledgment or permanent raw sample logging. DQ adds packets. No Cloudflare/Neon change in this release. For discharge volume calculate CFS per accepted stage, not from mean stage alone.
+Legacy DS1 24-byte packet unchanged, normal representative stage, latest event stage, invalid flags. Existing gateways remain compatible with DS1. Heltec V15 R2 adds DQ1 forwarding; live Cloudflare decoding/storage, dashboard display and flood notification validation remain pending. Optional DQ1 companion described in [protocol](ADAPTIVE-PROTOCOL.md); **do not enable before gateway/backend validation**. Window RAM retains up to 180 burst medians, times, spread/MAD, missed count; peak distance and time retained for event. Unfinished windows/event state lost on reboot; configuration persists. Allocation failure retains window, enqueue does not prove receipt; no end-to-end acknowledgment or permanent raw sample logging. DQ adds packets. No Cloudflare/Neon change in this release. For discharge volume calculate CFS per accepted stage, not from mean stage alone.
 
 ## Validation
 CI runs legacy preservation, DYP protocol, production sampling harness and adaptive C++ tests, app-only chip/source/OTA verification, checksums and publish. Field tests: stationary target, 367 mm spread, low-spread wrong echo, simulated rising/receding flood and relapse, incomplete windows, power/airtime, reboot, old gateway, HOBO comparison. CI is not hardware/field certification. Roll back to V8 for DYP or V7 original sensors if needed.
