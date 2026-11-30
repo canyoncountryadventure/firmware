@@ -64,3 +64,14 @@ assert(overviewSource.includes('showReadings(station)'));
 assert(html.includes('#lift-view #stations{grid-template-columns:repeat(3,minmax(0,1fr))'));
 assert(html.includes('async function showStateHistory'));
 console.log('PASS compact client station overview, two-decimal current values, and on-demand 48-hour history');
+
+const detailSource=html.slice(html.indexOf('let detailRequest=0;'),html.indexOf('function downloadReadings()'));
+assert(detailSource.includes('if(!linked||data.readings.length)'),'linked-only stations must not render empty HTTP summary');
+assert(detailSource.includes("$('#export-readings').hidden=!!linked"));
+assert(detailSource.includes("showLinkedHistory(station,hours,content)"));
+assert(detailSource.includes("showStateHistory(station,hours,content)"));
+assert(html.includes('function detailChart(series,station,hours)'));
+assert(html.includes('const size=12,pages='));
+assert(html.includes('station-detail-open>#client-station-overview'));
+assert(html.includes("$('#detail-refresh').onclick"));
+console.log('PASS source-aware detail view, source CSVs, chart tabs, pagination and return navigation');
