@@ -75,3 +75,15 @@ assert(html.includes('const size=12,pages='));
 assert(html.includes('station-detail-open>#client-station-overview'));
 assert(html.includes("$('#detail-refresh').onclick"));
 console.log('PASS source-aware detail view, source CSVs, chart tabs, pagination and return navigation');
+
+assert(!html.includes('Stations &amp; alarms'));
+assert(code.includes('battery_percent BETWEEN 0 AND 100'));
+assert(code.includes('bv.received_at AS voltage_at'));
+assert(html.includes("svg.addEventListener('pointermove',inspect)"));
+assert(html.includes("svg.addEventListener('pointerdown',inspect)"));
+assert(html.includes("['Discharge','—','cfs'"));
+assert(html.includes("{label:'Discharge',unit:'cfs',rows:[]}"));
+assert(html.includes('function detailRange(h)'));
+assert(html.includes('.station-light.green'));
+assert(!code.includes('station_id:9920'));
+console.log('PASS separate battery timestamps, touch/hover selection, discharge placeholders, range controls, station lights and Daystar removal');
