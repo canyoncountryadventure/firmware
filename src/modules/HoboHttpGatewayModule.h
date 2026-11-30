@@ -41,6 +41,7 @@
 #include "HourlyRescueBatch.h"
 #include "CcaV14Schedule.h"
 #include "CcaV14Diag.h"
+#include "CcaWaterQuality.h"
 
 #include <cstdint>
 
@@ -81,6 +82,7 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
         DEVICE = 3,
         SOIL = 4,
         WATER_DISTANCE = 5,
+        WATER_QUALITY = 6,
     };
 
     struct UploadJob {
@@ -99,6 +101,9 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
         uint32_t from;
         uint32_t timestamp;
 
+        // DQ1 and legacy sensor data are mutually exclusive; overlay to avoid duplicating queue RAM.
+        union {
+        struct {
         uint16_t sequence;
         uint16_t temperatureRaw;
         float waterLevelFt;
@@ -133,6 +138,9 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
         float channelUtilization;
         float airUtilTx;
         uint32_t uptimeSeconds;
+        };
+        struct { uint8_t qualitySize; uint8_t qualityBytes[cca_water_quality::MAX_BYTES]; };
+        };
 
         char stationName[40];
     };
@@ -306,6 +314,7 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     bool enqueueMoisturePir(const meshtastic_MeshPacket &mp);
     bool enqueueSoil(const meshtastic_MeshPacket &mp);
     bool enqueueWaterDistance(const meshtastic_MeshPacket &mp);
+    bool enqueueWaterQuality(const meshtastic_MeshPacket &mp);
     bool enqueueEnvironment(const meshtastic_MeshPacket &mp);
     bool enqueueDevice(const meshtastic_MeshPacket &mp);
     void fillCommon(UploadJob &job, const meshtastic_MeshPacket &mp);

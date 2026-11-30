@@ -113,6 +113,25 @@ export default {
         if(raw.length>8192) return json({error:"payload too large"},413);
         let p;try{p=JSON.parse(raw)}catch{return json({error:"bad json"},400)}
         const id=Number(p.from),packet=Number(p.packet_id),data=p.payload||{};
+        if(p.type==="water_quality"){
+          const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
+          const time=v=>v===null||integer(v,1,4294967295);
+          const points=data.points;
+          if(!integer(id,1,4294967295)||!integer(packet,1,4294967295)||data.protocol!==1||
+             !integer(data.state,0,3)||typeof data.suspect!=="boolean"||
+             !integer(data.sequence,0,65535)||!integer(data.missed,0,65535)||
+             !integer(data.total,0,180)||!integer(data.offset,0,data.total)||
+             !(data.peak_distance_mm===null||integer(data.peak_distance_mm,1,65534))||!time(data.peak_timestamp)||
+             !Array.isArray(points)||points.length>12||data.offset+points.length>data.total||
+             (data.total===0?points.length!==0:points.length===0)||
+             !points.every(x=>x&&time(x.timestamp)&&integer(x.distance_mm,1,65535)&&integer(x.spread_mm,0,65535)&&integer(x.mad_mm,0,x.spread_mm)&&integer(x.quality,0,1)))
+            return json({error:"bad water quality packet"},400);
+          // Separate allowlist permits legacy DS1 to remain routed to Vercel/Neon.
+          const allowed=await env.DB.prepare("SELECT node_num FROM mesh_stations WHERE node_num=? AND enabled=1 UNION SELECT node_num FROM mesh_water_quality_nodes WHERE node_num=? AND enabled=1 LIMIT 1").bind(id,id).first();
+          if(!allowed)return json({error:"unregistered quality node"},403);
+          await env.DB.prepare("INSERT INTO mesh_water_quality(node_num,packet_id,sequence,state,suspect,missed,point_offset,total_points,peak_distance_mm,peak_timestamp,points_json,raw_payload) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(node_num,packet_id) DO NOTHING").bind(id,packet,data.sequence,data.state,data.suspect?1:0,data.missed,data.offset,data.total,data.peak_distance_mm,data.peak_timestamp,JSON.stringify(points),raw).run();
+          return json({ok:true,node_num:id});
+        }
         if(!Number.isInteger(id)||id<=0||!Number.isInteger(packet)||packet<=0||!["water_distance","device","telemetry"].includes(p.type))
           return json({error:"bad telemetry identity/type"},400);
         const station=await env.DB.prepare("SELECT sensor_type FROM mesh_stations WHERE node_num=? AND enabled=1").bind(id).first();

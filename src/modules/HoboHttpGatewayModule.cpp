@@ -619,6 +619,32 @@ bool HoboHttpGatewayModule::enqueueWaterDistance(const meshtastic_MeshPacket &mp
     return true;
 }
 
+bool HoboHttpGatewayModule::enqueueWaterQuality(const meshtastic_MeshPacket &mp)
+{
+    const uint32_t from=getFrom(&mp);
+    // Match the existing DS1 water allowlist; DQ never changes fallback or legacy routing.
+    if (from != SWELL_NODE && from != MINI_ME_NODE && from != CLIFF_SENSOR_NODE && from != CC01_NODE &&
+        !CcaCloudRemote::isCloudNode(from))
+        return false;
+    cca_water_quality::View view;
+    if (!cca_water_quality::parse(mp.decoded.payload.bytes,mp.decoded.payload.size,view))
+        return false;
+    // Reserve at least eight cloud queue slots for ordinary observations.
+    if (cloudQueue.numUsed() >= UPLOAD_QUEUE_SIZE-8) {
+        LOG_WARN("CCA V15: DQ companion dropped to protect ordinary telemetry");
+        return false;
+    }
+    UploadJob job={};
+    job.type=JobType::WATER_QUALITY;
+    fillCommon(job,mp);
+    job.cloudOnly=true;
+    job.qualitySize=static_cast<uint8_t>(mp.decoded.payload.size);
+    memcpy(job.qualityBytes,mp.decoded.payload.bytes,job.qualitySize);
+    if (!cloudQueue.enqueue(job,0)) return false;
+    setIntervalFromNow(0);
+    return true;
+}
+
 bool HoboHttpGatewayModule::enqueueEnvironment(const meshtastic_MeshPacket &mp)
 {
     meshtastic_Telemetry decoded = meshtastic_Telemetry_init_zero;
@@ -708,6 +734,8 @@ ProcessMessage HoboHttpGatewayModule::handleReceived(const meshtastic_MeshPacket
             enqueueSoil(mp);
         else if (n == 24 && p[0] == 'D' && p[1] == 'S')
             enqueueWaterDistance(mp);
+        else if (n >= 2 && p[0] == 'D' && p[1] == 'Q')
+            enqueueWaterQuality(mp);
         else if (n == 16 && p[0] == 'R' && p[1] == 'K')
             enqueueMoisturePir(mp);
     } else if (mp.decoded.portnum == meshtastic_PortNum_TELEMETRY_APP) {
@@ -732,6 +760,8 @@ String HoboHttpGatewayModule::serializeJob(const UploadJob &job) const
         body += "\"type\":\"soil\"";
     else if (job.type == JobType::WATER_DISTANCE)
         body += "\"type\":\"water_distance\"";
+    else if (job.type == JobType::WATER_QUALITY)
+        body += "\"type\":\"water_quality\"";
     else
         body += "\"type\":\"telemetry\"";
 
@@ -751,7 +781,7 @@ String HoboHttpGatewayModule::serializeJob(const UploadJob &job) const
         body += ",\"logger_model\":\"MX2001\"";
         if (!job.dmPollResult)
             body += ",\"sequence\":" + String(job.sequence);
-        if (job.dmPollResult)
+        if (job.type != JobType::WATER_QUALITY && job.dmPollResult)
             body += ",\"source\":\"heltec_dm\"";
         body += ",\"ble_rssi_dbm\":" + String(job.bleRssi);
         if (job.localBleSensor)
@@ -782,10 +812,33 @@ String HoboHttpGatewayModule::serializeJob(const UploadJob &job) const
         body += ",\"sensor_type\":" + String(job.distanceSensorType);
         if (!job.dmPollResult)
             body += ",\"sequence\":" + String(job.sequence);
-        if (job.dmPollResult)
+        if (job.type != JobType::WATER_QUALITY && job.dmPollResult)
             body += ",\"source\":\"heltec_dm\"";
         if (job.sensorTimestamp)
             body += ",\"sensor_timestamp\":" + String(job.sensorTimestamp);
+    } else if (job.type == JobType::WATER_QUALITY) {
+        cca_water_quality::View v;
+        if (cca_water_quality::parse(job.qualityBytes,job.qualitySize,v)) {
+            body += "\"protocol\":1,\"state\":" + String(v.state());
+            body += ",\"suspect\":"; body += v.suspect()?"true":"false";
+            body += ",\"sequence\":" + String(v.sequence());
+            body += ",\"missed\":" + String(v.missed());
+            body += ",\"offset\":" + String(v.offset());
+            body += ",\"total\":" + String(v.total());
+            body += ",\"peak_distance_mm\":"; body += v.peak()==65535?String("null"):String(v.peak());
+            body += ",\"peak_timestamp\":"; body += v.peakUtc()?String(v.peakUtc()):String("null");
+            body += ",\"points\":[";
+            for (uint8_t i=0;i<v.count();++i) {
+                const auto p=v.point(i);
+                if(i) body += ',';
+                body += "{\"timestamp\":";body += p.utc?String(p.utc):String("null");
+                body += ",\"distance_mm\":" + String(p.distance);
+                body += ",\"spread_mm\":" + String(p.spread);
+                body += ",\"mad_mm\":" + String(p.mad);
+                body += ",\"quality\":" + String(p.quality) + "}";
+            }
+            body += "]";
+        }
     } else if (job.type == JobType::DEVICE) {
         bool first = true;
         if (job.hasDeviceBatteryLevel) {
@@ -814,7 +867,7 @@ String HoboHttpGatewayModule::serializeJob(const UploadJob &job) const
     } else {
         body += "\"temperature\":" + String(job.temperatureC, 3);
         body += ",\"temperature_c\":" + String(job.temperatureC, 3);
-        if (job.dmPollResult) body += ",\"source\":\"heltec_dm\"";
+        if (job.type != JobType::WATER_QUALITY && job.dmPollResult) body += ",\"source\":\"heltec_dm\"";
         if (job.localBleSensor) {
             body += ",\"logger_model\":" + jsonQuoted(job.loggerModel);
             body += ",\"logger_mac\":" + jsonQuoted(job.loggerMac);
@@ -886,7 +939,7 @@ bool HoboHttpGatewayModule::upload(const UploadJob &job)
     CcaCloudRemote::recordUploadResponse(cloudOnly, status);
 #endif
     lastHttpAttemptMs = millis();
-    if (job.dmPollResult) {
+    if (job.type != JobType::WATER_QUALITY && job.dmPollResult) {
         ++cc01UploadAttempts;
         cc01LastHttpStatus = status;
         cc01LastUploadPacket = job.packetId;
@@ -896,7 +949,7 @@ bool HoboHttpGatewayModule::upload(const UploadJob &job)
         consecutiveHttpTransportFailures = 0;
         lastHttpError[0] = '\0';
         ++uploadedJobs;
-        if (job.dmPollResult)
+        if (job.type != JobType::WATER_QUALITY && job.dmPollResult)
             ++cc01Uploaded;
         LOG_INFO("CCA clean gateway: cloud accepted packet 0x%08lx type=%u HTTP=%d",
                  static_cast<unsigned long>(job.packetId), static_cast<unsigned>(job.type), status);
@@ -1163,6 +1216,8 @@ int32_t HoboHttpGatewayModule::runOnce()
         return 25;
 
     if (!legacyJob) {
+        if (job.type == JobType::WATER_QUALITY && (lastHttpStatus==400 || lastHttpStatus==403 || lastHttpStatus==404 || lastHttpStatus==422))
+            return 25; // Companion is opt-in; never churn on unsupported backend.
         // A broken Cloudflare service must NEVER impose its backoff on V9
         // Vercel transmissions, which are checked at the top of every loop.
         if (job.retries < MAX_RETRIES) {
@@ -1192,7 +1247,7 @@ int32_t HoboHttpGatewayModule::runOnce()
         }
     }
 
-    if (job.dmPollResult)
+    if (job.type != JobType::WATER_QUALITY && job.dmPollResult)
         ++cc01Dropped;
     LOG_ERROR("CCA clean gateway: dropping packet 0x%08lx after upload failure",
               static_cast<unsigned long>(job.packetId));

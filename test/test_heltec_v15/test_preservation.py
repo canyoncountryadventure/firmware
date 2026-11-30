@@ -1,0 +1,19 @@
+from pathlib import Path
+import subprocess
+root=Path(__file__).resolve().parents[2]
+base="51f112a6a44127a52220dcbfce1c87fd6a2125bb"
+p="src/modules/HoboHttpGatewayModule.cpp"
+old=subprocess.check_output(["git","show",base+":"+p],cwd=root,text=True)
+new=(root/p).read_text()
+def block(s,signature):
+    start=s.index(signature); first=s.index("{",start); depth=1; end=first+1
+    while depth:
+        depth+=(s[end]=="{")-(s[end]=="}");end+=1
+    return s[start:end]
+for name in ("wantPacket","isDuplicate","fillCommon","enqueueMX2001","enqueueWaterDistance","enqueueEnvironment","enqueueDevice","autoDmSnapshotJson"):
+    sig="HoboHttpGatewayModule::"+name+"("
+    assert block(old,sig)==block(new,sig),name
+assert 'enqueueWaterQuality(mp)' in new
+assert 'job.cloudOnly=true;' in new
+assert 'UPLOAD_QUEUE_SIZE-8' in new
+print("PASS: unchanged legacy decoders, dedupe, allowlist, auto-DM snapshot and routing")
