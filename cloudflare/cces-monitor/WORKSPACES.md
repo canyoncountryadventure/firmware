@@ -33,3 +33,6 @@ Client workspaces show current readings, report timestamps, battery and status w
 
 ### Station detail redesign
 Opening a station now replaces the overview with a dedicated observation page inspired by the Vercel watershed dashboard. Linked radio and state sources display current measurement cards, source timestamps, metric tabs, chart point inspection, paginated measurements and source-specific CSV exports. Empty HTTP logger summaries are hidden for linked stations; genuine HTTP logger data remain accessible. Water values retain two decimal places, while raw exports preserve precision. No rating is invented for an uncalibrated sensor, and invalid distance remains missing.
+
+### November 29 station UI refinement
+The Stations tab now has green/yellow/red status indicators, and history charts have period buttons and pointer/touch readouts. Battery percentage and voltage are taken from separate newest non-null reports, with independent timestamps. Low battery warning is 20% or less. Discharge placeholders never fabricate flow; state discharge remains its own source. Daystar station/site/cache removed, CVIC preserved. No firmware or alarm rules changed. See [state gauge notes](STATE-GAUGES.md).
