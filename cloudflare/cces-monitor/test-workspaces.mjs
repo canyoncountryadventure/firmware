@@ -36,3 +36,18 @@ assert.equal(defaultRoute('watersheds.canyoncountryecological.com','client',[cas
 assert.equal(defaultRoute('watersheds.canyoncountryecological.com','admin',[castle,fish]),'watersheds');
 assert.equal(defaultRoute('monitor.canyoncountryecological.com','admin',[castle,fish]),'home');
 console.log('PASS branded hostname navigation does not expand workspace permissions');
+
+const formatters=['waterFixed','formatChannel','meshDistance','meshStage'].map(n=>html.match(new RegExp('function '+n+'\\([^\\n]*'))[0]).join('\n');
+const runFormat=expr=>vm.runInNewContext(formatters+'\n'+expr);
+assert.equal(runFormat('waterFixed(9.5)'),'9.50');
+assert.equal(runFormat('waterFixed(null)'),'—');
+assert.equal(runFormat('waterFixed(0)'),'0.00');
+assert.equal(runFormat("formatChannel({kind:'number',unit:'ft'},9.5)"),'9.50 ft');
+assert.equal(runFormat("formatChannel({kind:'number',unit:'cfs'},2)"),'2.00 cfs');
+assert.equal(runFormat("meshDistance({distance_valid:1,distance_mm:2895.6})"),'9.50 ft');
+assert.equal(runFormat("meshDistance({distance_valid:0,distance_mm:2895.6,water_at:'now'})"),'Invalid reading');
+assert.equal(runFormat("meshStage({stage_calibrated:0,stage_mm:2895.6})"),'Not calibrated');
+assert.equal(runFormat("meshStage({stage_calibrated:1,stage_mm:2895.6})"),'9.50 ft');
+assert(html.includes('waterFixed(r.height_ft),waterFixed(r.discharge_cfs)'));
+assert(html.includes("v.water_level_ft,' ft',2"));
+console.log('PASS two-decimal water display; invalid and uncalibrated readings remain missing');
