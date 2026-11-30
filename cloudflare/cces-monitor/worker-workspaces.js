@@ -307,18 +307,29 @@ function externalInstrument(st,g,show48=true){
  const safeLoad=force=>load(force).catch(e=>{refresh.disabled=false;status.textContent='State display failed: '+e.message;if(show48)history.append(el('p','workspace-alert','Unable to render state history: '+e.message))});refresh.onclick=()=>safeLoad(true);safeLoad(false);return box
 }
 
+function stateSyncButton(st,g){
+ const wrap=el('div','workspace-tools'),button=el('button','workspace-button','Sync state data'),status=el('small','client-card-time');button.type='button';wrap.append(button,status);
+ button.onclick=async()=>{button.disabled=true;status.textContent='Retrieving new observations…';try{
+ const result=await request('/api/client-state-sync?station='+encodeURIComponent(st.id)+'&source='+encodeURIComponent(g.key),{method:'POST'});
+ externalCache.clear();status.textContent=(result.ok?'Sync complete':result.status==='partial'?'Partial sync':'Sync failed')+' · '+result.changed+' new or changed records';
+ if(result.ok){if(selectedStation?.id===st.id)await showReadings(st,false);else draw()}
+ else status.textContent+=' · '+result.results.filter(x=>!x.ok).map(x=>x.series+': '+x.error).join('; ');
+ }catch(e){status.textContent='Sync failed: '+e.message}finally{button.disabled=false}};
+ return wrap
+}
+
 function compactExternalInstrument(st,g){
  const box=el('div','client-card-instrument'),metrics=el('div','client-card-metrics'),status=el('small','client-card-time','Loading state readings…');
- const light=el('span','station-light yellow'),source=el('div','station-name');source.append(light,el('small','client-card-source','Utah state gauge'));box.append(source,metrics,status);
+ const light=el('span','station-light yellow'),source=el('div','station-name');source.append(light,el('small','client-card-source','Utah state gauge'));box.append(source,metrics,status,stateSyncButton(st,g));
  stateHistoryRequest(st,g,0).then(data=>{
   metrics.replaceChildren();const times=[];
   for(const [key,label,unit] of [['stage','Gauge height','ft'],['flow','Discharge','cfs'],['daily','Daily mean','cfs']]){
    const series=data[key],r=series?.rows?.at(-1),item=el('div');
    item.append(el('span','',label),el('b','',r?waterFixed(r.value)+' '+unit:'—'));
-   if(r){const stale=key!=='daily'&&Date.now()-Date.parse(r.observed_at)>3*3600000;item.append(el('small','client-card-time',meshFormat(r.observed_at)+(stale?' · Stale':'')+(series.stored_fallback?' · Stored':'')));times.push(r.observed_at)}
+   if(r){const stale=key!=='daily'&&Date.now()-Date.parse(r.observed_at)>27*3600000;item.append(el('small','client-card-time',meshFormat(r.observed_at)+(stale?' · Stale':'')+(series.stored_fallback?' · Stored':'')));times.push(r.observed_at)}
    metrics.append(item)
   }
-  const newest=data.flow?.rows?.at(-1)||data.stage?.rows?.at(-1);const stale=newest&&Date.now()-Date.parse(newest.observed_at)>3*3600000;light.className='station-light '+(!newest?'red':stale||data.flow?.stored_fallback||data.stage?.stored_fallback?'yellow':'green');light.title=!newest?'No readings':stale?'Stale readings':'State gauge observations';status.textContent=times.length?'Utah Division of Water Rights':data.detail||'State readings unavailable';
+  const newest=data.flow?.rows?.at(-1)||data.stage?.rows?.at(-1);const stale=newest&&Date.now()-Date.parse(newest.observed_at)>27*3600000;light.className='station-light '+(!newest?'red':stale||data.flow?.stored_fallback||data.stage?.stored_fallback?'yellow':'green');light.title=!newest?'No readings':stale?'Stale readings':'State gauge observations';status.textContent=(times.length?'Utah Division of Water Rights':'No stored observations')+' · '+(data.sync?.last_success_at?'Last sync '+meshFormat(data.sync.last_success_at):'No successful daily sync recorded')+(data.sync?.status&&data.sync.status!=='ok'?' · '+data.sync.status:'');
  }).catch(()=>{status.textContent='State readings unavailable'});
  return box
 }
@@ -867,11 +878,12 @@ async function showStateHistory(station,hours,content){
    const csvRows=[],series=[],cards=[];
    for(const [key,label,unit,interval,color] of [['flow','Hourly discharge','cfs',60,'#285e78'],['stage','Gauge height','ft',60,'#237c72'],['daily','Daily mean discharge','cfs',1440,'#8e6541']]){
     const stream=data[key],current=latest[key]?.rows?.at(-1)||stream?.rows?.at(-1),rows=(stream?.rows||[]).map(r=>({received_at:r.observed_at,value:r.value}));
-    const stale=current&&key!=='daily'&&Date.now()-Date.parse(current.observed_at)>3*3600000;
+    const stale=current&&key!=='daily'&&Date.now()-Date.parse(current.observed_at)>27*3600000;
     cards.push([label,current?waterFixed(current.value):'—',unit,detailTime(current?.observed_at),(stale?'Stale · ':'')+((latest[key]?.stored_fallback||stream?.stored_fallback)?'Stored observation':key==='daily'?'Provisional daily mean':'Utah Division of Water Rights')]);
     series.push({label,unit,interval,color,rows});for(const r of stream?.rows||[])csvRows.push([data.station_id,key,unit,r.observed_at,r.value]);
    }
    sec.append(detailCards(cards),el('h3','detail-section-title','Measurement history'),detailChart(series,station,hours));
+   sec.append(el('p','workspace-source',latest.sync?.last_success_at?'Last state sync · '+meshFormat(latest.sync.last_success_at):'No successful daily sync recorded'),stateSyncButton(station,g));
    sec.append(detailTable(['Observed · MT','Gauge height · ft','Discharge · cfs'],stateHourlyRows(data).reverse().map(r=>[detailTime(r.observed_at),waterFixed(r.height_ft),waterFixed(r.discharge_cfs)])));
    const raw=el('details');raw.append(el('summary','','Full hourly table and raw CSV'));appendStateHourlyTable(raw,data,hours);sec.append(raw);
    const link=el('a','workspace-button','Utah Water Rights map');link.href=g.source_url;link.target='_blank';link.rel='noopener noreferrer';sec.append(link);
@@ -1456,6 +1468,51 @@ async function readStateHistory(key,hours,db){
  if(db&&updates.length){try{await db.prepare("INSERT INTO state_gauge_observations(source_key,series,observed_at,value) SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]'),json_extract(value,'$[3]') FROM json_each(?) WHERE 1 ON CONFLICT(source_key,series,observed_at) DO UPDATE SET value=excluded.value WHERE value<>excluded.value").bind(JSON.stringify(updates)).run()}catch(e){console.warn('State observation persistence unavailable',e?.message)}}
  return output;
 }
+
+// Persist incremental state observations independently of dashboard visits.
+// Each stream has its own watermark; never advance a stream past an incomplete page scan.
+async function syncStateGauge(db,key){
+ const g=HYDRO_STATE_STREAMS[key];if(!g)throw Error('Unknown state source');
+ const start=new Date().toISOString(),now=Date.now(),results=[];
+ for(const name of ['flow','stage','daily']){
+  let added=0;
+  try{
+   const latest=await db.prepare('SELECT max(observed_at) AS latest FROM state_gauge_observations WHERE source_key=? AND series=?').bind(key,name).first();
+   const cutoff=latest?.latest||new Date(now-30*86400000).toISOString(),stop=Date.parse(cutoff);
+   const base=new URL("https://hydroserver.waterrights.utah.gov/api/sensorthings/v1.1/Datastreams('"+g[name]+"')/Observations");
+   base.searchParams.set('$orderby','phenomenonTime desc');base.searchParams.set('$top','500');
+   let url=base,complete=false;const records=new Map(),seen=new Set();
+   for(let page=0;page<12;page++){
+    if(seen.has(url.href))throw Error('Repeated upstream page');seen.add(url.href);
+    let response;for(let attempt=0;attempt<2;attempt++){try{response=await fetch(url.href,{headers:{Accept:'application/json','User-Agent':'CCES-State-Sync/1.0'},redirect:'manual',signal:AbortSignal.timeout(10000),cf:{cacheTtl:0,cacheEverything:false}});if(!response.ok)throw Error('HTTP '+response.status);break}catch(e){if(attempt===1)throw e}}
+    const payload=await response.json();if(!Array.isArray(payload.value))throw Error('Invalid observations response');
+    let reached=false;
+    for(const r of payload.value){const t=Date.parse(r.phenomenonTime);if(!Number.isFinite(t))continue;if(t<=stop)reached=true;if(t<stop||t>now||typeof r.result!=='number'||!Number.isFinite(r.result))continue;records.set(new Date(t).toISOString(),r.result)}
+    const next=payload['@iot.nextLink'];if(reached||!next||!payload.value.length){complete=true;break}
+    const candidate=new URL(next,url);if(candidate.origin!==base.origin||decodeURIComponent(candidate.pathname)!==decodeURIComponent(base.pathname))throw Error('Unexpected pagination endpoint');url=candidate;
+   }
+   if(!complete)throw Error('Catch-up exceeds 12 pages; no watermark advanced');
+   const rows=[...records].map(([at,value])=>[key,name,at,value]);
+   if(rows.length){const res=await db.prepare("INSERT INTO state_gauge_observations(source_key,series,observed_at,value) SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]'),json_extract(value,'$[3]') FROM json_each(?) WHERE 1 ON CONFLICT(source_key,series,observed_at) DO UPDATE SET value=excluded.value WHERE value<>excluded.value").bind(JSON.stringify(rows)).run();added=res.meta?.changes??rows.length}
+   results.push({series:name,ok:true,changed:added});
+  }catch(e){results.push({series:name,ok:false,error:String(e?.message||'Sync failed').slice(0,140)})}
+ }
+ const ok=results.every(r=>r.ok),status=ok?'ok':results.some(r=>r.ok)?'partial':'failed';
+ await db.prepare("INSERT INTO state_gauge_sync_health(source_key,attempted_at,status,last_success_at,detail) VALUES(?,?,?,?,?) ON CONFLICT(source_key) DO UPDATE SET attempted_at=excluded.attempted_at,status=excluded.status,last_success_at=COALESCE(excluded.last_success_at,state_gauge_sync_health.last_success_at),detail=excluded.detail").bind(key,start,status,ok?new Date().toISOString():null,JSON.stringify(results)).run();
+ return {ok,status,results,changed:results.reduce((n,r)=>n+(r.changed||0),0)};
+}
+async function readStoredState(key,hours,db){
+ const g=HYDRO_STATE_STREAMS[key];if(!g)return null;
+ const health=await db.prepare('SELECT attempted_at,status,last_success_at,detail FROM state_gauge_sync_health WHERE source_key=?').bind(key).first();
+ const now=Date.now(),cutoff=new Date(now-hours*3600000).toISOString();
+ const output={station_id:g.station_id,station_name:g.station_name,source:'Utah DWRi HydroServer',sync:health||null};
+ for(const name of ['flow','stage','daily']){
+  const q=hours?await db.prepare('SELECT observed_at,value FROM state_gauge_observations WHERE source_key=? AND series=? AND observed_at>=? ORDER BY observed_at').bind(key,name,cutoff).all():await db.prepare('SELECT observed_at,value FROM state_gauge_observations WHERE source_key=? AND series=? ORDER BY observed_at DESC LIMIT 1').bind(key,name).all();
+  const rows=q.results||[];output[name]={state:rows.length?'ok':'empty',rows,stored_fallback:health?.status==='failed'||health?.status==='partial'};
+ }
+ return output;
+}
+
 const STATE_GAUGE_LAYER='https://services.arcgis.com/ZzrwjTRez6FJiOq4/ArcGIS/rest/services/Utah_Diversion_Measurement_Stations/FeatureServer/0';
 const STATE_GAUGE_PORTAL='https://maps.waterrights.utah.gov/EsriMap/map.asp?layersToAdd=distribution';
 function gaugeName(v){return String(v||'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim()}
@@ -1694,13 +1751,14 @@ if (path === '/api/me' && method === 'GET') return json(actor);
     const extByStation=new Map();for(const row of ext.results||[]){const g=UTAH_GAUGES[row.source_key];if(!g)continue;if(!extByStation.has(row.station_id))extByStation.set(row.station_id,[]);extByStation.get(row.station_id).push({key:row.source_key,name:g.name,source_url:STATE_GAUGE_PORTAL,lat:g.lat,lon:g.lon})}
     return json({ clients: clients.results, sites: sites.results, stations:stationRows.map(st=>({...st,mesh_links:byStation.get(st.id)||[],external_sources:extByStation.get(st.id)||[]})), alerts: alerts.results,mesh_inventory });
   }
-  if((path==='/api/client-external'||path==='/api/client-state-history')&&method==='GET'){
+  if(((path==='/api/client-external'||path==='/api/client-state-history')&&method==='GET')||(path==='/api/client-state-sync'&&method==='POST')){
     const stationId=url.searchParams.get('station'),key=url.searchParams.get('source');
     const st=await env.DB.prepare('SELECT client_id FROM stations WHERE id=?').bind(stationId).first();
     if(!st||!mayAccess(actor,st.client_id))return fail('Not found',404);
     const e=await env.DB.prepare('SELECT source_key FROM station_external_sources WHERE station_id=? AND source_key=?').bind(stationId,key).first();
     if(!e||!UTAH_GAUGES[key])return fail('Not found',404);
-    if(path==='/api/client-state-history'){const h=url.searchParams.get('hours')??'0';if(!['0','6','12','24','48','72','168','336','720'].includes(h))return fail('Invalid history range',400);return json({source:key,...await readStateHistory(key,Number(h),env.DB)});}
+    if(path==='/api/client-state-sync'){const result=await syncStateGauge(env.DB,key);return json(result);}
+    if(path==='/api/client-state-history'){const h=url.searchParams.get('hours')??'0';if(!['0','6','12','24','48','72','168','336','720'].includes(h))return fail('Invalid history range',400);return json({source:key,...await readStoredState(key,Number(h),env.DB)});}
     return json({source:key,...await readUtahGauge(key)});
   }
   if(path==='/api/client-mesh'&&method==='GET'){
@@ -1848,6 +1906,7 @@ export default {
     }
   },
   async scheduled(_controller, env) {
+    if(env.MODE==='dashboard'){const result=await syncStateGauge(env.DB,'cvic');if(!result.ok)throw Error('State gauge sync '+result.status);return;}
     if (env.MODE !== 'ingest') return;
     const now = new Date().toISOString();
     const stations = await env.DB.prepare('SELECT id,client_id,last_seen_at,offline_after_minutes FROM stations WHERE commissioned=1').all();
