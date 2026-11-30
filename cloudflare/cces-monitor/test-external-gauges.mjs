@@ -41,6 +41,6 @@ const browser=await import('data:text/javascript;base64,'+Buffer.from(code+'\nex
 const script=[...browser.dashboard.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(x=>x[1]).find(x=>x.includes('function appendStateHourlyTable'));
 const functions=script.slice(script.indexOf('function stateHourlyRows'),script.indexOf('function externalInstrument'));
 const node=(tag,cls,text)=>({tag,cls,textContent:text??'',children:[],append(...items){this.children.push(...items)}});
-const context=vm.createContext({el:node,Date,Map});new vm.Script(functions).runInContext(context);const root=node('div');context.appendStateHourlyTable(root,fallback,48);
-assert.equal(root.children[0].open,true);const flat=n=>[n.textContent,...(n.children||[]).flatMap(flat)];const visible=flat(root);assert(visible.includes('0'));assert(visible.includes('0.006'));assert(visible.includes('Raw gauge height · ft'));assert(visible.includes('Discharge · cfs'));
+const context=vm.createContext({el:node,Date,Map});new vm.Script(script.match(/function waterFixed\([^\n]*/)[0]+'\n'+functions).runInContext(context);const root=node('div');context.appendStateHourlyTable(root,fallback,48);
+assert.equal(root.children[0].open,true);const flat=n=>[n.textContent,...(n.children||[]).flatMap(flat)];const visible=flat(root);assert(visible.includes('0.00'));assert(visible.includes('0.01'));assert(visible.includes('Raw gauge height · ft'));assert(visible.includes('Discharge · cfs'));
 console.log('PASS D1 fallback, real zero, and open raw table rendered in simulated DOM');
