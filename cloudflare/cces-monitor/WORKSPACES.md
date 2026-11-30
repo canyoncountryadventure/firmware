@@ -30,3 +30,6 @@ Water levels, stage, sensor distance and discharge are displayed to two decimal 
 
 ### Compact client overview
 Client workspaces show current readings, report timestamps, battery and status within compact responsive station cards. State-gauge cards show latest height, hourly discharge and daily mean to two decimals; full 48-hour charts, raw tables, refresh controls and CSV are available using **View history**. This is presentation only; source data, roles and alert settings are unchanged.
+
+### Station detail redesign
+Opening a station now replaces the overview with a dedicated observation page inspired by the Vercel watershed dashboard. Linked radio and state sources display current measurement cards, source timestamps, metric tabs, chart point inspection, paginated measurements and source-specific CSV exports. Empty HTTP logger summaries are hidden for linked stations; genuine HTTP logger data remain accessible. Water values retain two decimal places, while raw exports preserve precision. No rating is invented for an uncalibrated sensor, and invalid distance remains missing.
