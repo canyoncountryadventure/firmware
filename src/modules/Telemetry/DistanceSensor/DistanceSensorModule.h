@@ -5,6 +5,7 @@
 #if defined(DISTANCE_SENSOR_NODE) && defined(ARCH_NRF52)
 
 #include "DistanceSensorDrivers.h"
+#include "WaterQC.h"
 #include "concurrency/OSThread.h"
 #include "concurrency/Lock.h"
 #include "mesh/SinglePortModule.h"
@@ -65,6 +66,18 @@ class DistanceSensorModule : public SinglePortModule, private concurrency::OSThr
     uint8_t targetSamples() const { return cfg.reserved0 == 0 ? DEFAULT_SAMPLE_COUNT : cfg.reserved0; }
     uint8_t latestSampleCount = 0;
     uint32_t latestSampleSpreadMm = 0;
+    WaterQC::Settings qcConfig;
+    WaterQC::Engine qc;
+    WaterQC::Gate gate;
+    uint32_t qcMad=0,qcRetries=0,qcRejects=0,qcPasses=0,lastSampleMs=0,qcSequence=0;
+    int8_t qcSlot=-1;
+    bool qcReady=false,qcSuspect=false;
+    bool loadQC();
+    bool saveQC();
+    bool qcCommand(const char*,uint32_t,uint8_t);
+    void completeQC(bool,uint32_t);
+    bool reportQC(uint32_t,bool);
+    bool sendQCDetails();
     bool reinitializeSensorPending = false;
     bool moduleInitialized = false;
     int8_t activeConfigSlot = -1;
