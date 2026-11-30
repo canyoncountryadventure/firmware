@@ -27,3 +27,6 @@ All hostnames bind to the same cces-monitor dashboard Worker and the same existi
 
 ### Water display precision
 Water levels, stage, sensor distance and discharge are displayed to two decimal places (including trailing zeros) throughout the client and watershed workspaces and history tables. Raw observations, CSV export precision, calibration, alert thresholds and battery/temperature formatting are unchanged. Invalid distance and uncalibrated stage remain missing.
+
+### Compact client overview
+Client workspaces show current readings, report timestamps, battery and status within compact responsive station cards. State-gauge cards show latest height, hourly discharge and daily mean to two decimals; full 48-hour charts, raw tables, refresh controls and CSV are available using **View history**. This is presentation only; source data, roles and alert settings are unchanged.
