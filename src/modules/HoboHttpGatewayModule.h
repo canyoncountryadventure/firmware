@@ -101,6 +101,7 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
         uint32_t from;
         uint32_t timestamp;
 
+        bool dmPollResult; // CC01 DM reply, not a PRIVATE_APP telemetry packet
         // DQ1 and legacy sensor data are mutually exclusive; overlay to avoid duplicating queue RAM.
         union {
         struct {
@@ -112,7 +113,6 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
         char loggerMac[18];
         char loggerModel[12];
         bool localBleSensor;
-        bool dmPollResult; // CC01 DM reply, not a PRIVATE_APP telemetry packet
 
         uint16_t moistureAdc;
         uint16_t moistureSensorMv;

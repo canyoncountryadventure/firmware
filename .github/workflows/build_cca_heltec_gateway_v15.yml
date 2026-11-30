@@ -70,19 +70,19 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -Werror -I. test/test_heltec_v13/test_tls_retry_gate.cpp -o /tmp/test_tls_retry_gate
           /tmp/test_tls_retry_gate
           python3 test/test_heltec_v13/test_tls_allocator_integration.py
-      - name: Test V15 heartbeat and event cadence
+      - name: Test V14 heartbeat and event cadence
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -I. test/test_heltec_v14/test_health_policy.cpp -o /tmp/test_v15_health
           /tmp/test_v15_health
-      - name: Test V15 schedule validation and revision reconciliation
+      - name: Test V14 schedule validation and revision reconciliation
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -I. test/test_heltec_v14/test_schedule.cpp -o /tmp/test_v15_schedule
           /tmp/test_v15_schedule
-      - name: Test V15 compact diagnostics and wire budget
+      - name: Test V14 compact diagnostics and wire budget
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -I. test/test_heltec_v14/test_diag.cpp -o /tmp/test_v15_diag
           /tmp/test_v15_diag
-      - name: Test V15 remote Worker and dashboard syntax
+      - name: Test V14 remote Worker and dashboard syntax
         run: |
           node test/test_heltec_v14/test_worker.mjs
           node test/test_heltec_v14/test_dashboard.mjs

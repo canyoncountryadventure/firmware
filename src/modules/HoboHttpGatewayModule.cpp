@@ -781,7 +781,7 @@ String HoboHttpGatewayModule::serializeJob(const UploadJob &job) const
         body += ",\"logger_model\":\"MX2001\"";
         if (!job.dmPollResult)
             body += ",\"sequence\":" + String(job.sequence);
-        if (job.type != JobType::WATER_QUALITY && job.dmPollResult)
+        if (job.dmPollResult)
             body += ",\"source\":\"heltec_dm\"";
         body += ",\"ble_rssi_dbm\":" + String(job.bleRssi);
         if (job.localBleSensor)
@@ -812,7 +812,7 @@ String HoboHttpGatewayModule::serializeJob(const UploadJob &job) const
         body += ",\"sensor_type\":" + String(job.distanceSensorType);
         if (!job.dmPollResult)
             body += ",\"sequence\":" + String(job.sequence);
-        if (job.type != JobType::WATER_QUALITY && job.dmPollResult)
+        if (job.dmPollResult)
             body += ",\"source\":\"heltec_dm\"";
         if (job.sensorTimestamp)
             body += ",\"sensor_timestamp\":" + String(job.sensorTimestamp);
@@ -867,7 +867,7 @@ String HoboHttpGatewayModule::serializeJob(const UploadJob &job) const
     } else {
         body += "\"temperature\":" + String(job.temperatureC, 3);
         body += ",\"temperature_c\":" + String(job.temperatureC, 3);
-        if (job.type != JobType::WATER_QUALITY && job.dmPollResult) body += ",\"source\":\"heltec_dm\"";
+        if (job.dmPollResult) body += ",\"source\":\"heltec_dm\"";
         if (job.localBleSensor) {
             body += ",\"logger_model\":" + jsonQuoted(job.loggerModel);
             body += ",\"logger_mac\":" + jsonQuoted(job.loggerMac);
@@ -939,7 +939,7 @@ bool HoboHttpGatewayModule::upload(const UploadJob &job)
     CcaCloudRemote::recordUploadResponse(cloudOnly, status);
 #endif
     lastHttpAttemptMs = millis();
-    if (job.type != JobType::WATER_QUALITY && job.dmPollResult) {
+    if (job.dmPollResult) {
         ++cc01UploadAttempts;
         cc01LastHttpStatus = status;
         cc01LastUploadPacket = job.packetId;
@@ -949,7 +949,7 @@ bool HoboHttpGatewayModule::upload(const UploadJob &job)
         consecutiveHttpTransportFailures = 0;
         lastHttpError[0] = '\0';
         ++uploadedJobs;
-        if (job.type != JobType::WATER_QUALITY && job.dmPollResult)
+        if (job.dmPollResult)
             ++cc01Uploaded;
         LOG_INFO("CCA clean gateway: cloud accepted packet 0x%08lx type=%u HTTP=%d",
                  static_cast<unsigned long>(job.packetId), static_cast<unsigned>(job.type), status);
@@ -1247,7 +1247,7 @@ int32_t HoboHttpGatewayModule::runOnce()
         }
     }
 
-    if (job.type != JobType::WATER_QUALITY && job.dmPollResult)
+    if (job.dmPollResult)
         ++cc01Dropped;
     LOG_ERROR("CCA clean gateway: dropping packet 0x%08lx after upload failure",
               static_cast<unsigned long>(job.packetId));
