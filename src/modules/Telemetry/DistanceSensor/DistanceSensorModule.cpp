@@ -1354,9 +1354,12 @@ void DistanceSensorModule::completeQC(bool ok,uint32_t now){
  bool changed=false;
  if(ok){WaterQC::Point p{now,getValidTime(RTCQualityDevice),latestReading.distanceMm,uint16_t(std::min<uint32_t>(latestSampleSpreadMm,65535)),uint16_t(std::min<uint32_t>(qcMad,65535))};changed=qc.accept(qcConfig,p,latestStageValid,latestStageMm);}
  else changed=qc.fail(qcConfig,qcSuspect||qc.state==WaterQC::FLOOD||qc.state==WaterQC::WATCH);
- if(changed||(!ok&&qc.uncertain)||now-lastReportMs>=qc.report(qcConfig,cfg.reportIntervalSec)*1000UL)reportQC(now,changed||!ok);
+ if(changed||(!ok&&qc.uncertain)||WaterQC::elapsedDue(now,lastReportMs,qc.report(qcConfig,cfg.reportIntervalSec)*1000UL))reportQC(now,changed||!ok);
 }
 bool DistanceSensorModule::reportQC(uint32_t now,bool immediate){
+ // A cleared window is not a failed measurement. A real failed burst
+ // increments missed, including WATCH/FLOOD uncertainty, and still reports.
+ if(qc.count==0&&qc.missed==0)return false;
  auto saved=latestReading;auto stage=latestStageMm;auto validStage=latestStageValid;
  uint32_t expected=qc.report(qcConfig,cfg.reportIntervalSec)/qc.sample(qcConfig,cfg.reportIntervalSec);
  if(qc.count&&!qc.uncertain&&(immediate||qc.count*2U>=expected)){
@@ -1381,9 +1384,9 @@ bool DistanceSensorModule::sendQCDetails(){
 
 int32_t DistanceSensorModule::runOnce()
 {
-    const uint32_t now = millis();
+    uint32_t now = millis();
 
-    if (now < BOOT_SETTLE_MS)
+    if (!moduleInitialized && now < BOOT_SETTLE_MS)
         return 1000;
 
     if (!moduleInitialized) {
@@ -1391,6 +1394,7 @@ int32_t DistanceSensorModule::runOnce()
         loadConfig();
         configureSensor(static_cast<DistanceSensorType>(cfg.sensorType), false);
         loadQC();
+        now = millis(); // initialization can advance the clock
         const uint32_t intervalMs = cfg.reportIntervalSec * 1000UL;
         lastSampleMs=qcConfig.mode==WaterQC::INSTANT?now-qc.sample(qcConfig,cfg.reportIntervalSec)*1000UL:now;
         lastReportMs = qcConfig.mode==WaterQC::INSTANT?now-intervalMs:now; // start fresh composite window
@@ -1410,23 +1414,32 @@ int32_t DistanceSensorModule::runOnce()
                  (cfg.flags & FLAG_CAL_LOCKED) ? "YES" : "NO");
     }
 
-    if (activeDriver == nullptr && (now - lastSensorAttemptMs) >= SENSOR_RETRY_MS)
+    now = millis();
+    if (activeDriver == nullptr && WaterQC::elapsedDue(now,lastSensorAttemptMs,SENSOR_RETRY_MS))
         configureSensor(static_cast<DistanceSensorType>(cfg.sensorType), false);
 
     // Only the power warm-up is asynchronous; the sensor parser retains its
     // existing bounded UART/I2C timeouts. One scheduled job owns the power rail.
+    now = millis();
     serviceSample(now);
     if (reinitializeSensorPending && !sampleBusy()) {
         reinitializeSensorPending = false;
         configureSensor(static_cast<DistanceSensorType>(cfg.sensorType), false);
     }
 
+    // serviceSample() can complete QC, transmit and clear a window, setting
+    // lastReportMs to a clock value newer than the entry snapshot. Never
+    // use that stale snapshot for a second report or sample deadline.
+    now = millis();
     const uint32_t intervalMs=qc.sample(qcConfig,cfg.reportIntervalSec)*1000UL;
-    if(now-lastSampleMs>=intervalMs&&!sampleBusy()){
+    if(!sampleBusy()&&WaterQC::elapsedDue(now,lastSampleMs,intervalMs)){
         if(scheduleSample(SampleJob::SCHEDULED))lastSampleMs=now;
-        else {lastSampleMs=now;latestReading.status=DistanceReadStatus::NO_SENSOR;latestStageValid=false;completeQC(false,now);}
+        else {lastSampleMs=now;latestReading.status=DistanceReadStatus::NO_SENSOR;latestStageValid=false;completeQC(false,millis());}
     }
-    if(qcConfig.mode!=WaterQC::INSTANT&&!sampleBusy()&&now-lastReportMs>=qc.report(qcConfig,cfg.reportIntervalSec)*1000UL)reportQC(now,false);
+    now = millis();
+    if(qcConfig.mode!=WaterQC::INSTANT&&!sampleBusy()&&
+       WaterQC::elapsedDue(now,lastReportMs,qc.report(qcConfig,cfg.reportIntervalSec)*1000UL))
+        reportQC(now,false);
 
     return sampleBusy() ? 100 : 1000;
 }

@@ -15,6 +15,13 @@ inline bool valid(const Settings&s){
  auto timing=[](uint32_t a,uint32_t b){return a>=60&&b>=a&&b<=10800&&b%a==0&&b/a<=180;};
  return s.mode<=ADAPTIVE&&timing(s.sample,s.report)&&timing(s.floodSample,s.floodReport)&&timing(s.recoverySample,s.recoveryReport)&&s.hold>=300&&s.hold<=86400&&s.spread>=5&&s.spread<=2000&&s.mad>=1&&s.mad<=s.spread&&s.jump>=5&&s.jump<=2000&&s.rise>=5&&s.rise<=2000&&s.sustained>=s.rise&&s.sustained<=10000&&s.quiet<=s.rise&&s.mean<=1&&s.force<=1&&s.extended<=1&&(s.clear==INT32_MIN||s.high==INT32_MAX||s.clear<s.high);
 }
+// Intervals are far below half the 32-bit clock range. Reject a timestamp
+// that is just ahead of now (e.g. a concurrent reset or an older clock snapshot).
+// A genuine millis() rollover still produces a small positive elapsed value.
+inline bool elapsedDue(uint32_t now,uint32_t since,uint32_t interval){
+ const uint32_t elapsed=now-since;
+ return elapsed<0x80000000UL&&elapsed>=interval;
+}
 inline uint32_t delta(uint32_t a,uint32_t b){return a>b?a-b:b-a;}
 inline uint32_t median(uint32_t*a,size_t n){std::sort(a,a+n);return n%2?a[n/2]:uint32_t((uint64_t(a[n/2-1])+a[n/2]+1)/2);}
 inline uint32_t mad(const uint32_t*a,size_t n,uint32_t m){uint32_t d[20];for(size_t i=0;i<n;i++)d[i]=delta(a[i],m);return median(d,n);}

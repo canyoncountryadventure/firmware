@@ -2,6 +2,14 @@
 
 **Published adaptive water monitoring firmware, RAK4631 / RAK19007. Initial DYP-A08 bench deployment November 30, 2026; field validation ongoing.** Only flash verified CI artifacts. V7 and V8 are unchanged. No temperature compensation changes.
 
+## V9 scheduler correction — November 30, 2026
+
+In-place V9 correction; no V10, no changes to calibration storage, sensor drivers, radio settings, aggregation or flood thresholds. Pack Creek and DYPA08 2 showed valid DS1/DQ1 reports immediately followed by invalid reports with zero buffered points and zero missed samples. The cause is an outdated scheduler clock after a completed sampling job publishes and updates the report timestamp. Unsigned subtraction could make a newly completed report look overdue.
+
+The correction refreshes the clock after sampling and reinitialization, uses wrap-safe deadline comparisons, and prevents transmission of an untouched or already-cleared window. A genuinely failed burst still increments the missed count and reports invalid; WATCH/FLOOD transitions retain their immediate-report behavior. Failed packet allocation retains the buffered window and retries after five seconds. The production scheduler regression harness exercises all five modes, stale clocks, empty buffers, actual failures, allocation retry, flood/watch, and 32-bit clock rollover.
+
+**Flash gate:** the generic download filenames may still point to the original V9 until this correction's CI build and publication succeed. Do not flash them as corrected until the dated artifact matches the scheduler-fix commit and the build is green. Use the application-only UF2 or OTA ZIP; retain calibration and configuration. Verify VERSION/source SHA, WATER CAL STATUS, ADAPT STATUS, QC STATUS and subsequent scheduled reports. At Pack Creek, check that valid hourly SEN0313 reports are no longer followed by empty invalid packets; confirm at least two normal report cycles and that genuine invalid readings remain visible. No database or gateway changes are required for the firmware correction itself.
+
 ## Downloads
 - [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-Water-Distance-HOBO-v9/downloads/RAK-HOBO-v9/field-rak-water-hobo-v9-unified.uf2)
 - [BLE DFU OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-Water-Distance-HOBO-v9/downloads/RAK-HOBO-v9/field-rak-water-hobo-v9-unified-OTA.zip)

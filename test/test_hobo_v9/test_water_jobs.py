@@ -220,3 +220,127 @@ with tempfile.TemporaryDirectory(prefix="water-jobs-") as directory:
         check=True,
     )
     subprocess.run([str(executable)], check=True)
+
+
+# Exercise the real runOnce, completeQC and reportQC together. In particular,
+# serviceSample can move the clock forward before publishing a report.
+scheduler_methods = "\n".join(
+    function(s) for s in (
+        "void DistanceSensorModule::completeQC(",
+        "bool DistanceSensorModule::reportQC(",
+        "int32_t DistanceSensorModule::runOnce(",
+    )
+)
+scheduler_program = r"""
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <vector>
+#include "WaterQC.h"
+#define RAK_4631 1
+#define LOG_INFO(...) ((void)0)
+constexpr uint32_t BOOT_SETTLE_MS=30000, SENSOR_RETRY_MS=60000;
+constexpr int RTCQualityDevice=0;
+uint32_t clockMs=600000;
+uint32_t millis(){return clockMs;}
+uint32_t getValidTime(int){return 0;}
+void setDistanceSensorPower(bool){}
+enum class DistanceSensorType{DYP};
+enum class DistanceReadStatus{OK,TIMEOUT,NO_SENSOR};
+struct DistanceReading{DistanceReadStatus status=DistanceReadStatus::OK;uint32_t distanceMm=2890;};
+struct Packet{bool valid;unsigned points,missed;};
+struct DistanceSensorModule{
+    enum class SampleJob{SCHEDULED};
+    WaterQC::Settings qcConfig;
+    WaterQC::Engine qc;
+    struct{uint32_t reportIntervalSec=600;uint8_t sensorType=0,flags=1;int32_t stageReferenceMm=3000;}cfg;
+    static constexpr uint8_t FLAG_CALIBRATED=1,FLAG_CAL_LOCKED=2;
+    DistanceReading latestReading;
+    bool latestStageValid=true;
+    int32_t latestStageMm=110;
+    uint32_t latestSampleSpreadMm=4,qcMad=1,lastReportMs=0,lastSampleMs=600000,lastSensorAttemptMs=0;
+    bool qcSuspect=false,moduleInitialized=true,reinitializeSensorPending=false;
+    int driver=0;int* activeDriver=&driver;
+    bool busy=false,finish=false,ok=true,alloc=true;
+    uint32_t serviceAdvance=1;
+    unsigned attempts=0,samples=0;
+    std::vector<Packet> packets,details;
+    DistanceSensorModule(){qcConfig.mode=WaterQC::ADAPTIVE;qcConfig.sample=600;qcConfig.report=600;qcConfig.extended=1;}
+    bool sampleBusy(){return busy;}
+    bool scheduleSample(SampleJob){if(!activeDriver||busy)return false;busy=true;++samples;return true;}
+    void serviceSample(uint32_t){if(finish){finish=false;busy=false;clockMs+=serviceAdvance;
+        latestReading.status=ok?DistanceReadStatus::OK:DistanceReadStatus::TIMEOUT;
+        latestStageValid=ok;completeQC(ok,millis());}}
+    bool sendDistanceTelemetry(){++attempts;if(!alloc)return false;
+        packets.push_back({latestReading.status==DistanceReadStatus::OK,qc.count,qc.missed});return true;}
+    bool sendQCDetails(){details.push_back({qc.count!=0,qc.count,qc.missed});return true;}
+    void setDefaults(){}
+    void loadConfig(){}
+    void loadQC(){}
+    void configureSensor(DistanceSensorType,bool){}
+    void completeQC(bool,uint32_t);
+    bool reportQC(uint32_t,bool);
+    int32_t runOnce();
+};
+""" + scheduler_methods + r"""
+int main(){
+    using namespace WaterQC;
+    assert(!elapsedDue(600000,600001,600000));
+    assert(!elapsedDue(4,5,1));
+    assert(elapsedDue(100,UINT32_MAX-99,200));
+    assert(!elapsedDue(99,UINT32_MAX-99,200));
+    for(uint32_t mode:{ADAPTIVE,MEDIAN15,MEDIAN30,MEDIAN60,INSTANT}){
+        for(uint32_t lag:{0u,1u,100u,1000u}){
+            DistanceSensorModule m;m.qcConfig.mode=mode;
+            const uint32_t interval=m.qc.report(m.qcConfig,600)*1000u;
+            clockMs=interval+30000;m.lastReportMs=30000;m.lastSampleMs=clockMs;
+            unsigned expected=interval/(m.qc.sample(m.qcConfig,600)*1000u);
+            if(mode!=INSTANT)for(unsigned i=1;i<expected;++i)m.qc.accept(m.qcConfig,{clockMs-10000,0,2890,4,1},true,110);
+            m.busy=m.finish=true;m.serviceAdvance=lag;m.runOnce();
+            assert(m.packets.size()==1&&m.packets[0].valid);
+            assert(m.attempts==1);
+            if(mode!=INSTANT)assert(m.details.size()==1&&m.details[0].points==expected&&m.qc.count==0);
+            m.runOnce();assert(m.packets.size()==1);
+            // Even a stale or manually forced deadline cannot send an empty window.
+            if(mode!=INSTANT){assert(!m.reportQC(clockMs,true));assert(m.attempts==1);}
+        }
+    }
+    // A true rejected burst remains visible as invalid; it is not suppressed.
+    clockMs=600000;DistanceSensorModule fail;fail.busy=fail.finish=true;fail.ok=false;fail.runOnce();
+    assert(fail.packets.size()==1&&!fail.packets[0].valid&&fail.packets[0].missed==1);
+    assert(fail.details.size()==1&&fail.details[0].missed==1);
+    fail.runOnce();assert(fail.attempts==1);
+    // A missing driver is a real failed scheduled attempt too.
+    clockMs=600000;DistanceSensorModule missing;missing.activeDriver=nullptr;missing.lastSampleMs=0;missing.runOnce();
+    assert(missing.packets.size()==1&&!missing.packets[0].valid&&missing.packets[0].missed==1);
+    // Allocation failure keeps the window and waits five seconds before retry.
+    clockMs=600000;DistanceSensorModule retry;retry.busy=retry.finish=true;retry.alloc=false;retry.runOnce();
+    assert(retry.attempts==1&&retry.packets.empty()&&retry.qc.count==1);
+    retry.alloc=true;clockMs=605000;retry.runOnce();assert(retry.attempts==1);
+    clockMs=605001;retry.runOnce();assert(retry.attempts==2&&retry.packets.size()==1&&retry.packets[0].valid);
+    retry.runOnce();assert(retry.attempts==2);
+    // Immediate flood/watch transition is still reported exactly once.
+    clockMs=600000;DistanceSensorModule flood;flood.qc.accept(flood.qcConfig,{clockMs-1000,0,2890,4,1},true,110);
+    flood.lastReportMs=clockMs;flood.latestReading.distanceMm=2700;flood.busy=flood.finish=true;flood.runOnce();
+    assert(flood.qc.state==FLOOD&&flood.packets.size()==1&&flood.packets[0].valid);
+    flood.runOnce();assert(flood.packets.size()==1);
+    clockMs=600000;DistanceSensorModule watch;watch.lastReportMs=clockMs;watch.qcSuspect=true;watch.ok=false;
+    watch.busy=watch.finish=true;watch.runOnce();assert(watch.qc.state==WATCH&&watch.packets.size()==1&&!watch.packets[0].valid);
+    watch.runOnce();assert(watch.packets.size()==1);
+    // Crossing millis rollover while finishing a burst is not a second deadline.
+    clockMs=UINT32_MAX;DistanceSensorModule wrap;wrap.lastSampleMs=clockMs;wrap.lastReportMs=clockMs-600000;
+    wrap.busy=wrap.finish=true;wrap.runOnce();assert(clockMs==0&&wrap.packets.size()==1&&wrap.packets[0].valid);
+    wrap.runOnce();assert(wrap.packets.size()==1);
+    puts("PASS: production scheduler: all modes, stale-clock duplicate, empty-window guard, genuine failure, allocation retry, flood/watch and rollover");
+}
+"""
+with tempfile.TemporaryDirectory(prefix="water-scheduler-") as directory:
+    cpp = Path(directory) / "scheduler.cpp"
+    executable = Path(directory) / "scheduler"
+    cpp.write_text(scheduler_program)
+    subprocess.run(
+        ["g++", "-std=c++17", "-I", str(root / "src/modules/Telemetry/DistanceSensor"),
+         "-Wall", "-Wextra", "-Werror", str(cpp), "-o", str(executable)],
+        check=True,
+    )
+    subprocess.run([str(executable)], check=True)
