@@ -5,7 +5,7 @@ const mod=await import('data:text/javascript;base64,'+Buffer.from(code+'\nexport
 const cvic={attributes:{STATION_ID:123,STATION_NAME:'Castle Valley Irrigation Company Diversion',VALUE:'1.2 cfs',LAST_READING:'11/28/2026 10:00 AM',STATUS:'lt_8_hrs'},geometry:{x:-109.41620,y:38.65077}};
 const day={attributes:{STATION_ID:124,STATION_NAME:'Castle Creek Incorporated Diversion',VALUE:'2.1 cfs'},geometry:{x:-109.36712,y:38.63375}};
 assert.equal(mod.selectUtahGauge('cvic',[cvic,day]).station_id,123);
-assert.equal(mod.selectUtahGauge('daystar',[cvic,day]).station_id,124);
+assert.equal(mod.selectUtahGauge('daystar',[cvic,day]),null);assert.equal(await mod.readStateHistory('daystar',24),null);
 assert.equal(mod.selectUtahGauge('cvic',[day]),null);
 assert.equal(mod.selectUtahGauge('cvic',[cvic,cvic]),null);
 assert.equal(mod.selectUtahGauge('cvic',[{...cvic,geometry:day.geometry}]),null);
@@ -22,7 +22,7 @@ const hreq=new Request('https://monitor.example/api/client-state-history?station
 r=await mod.api(hreq,env,{role:'client',clients:['fishlake']},new URL(hreq.url));assert.equal(r.status,404);assert.equal(calls2,0);
 r=await mod.api(hreq,env,{role:'client',clients:['castle']},new URL(hreq.url));assert.equal(r.status,200);const h=await r.json();assert.equal(h.station_id,9921);assert.equal(calls2,3);assert.equal(h.flow.rows.length,2);assert.equal(h.flow.rows.at(-1).value,0);
 const bad=new Request('https://monitor.example/api/client-state-history?station=station-a&source=cvic&hours=99999');r=await mod.api(bad,env,{role:'client',clients:['castle']},new URL(bad.url));assert.equal(r.status,400);assert.equal(calls2,3);
-globalThis.fetch=async()=>new Response('',{status:503});const unavailable=await mod.readStateHistory('daystar',24);assert.equal(unavailable.flow.state,'unavailable');assert.equal(unavailable.station_id,9920);
+globalThis.fetch=async()=>new Response('',{status:503});const unavailable=await mod.readStateHistory('cvic',24);assert.equal(unavailable.flow.state,'unavailable');assert.equal(unavailable.station_id,9921);
 console.log('PASS verified HydroServer station routing, numeric zero, time filtering, range validation and source failure');
 
 globalThis.fetch=async url=>{const u=new URL(url);const top=Number(u.searchParams.get('$top'));assert.ok([51,5].includes(top));return Response.json({value:Array.from({length:top},(_,i)=>({phenomenonTime:new Date(Date.now()-(i+0.5)*3600000).toISOString(),result:i===0?0:i/100}))})};
@@ -32,9 +32,9 @@ console.log('PASS 48-hour raw state gauge series and dashboard wiring');
 
 const time=new Date(Date.now()-3600000).toISOString();
 const cachedRows=[{series:'stage',observed_at:time,value:0.006},{series:'flow',observed_at:time,value:0}];
-const cacheDB={prepare(sql){return {bind(...args){return {first:async()=>sql.startsWith('SELECT client_id')?{client_id:'castle'}:{source_key:'daystar'},all:async()=>({results:cachedRows}),run:async()=>({success:true})}}}}};
+const cacheDB={prepare(sql){return {bind(...args){return {first:async()=>sql.startsWith('SELECT client_id')?{client_id:'castle'}:{source_key:'cvic'},all:async()=>({results:cachedRows}),run:async()=>({success:true})}}}}};
 globalThis.fetch=async()=>new Response('',{status:503});
-const cachedReq=new Request('https://monitor.example/api/client-state-history?station=station-a&source=daystar&hours=48');
+const cachedReq=new Request('https://monitor.example/api/client-state-history?station=station-a&source=cvic&hours=48');
 r=await mod.api(cachedReq,{DB:cacheDB},{role:'client',clients:['castle']},new URL(cachedReq.url));assert.equal(r.status,200);const fallback=await r.json();assert.equal(fallback.stage.rows[0].value,0.006);assert.equal(fallback.flow.rows[0].value,0);assert.equal(fallback.stage.stored_fallback,true);assert.equal(fallback.flow.stored_fallback,true);
 const vm=await import('node:vm');
 const browser=await import('data:text/javascript;base64,'+Buffer.from(code+'\nexport {dashboard};').toString('base64'));
