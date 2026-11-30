@@ -51,3 +51,16 @@ assert.equal(runFormat("meshStage({stage_calibrated:1,stage_mm:2895.6})"),'9.50 
 assert(html.includes('waterFixed(r.height_ft),waterFixed(r.discharge_cfs)'));
 assert(html.includes("v.water_level_ft,' ft',2"));
 console.log('PASS two-decimal water display; invalid and uncalibrated readings remain missing');
+
+const compactSource=html.slice(html.indexOf('function compactExternalInstrument('),html.indexOf('function draw(){'));
+assert(compactSource.includes('stateHistoryRequest(st,g,0)'),'overview requests latest only');
+assert(compactSource.includes("waterFixed(r.value)"),'state gauge retains hundredths');
+const overviewSource=html.slice(html.indexOf('function draw(){'),html.indexOf('if(!shown)wrap.append'));
+assert(overviewSource.includes('client-station-card'));
+assert(overviewSource.includes('card.append(compactExternalInstrument(station,g))'));
+assert(!overviewSource.includes('card.append(externalInstrument(station,g))'));
+assert(overviewSource.includes("$('#history-range').value='48'"));
+assert(overviewSource.includes('showReadings(station)'));
+assert(html.includes('#lift-view #stations{grid-template-columns:repeat(3,minmax(0,1fr))'));
+assert(html.includes('async function showStateHistory'));
+console.log('PASS compact client station overview, two-decimal current values, and on-demand 48-hour history');
