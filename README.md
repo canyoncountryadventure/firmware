@@ -67,3 +67,6 @@ Legacy DS1 24-byte packet unchanged, normal representative stage, latest event s
 
 ## Validation
 CI runs legacy preservation, DYP protocol, production sampling harness and adaptive C++ tests, app-only chip/source/OTA verification, checksums and publish. Field tests: stationary target, 367 mm spread, low-spread wrong echo, simulated rising/receding flood and relapse, incomplete windows, power/airtime, reboot, old gateway, HOBO comparison. CI is not hardware/field certification. Roll back to V8 for DYP or V7 original sensors if needed.
+
+### Existing radio reset commands
+`REBOOT` is the watchdog-origin hardware reset; `SOFT REBOOT` and `RADIO RESET` reset the CPU without deliberate identity erasure. `LAST RESORT` is destructive. See the preserved [V8 reference](README-V8.md) for details.

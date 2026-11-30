@@ -100,12 +100,7 @@ struct DistanceSensorModule {
 """
     + state
     + r"""
-    WaterQC::Settings qcConfig;
-    WaterQC::Engine qc;
-    WaterQC::Gate gate;
-    uint32_t qcMad=0,qcRetries=0,qcRejects=0,qcPasses=0;
-    bool qcSuspect=false;
-    void completeQC(bool,uint32_t){++telemetry;}
+
     unsigned telemetry=0, replies=0, verifies=0, calibrations=0;
     uint32_t median=0, low=0, high=0, replyTo=0;
     uint8_t replyChannel=0;
@@ -129,6 +124,8 @@ struct DistanceSensorModule {
 """
     + methods
     + r"""
+void DistanceSensorModule::completeQC(bool,uint32_t){++telemetry;}
+
 void reset(uint32_t now=1000){clockMs=now;rail=false;powerOns=powerOffs=0;Serial1.bytes=0;}
 int main() {
     using Job=DistanceSensorModule::SampleJob;

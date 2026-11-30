@@ -559,7 +559,7 @@ void DistanceSensorModule::serviceSample(uint32_t now)
     bool scheduled=completed==SampleJob::SCHEDULED;
     bool cal=(cfg.flags&FLAG_CALIBRATED)!=0;
     bool alarm=enough&&scheduled&&qc.trigger(qcConfig,mid,now,cal,cfg.stageReferenceMm-static_cast<int32_t>(mid));
-    qcSuspect=qcSuspect||alarm;
+    qcSuspect=qcSuspect||alarm||(scheduled&&qcConfig.mode==WaterQC::ADAPTIVE&&qc.baseline&&enough&&mid<qc.last&&qc.last-mid>=qcConfig.rise);
     auto result=gate.check(qcConfig,enough,mid,spread,qcMad,qc.baseline,qc.last,completed==SampleJob::CALIBRATE,alarm);
     if(result==WaterQC::Gate::RETRY){++qcRetries;sampleAttempts=sampleCount=0;nextSampleMs=millis()+5000UL;return;}
     bool rejected=result==WaterQC::Gate::REJECT;
@@ -752,6 +752,7 @@ bool DistanceSensorModule::finishCalibration(int32_t knownStageMm, uint32_t requ
     latestReading.measuredAtMs = millis();
     latestStageMm = knownStageMm;
     latestStageValid = true;
+    qc.reset();lastSampleMs=lastReportMs=millis();
 
     char reply[230] = {};
     snprintf(reply, sizeof(reply),
@@ -819,8 +820,8 @@ void DistanceSensorModule::replyRead(uint32_t requester, uint8_t channel, bool r
                  static_cast<unsigned long>(r.distanceMm));
     }
     const size_t used = strlen(reply);
-    snprintf(reply + used, sizeof(reply) - used, "\nSamples:%u Spread:%lumm", latestSampleCount,
-             static_cast<unsigned long>(latestSampleSpreadMm));
+    snprintf(reply + used, sizeof(reply) - used, "\nSamples:%u Spread:%lumm MAD:%lumm QC:%s", latestSampleCount,
+             static_cast<unsigned long>(latestSampleSpreadMm), static_cast<unsigned long>(qcMad), r.valid()?(latestSampleSpreadMm<=20?"GOOD":"QUESTIONABLE"):"INVALID");
     sendTextReply(requester, channel, reply);
 }
 
@@ -1138,6 +1139,7 @@ ProcessMessage DistanceSensorModule::handleReceived(const meshtastic_MeshPacket 
         }
 
         const bool online = configureSensor(requested, true);
+        qc.reset();lastSampleMs=lastReportMs=millis();
         char reply[150] = {};
         snprintf(reply, sizeof(reply), "SENSOR saved:%s\nActive:%s", distanceSensorTypeName(requested),
                  online ? (requested == DistanceSensorType::AUTO && sampleBusy() ? "PROBING (8 sec warmup)" : distanceSensorTypeName(activeType))
@@ -1313,6 +1315,7 @@ bool DistanceSensorModule::loadQC(){QCRecord a{},b{};bool av=readQC(0,a),bv=read
 bool DistanceSensorModule::saveQC(){QCRecord r{};r.magic=QC_MAGIC;r.sequence=qcSequence+1;r.settings=qcConfig;r.crc=qcCrc(r);int slot=qcSlot==0?1:0;size_t written=0;{concurrency::LockGuard g(spiLock);File f=FSCom.open(qcPaths[slot],FILE_O_WRITE);if(!f)return false;if(!f.seek(0)||!f.truncate()){f.close();return false;}written=f.write(reinterpret_cast<const uint8_t*>(&r),sizeof(r));f.flush();f.close();}QCRecord check{};if(written!=sizeof(r)||!readQC(slot,check)||check.sequence!=r.sequence)return false;qcSlot=slot;qcSequence=r.sequence;return true;}
 bool DistanceSensorModule::qcCommand(const char*c,uint32_t to,uint8_t ch){
  if(strncmp(c,"MODE",4)&&strncmp(c,"ADAPT ",6)&&strncmp(c,"FLOOD ",6)&&strncmp(c,"QC ",3)&&strncmp(c,"RECOVERY ",9)&&strncmp(c,"BUFFER ",7)&&strncmp(c,"AGG ",4))return false;
+ concurrency::LockGuard guard(&sampleLock);
  if(!qcReady){sendTextReply(to,ch,"Starting; retry shortly");return true;}
  char b[220]={};
  if(!strcmp(c,"MODE")||!strcmp(c,"ADAPT STATUS")||!strcmp(c,"FLOOD STATUS")){
@@ -1320,7 +1323,7 @@ bool DistanceSensorModule::qcCommand(const char*c,uint32_t to,uint8_t ch){
  if(!strcmp(c,"QC STATUS")){snprintf(b,sizeof(b),"QC spread:%lumm MAD:%lumm limits:%lu/%lu\nPass:%lu Reject:%lu Retry:%lu\nSamples:%u Jump:%lumm",(unsigned long)latestSampleSpreadMm,(unsigned long)qcMad,(unsigned long)qcConfig.spread,(unsigned long)qcConfig.mad,(unsigned long)qcPasses,(unsigned long)qcRejects,(unsigned long)qcRetries,targetSamples(),(unsigned long)qcConfig.jump);sendTextReply(to,ch,b);return true;}
  if(!strcmp(c,"BUFFER STATUS")){snprintf(b,sizeof(b),"BUFFER %u valid %u missed\nMedian:%lumm Mean:%lumm\nEvent peak distance:%lumm UTC:%lu\nExtended:%s",qc.count,qc.missed,(unsigned long)qc.aggregate(false),(unsigned long)qc.aggregate(true),(unsigned long)(qc.event?qc.peak:0),(unsigned long)(qc.event?qc.peakUtc:0),qcConfig.extended?"ON":"OFF");sendTextReply(to,ch,b);return true;}
  if(!strcmp(c,"ADAPT HELP")){sendTextReply(to,ch,"MODE INSTANT/MEDIAN15/MEDIAN30/MEDIAN60/ADAPTIVE | ADAPT SAMPLE/REPORT 15MIN | FLOOD SAMPLE/REPORT 5MIN | RECOVERY SAMPLE/REPORT/HOLD 30MIN");sendTextReply(to,ch,"QC SPREAD/MAD/JUMP 50MM | FLOOD TRIGGER/SUSTAINED/HIGH/CLEAR/QUIET | FLOOD ON/AUTO | AGG MEAN/MEDIAN | ADAPT EXTENDED ON/OFF | ADAPT DEFAULTS");return true;}
- if(sampleBusy()){sendTextReply(to,ch,"WATER BUSY: retry after sampling");return true;}
+ if(sampleJob!=SampleJob::NONE){sendTextReply(to,ch,"WATER BUSY: retry after sampling");return true;}
  auto old=qcConfig;bool found=true,reset=false;uint32_t sec=0;int32_t mm=0;
  if(!strncmp(c,"MODE ",5)){found=false;for(uint32_t i=0;i<=4;i++)if(!strcmp(c+5,modeText(i))){qcConfig.mode=i;found=true;}qcConfig.force=0;reset=true;}
  else if(!strcmp(c,"ADAPT DEFAULTS")){qcConfig=WaterQC::Settings{};qcConfig.mode=old.mode;reset=true;}
@@ -1389,8 +1392,8 @@ int32_t DistanceSensorModule::runOnce()
         configureSensor(static_cast<DistanceSensorType>(cfg.sensorType), false);
         loadQC();
         const uint32_t intervalMs = cfg.reportIntervalSec * 1000UL;
-        lastSampleMs=now-qc.sample(qcConfig,cfg.reportIntervalSec)*1000UL;
-        lastReportMs = now - intervalMs; // force one health/telemetry sample after boot
+        lastSampleMs=qcConfig.mode==WaterQC::INSTANT?now-qc.sample(qcConfig,cfg.reportIntervalSec)*1000UL:now;
+        lastReportMs = qcConfig.mode==WaterQC::INSTANT?now-intervalMs:now; // start fresh composite window
         moduleInitialized = true;
 #if defined(RAK_4631)
         // AUTO detection may already own the sensor rail; never switch it off
@@ -1421,10 +1424,7 @@ int32_t DistanceSensorModule::runOnce()
     const uint32_t intervalMs=qc.sample(qcConfig,cfg.reportIntervalSec)*1000UL;
     if(now-lastSampleMs>=intervalMs&&!sampleBusy()){
         if(scheduleSample(SampleJob::SCHEDULED))lastSampleMs=now;
-        else if(now-lastReportMs>=qc.report(qcConfig,cfg.reportIntervalSec)*1000UL){
-            latestReading.status=DistanceReadStatus::NO_SENSOR;latestStageValid=false;
-            sendDistanceTelemetry();lastReportMs=now;
-        }
+        else {lastSampleMs=now;latestReading.status=DistanceReadStatus::NO_SENSOR;latestStageValid=false;completeQC(false,now);}
     }
     if(qcConfig.mode!=WaterQC::INSTANT&&!sampleBusy()&&now-lastReportMs>=qc.report(qcConfig,cfg.reportIntervalSec)*1000UL)reportQC(now,false);
 

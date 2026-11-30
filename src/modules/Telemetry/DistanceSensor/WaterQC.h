@@ -51,8 +51,10 @@ struct Engine{
   return false;
  }
  bool fail(const Settings&s,bool suspect){
-  if(missed<65535)++missed;stable=false;
-  if(s.mode==ADAPTIVE&&suspect){uncertain=true;if(state==NORMAL){state=WATCH;return true;}}return false;
+  if(missed<65535)++missed;
+  stable=false;
+  if(s.mode==ADAPTIVE&&suspect){uncertain=true;if(state==NORMAL){state=WATCH;return true;}}
+  return false;
  }
  bool accept(const Settings&s,Point v,bool cal,int32_t stage){
   State old=state;bool alarm=trigger(s,v.distance,v.ms,cal,stage);
