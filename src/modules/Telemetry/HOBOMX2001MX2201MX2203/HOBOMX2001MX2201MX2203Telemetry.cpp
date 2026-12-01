@@ -7,6 +7,7 @@
 
 #include "../../../mesh/generated/meshtastic/telemetry.pb.h"
 #include "FSCommon.h"
+#include "mesh/SeeedPrefsStorage.h"
 #include "MeshService.h"
 #include "NodeDB.h"
 #include "RTC.h"
@@ -368,6 +369,26 @@ void logLockTarget(const char *prefix)
     logMac(prefix, human);
 }
 
+#if defined(SEEED_PREFS_V7)
+// Caller holds spiLock. The legacy file is only a migration source.
+static size_t readHoboPreference(const char *path,uint8_t *record,size_t length) {
+    seeed_prefs::FlashStore store;
+    auto saved=seeed_prefs::load(store,path,length);
+    if(saved.valid) {
+        if(saved.size!=length)return 0;
+        memcpy(record,saved.bytes.get(),length);return length;
+    }
+    auto file=FSCom.open(path,FILE_O_READ);
+    if(!file)return 0;
+    size_t n=file.size()==length?file.read(record,length):0;
+    file.close();return n;
+}
+static bool saveHoboPreference(const char *path,const uint8_t *record,size_t length) {
+    seeed_prefs::FlashStore store;
+    return FSCom.mkdir("/prefs") && seeed_prefs::save(store,path,record,length,length);
+}
+#endif
+
 bool saveLoggerLock()
 {
     uint8_t record[12] = {'H', 'B', 'L', '1', 1, 0, 0, 0, 0, 0, 0, 0};
@@ -375,6 +396,9 @@ bool saveLoggerLock()
     record[11] = lockChecksum(record, 11);
 
     concurrency::LockGuard g(spiLock);
+#if defined(SEEED_PREFS_V7)
+    return saveHoboPreference(LOCK_FILE_PATH,record,sizeof(record));
+#else
     // Adafruit LittleFS FILE_O_WRITE appends. Remove the fixed-size record
     // first so a changed target replaces the old record instead of following it.
     FSCom.remove(LOCK_FILE_PATH);
@@ -394,15 +418,22 @@ bool saveLoggerLock()
     }
 
     return true;
+#endif
 }
 
-void clearLoggerLock()
+bool clearLoggerLock()
 {
+    concurrency::LockGuard g(spiLock);
+#if defined(SEEED_PREFS_V7)
+    uint8_t tombstone[12]={'H','B','L','1',0};
+    tombstone[11]=lockChecksum(tombstone,11);
+    if(!saveHoboPreference(LOCK_FILE_PATH,tombstone,sizeof(tombstone)))return false;
+#else
+    FSCom.remove(LOCK_FILE_PATH);
+#endif
     loggerLockEnabled = false;
     memset(lockedAddrRaw, 0, sizeof(lockedAddrRaw));
-
-    concurrency::LockGuard g(spiLock);
-    FSCom.remove(LOCK_FILE_PATH);
+    return true;
 }
 
 void loadLoggerLock()
@@ -415,13 +446,20 @@ void loadLoggerLock()
 
     {
         concurrency::LockGuard g(spiLock);
+#if defined(SEEED_PREFS_V7)
+        readLength=readHoboPreference(LOCK_FILE_PATH,record,sizeof(record));
+#else
         File file = FSCom.open(LOCK_FILE_PATH, FILE_O_READ);
         if (!file)
             return;
 
         readLength = file.read(record, sizeof(record));
         file.close();
+#endif
     }
+#if defined(SEEED_PREFS_V7)
+    if(readLength==sizeof(record)&&memcmp(record,"HBL1",4)==0&&record[4]==0&&record[11]==lockChecksum(record,11))return;
+#endif
 
     if (readLength != sizeof(record) || record[0] != 'H' || record[1] != 'B' || record[2] != 'L' || record[3] != '1' ||
         record[4] != 1 || record[11] != lockChecksum(record, 11)) {
@@ -438,11 +476,15 @@ void loadLoggerIdentity()
 {
     uint8_t record[12] = {};
     concurrency::LockGuard g(spiLock);
+#if defined(SEEED_PREFS_V7)
+    const size_t count=readHoboPreference(IDENTITY_FILE_PATH,record,sizeof(record));
+#else
     File file = FSCom.open(IDENTITY_FILE_PATH, FILE_O_READ);
     if (!file)
         return;
     const size_t count = file.read(record, sizeof(record));
     file.close();
+#endif
     if (count != sizeof(record) || memcmp(record, "HBI1", 4) != 0 || record[4] < 1 || record[4] > 4 ||
         record[11] != lockChecksum(record, 11))
         return;
@@ -462,6 +504,12 @@ void rememberLoggerIdentity()
     memcpy(&record[5], lastVerifiedAddr, 6);
     record[11] = lockChecksum(record, 11);
     concurrency::LockGuard g(spiLock);
+#if defined(SEEED_PREFS_V7)
+    if(!saveHoboPreference(IDENTITY_FILE_PATH,record,sizeof(record))) {
+        LOG_WARN("HOBO V7: identity save failed");
+        lastVerifiedType=LoggerType::UNSUPPORTED; // allow next confirmed read to retry
+    }
+#else
     // FILE_O_WRITE is append mode on nRF52 LittleFS. The loader reads the
     // first record, so explicitly replace it when a different logger verifies.
     FSCom.remove(IDENTITY_FILE_PATH);
@@ -475,6 +523,7 @@ void rememberLoggerIdentity()
     file.close();
     if (written != sizeof(record))
         LOG_WARN("HOBO v5: verified logger identity short write");
+#endif
 }
 
 // Separate CRC-checked configuration file; never touch the persistent
@@ -487,6 +536,9 @@ bool saveAutomaticBleResetMinutes(uint16_t minutes)
     record[7] = lockChecksum(record, 7);
 
     concurrency::LockGuard g(spiLock);
+#if defined(SEEED_PREFS_V7)
+    return saveHoboPreference(BLE_RECOVERY_FILE_PATH,record,sizeof(record));
+#else
     // LittleFS FILE_O_WRITE appends on nRF52. Replace the fixed record rather
     // than leaving an older interval at the front of the file.
     FSCom.remove(BLE_RECOVERY_FILE_PATH);
@@ -497,6 +549,7 @@ bool saveAutomaticBleResetMinutes(uint16_t minutes)
     file.flush();
     file.close();
     return written == sizeof(record);
+#endif
 }
 
 void loadAutomaticBleResetMinutes()
@@ -505,11 +558,15 @@ void loadAutomaticBleResetMinutes()
     size_t length = 0;
     {
         concurrency::LockGuard g(spiLock);
+#if defined(SEEED_PREFS_V7)
+        length=readHoboPreference(BLE_RECOVERY_FILE_PATH,record,sizeof(record));
+#else
         File file = FSCom.open(BLE_RECOVERY_FILE_PATH, FILE_O_READ);
         if (file) {
             length = file.read(record, sizeof(record));
             file.close();
         }
+#endif
     }
     if (length != sizeof(record) || memcmp(record, "HBR1", 4) != 0 || record[4] != 1 ||
         record[7] != lockChecksum(record, 7))
@@ -1407,12 +1464,15 @@ ProcessMessage HOBOMX2001MX2201MX2203TelemetryModule::handleReceived(const mesht
             return ProcessMessage::CONTINUE;
         }
 
+        uint8_t priorLock[6];
+        memcpy(priorLock,lockedAddrRaw,6);
+        const bool priorEnabled=loggerLockEnabled;
         memcpy(lockedAddrRaw, candidateAddrRaw, 6);
         loggerLockEnabled = true;
 
         if (!saveLoggerLock()) {
-            loggerLockEnabled = false;
-            memset(lockedAddrRaw, 0, sizeof(lockedAddrRaw));
+            loggerLockEnabled = priorEnabled;
+            memcpy(lockedAddrRaw,priorLock,6);
             sendTextReply(mp.from, mp.channel, "LOCK failed: could not save to flash");
             return ProcessMessage::CONTINUE;
         }
@@ -1426,7 +1486,10 @@ ProcessMessage HOBOMX2001MX2201MX2203TelemetryModule::handleReceived(const mesht
     }
 
     if (isCommand(mp.decoded.payload.bytes, mp.decoded.payload.size, "UNLOCK")) {
-        clearLoggerLock();
+        if (!clearLoggerLock()) {
+            sendTextReply(mp.from,mp.channel,"UNLOCK failed: flash write not verified; old lock retained");
+            return ProcessMessage::CONTINUE;
+        }
         sendTextReply(mp.from, mp.channel, "LOGGER UNLOCKED\nScanning any supported HOBO\nCurrent BLE link will be released");
 
         if (connected && connectionHandle != BLE_CONN_HANDLE_INVALID)
