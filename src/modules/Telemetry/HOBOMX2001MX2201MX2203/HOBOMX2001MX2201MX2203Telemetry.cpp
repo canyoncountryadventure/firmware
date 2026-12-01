@@ -260,6 +260,9 @@ void refreshDisconnectedScanner(bool fast)
 
 void serviceDisconnectedScanner(uint32_t now)
 {
+    // Keep the requested burst pending until the rejected link is gone.
+    if (connected || connecting || Bluefruit.Central.connected())
+        return;
     if (disconnectedSinceMs == 0)
         disconnectedSinceMs = now;
 
@@ -963,6 +966,22 @@ void scanCallback(ble_gap_evt_adv_report_t *report)
 
 void connectCallback(uint16_t connHandle)
 {
+    // Match the scanner's single saved MAC before adopting a BLE connection.
+    if (connected) {
+        if (connHandle != connectionHandle)
+            Bluefruit.disconnect(connHandle);
+        return;
+    }
+    if (!connecting || !Bluefruit.Central.connected(connHandle) ||
+        (loggerLockEnabled && memcmp(candidateAddrRaw, lockedAddrRaw, 6) != 0)) {
+        noteBleFailure("connection target mismatch or stale callback");
+        connecting = false;
+        connectAttemptStartedMs = 0;
+        disconnectedSinceMs = millis();
+        requestHighDutyScanBurst();
+        Bluefruit.disconnect(connHandle);
+        return;
+    }
     connecting = false;
     connectAttemptStartedMs = 0;
     connected = true;
@@ -1055,7 +1074,9 @@ void connectCallback(uint16_t connHandle)
 
 void disconnectCallback(uint16_t connHandle, uint8_t reason)
 {
-    (void)connHandle;
+    // Unadopted/stale handles must not reset the current logger state.
+    if (connHandle != connectionHandle)
+        return;
 
     LOG_WARN("HOBO universal: disconnected reason=0x%02X", reason);
 

@@ -2,6 +2,14 @@
 
 **Target:** Seeed XIAO nRF52840 + Wio-SX1262 (Chew can) (`seeed_xiao_nrf52840_kit`). **Scope:** HOBO BLE logger firmware only. No ultrasonic/water-distance drivers or configuration added. Meshtastic baseline 2.7.26. Previous branches retained. Release candidate until hardware, automatic reporting and gateway acceptance are verified.
 
+## December 1 MAC callback correction (R2)
+
+Water Distance V11's dual-logger bug was a secondary MX2501 callback incorrectly checked against the primary MX2001 MAC. This HOBO-only branch supports one connected logger at a time; the saved lock is model-independent. Scanner and callback now both check that same target, rejected attempts release their state and request a new bounded acquisition, and unrelated callbacks cannot clear an adopted link. No dual-slot behavior or distance code imported.
+
+If replacing an MX2001 with an MX2501 on a previously locked radio, send `UNLOCK`, isolate the new logger, use `LOGGER` to confirm MX2501 and its MAC, then `LOCK` and `READ`. Upgrading does not automatically erase a legitimate old lock. If both loggers need concurrent monitoring on one radio, use the dedicated dual-logger water-distance branch instead; this build does not rotate between two MACs.
+
+The actual callback admission prefix is compiled and tested against mocked BLE hardware for four distinct MACs, mismatches, unlocked discovery, expired attempts and stale handles. Hardware testing remains required. The download filenames stay the same; the corrected manifest must contain `MAC_CALLBACK_FIX=R2` and match the latest correction commit. Do not flash an older package lacking this marker.
+
 ## Supported loggers
 
 | Model | Manual READ | Automatic report on new logger record |
