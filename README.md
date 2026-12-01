@@ -2,6 +2,10 @@
 
 **Experimental RAK4631 / RAK19007 upgrade based on V10 rolling averaging.** No production radio flashed. V10 ultrasonic module, drivers, calibration storage, QC, automatic aggregation, rolling DM averaging, flood logic and RF routing unchanged. Existing V10 single-HOBO lock remains the primary; secondary is opt-in. V11 adds time-shared BLE connections for MX2001 and MX2501, not simultaneous links.
 
+## V11 connection handover correction — December 1, 2026
+
+Initial physical dual-logger test saved both assignments and read MX2001, but the MX2501 pointer remained zero and targeted reads timed out. Source audit found the scanner selected the secondary address correctly while the connection callback still compared against the primary address. Corrected the callback to use the active slot's address and release rejected attempt state. The actual callback regression harness now checks acceptance of the secondary and rejection of the primary while the secondary is selected. Dual LOGGER/AUTO STATUS includes link:0/1; active identifies the selected slot, not proof of connection. Upgrade only after CI verifies the corrected artifact, then repeat both manual and automatic reads. Both lock files and ultrasonic logic are unchanged. Physical verification pending.
+
 ## Install and downloads
 
 Use only after green [V11 CI](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_rak_water_v11.yml) and publication. App-only update, no erase. Verify VERSION reports V11 and the source SHA. 
