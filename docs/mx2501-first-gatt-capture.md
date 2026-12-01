@@ -20,3 +20,19 @@ The pH candidate is slightly below 4.00 and should not be rounded or clipped int
 Earlier connections terminated by peer (status 19) roughly 60 seconds after connection when idle. Final connection ended 12:06:48.965, about 60.45 seconds after NEWREAD64. The write failure at 12:04:38.986 occurred after a prior disconnect at 12:04:36.081; not evidence of command rejection.
 
 Next: reconnect, subscribe, INIT, request STATUS (01 01 08 04 05 00 00 00 00 00 00); capture two complete responses separated by at least 20 seconds. Compare readings with HOBOconnect. No production code modified.
+
+
+## HOBOconnect reference and STATUS capture
+
+HOBOconnect scanner screenshot at 12:08 identifies MX2501 serial 22529583, logging, pH 4.00, 69.73 F, 161.96 mV. Earlier 12:05 decoded GATT read: pH 3.9963715 (rounds to 4.00), 67.20 F, 161.55 mV. Non-simultaneous comparison; not a temperature/voltage accuracy validation.
+
+STATUS command: 01 01 08 04 05 00 00 00 00 00 00
+
+12:11:17.314 fragment 1: 01 02 04 05 00 04 05 32 00 00 10 A9 00 14 00 00 00 00 00 00
+12:11:17.315 fragment 2: 02 0E 00 26 00 00 10 00 03 FF FF FF FF 00 00 00 00 00 00 00
+12:11:39.544 fragment 1: 01 02 04 05 00 04 05 32 00 00 10 AD 00 14 00 00 00 00 00 00
+12:11:39.544 fragment 2: 02 0E 00 26 00 00 10 00 03 FF FF FF FF 00 00 00 00 00 00 00
+
+First-fragment offsets 8–11 BE pointer (4265 -> 4269) and 12–13 BE interval (20 s) exactly match the existing RAK-HOBO-Safe-v5 notifyCallback STATUS parser. Delta +4 in 22.230 seconds consistent with one record; confirm stride over more intervals if needed. Existing scheduler compares pointer changes, not a fixed stride. Byte 7 status 0x32 unchanged; second-fragment semantics not decoded and not required by existing pointer parser.
+
+Next: obtain another paired NEWREAD64 and near-simultaneous app reference at a different pH, then implement isolated model identification and two-fragment parser with timeout/reset and regression fixtures before field testing. No production firmware changed.
