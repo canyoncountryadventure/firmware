@@ -114,6 +114,7 @@ class DistanceSensorModule : public SinglePortModule, private concurrency::OSThr
     bool calibrateStage(int32_t knownStageMm, uint32_t requester, uint8_t channel);
     void replyStatus(uint32_t requester, uint8_t channel, bool refreshReading);
     void replyRead(uint32_t requester, uint8_t channel, bool rawOnly);
+    bool replyRolling(uint32_t requester, uint8_t channel);
     void replySensor(uint32_t requester, uint8_t channel);
     void replyCalibration(uint32_t requester, uint8_t channel);
     void replyVerify(uint32_t requester, uint8_t channel, uint32_t median, uint32_t minMm, uint32_t maxMm);

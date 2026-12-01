@@ -37,12 +37,36 @@ struct Gate{
  }
 };
 struct Point{uint32_t ms,utc,distance;uint16_t spread,mad;};
+// DM history is independent of the AUTO window.
+struct Rolling {
+ Point p[180]={}; uint16_t count=0,head=0; bool blocked=false;
+ void clear(){count=head=0;blocked=false;}
+ void add(Point v){p[head]=v;head=(head+1)%180;if(count<180)++count;blocked=false;}
+ struct Summary {uint32_t distance=0,ageMs=0;uint16_t count=0,spread=0,mad=0;};
+ Summary read(uint32_t now,uint32_t sampleMs,uint32_t windowMs,uint16_t limit,bool latestOnly) const {
+  Summary out{};
+  if(blocked||!count||!sampleMs||!windowMs||!limit)return out;
+  const uint32_t age=now-p[(head+179)%180].ms;
+  if(age>=0x80000000UL||age>sampleMs+60000UL||age>=windowMs)return out;
+  uint64_t sum=0;out.ageMs=age;
+  for(uint16_t i=0;i<count&&out.count<limit;++i){
+   const Point &v=p[(head+179-i)%180];const uint32_t a=now-v.ms;
+   if(a>=0x80000000UL||a>=windowMs)break;
+   sum+=v.distance;++out.count;
+   out.spread=std::max(out.spread,v.spread);out.mad=std::max(out.mad,v.mad);
+   if(latestOnly)break;
+  }
+  if(out.count)out.distance=uint32_t((sum+out.count/2)/out.count);
+  return out;
+ }
+};
 struct Engine{
  State state=NORMAL;bool baseline=false,uncertain=false,event=false,stable=false;
  uint32_t last=0,lastMs=0,pre=0,peak=0,peakUtc=0,stableMs=0;
+ Rolling dm;
  Point p[180]={},history[32]={};uint16_t count=0,missed=0;uint8_t hn=0,head=0;
  void clearWindow(){count=missed=0;}
- void reset(){state=NORMAL;baseline=uncertain=event=stable=false;hn=head=0;clearWindow();}
+ void reset(){state=NORMAL;baseline=uncertain=event=stable=false;hn=head=0;clearWindow();dm.clear();}
  uint32_t sample(const Settings&s,uint32_t legacy)const{
   switch(s.mode){case INSTANT:return legacy;case MEDIAN15:return 300;case MEDIAN30:return 600;case MEDIAN60:return 900;default:return state==NORMAL?s.sample:state==RECOVERY?s.recoverySample:s.floodSample;}
  }

@@ -1,5 +1,27 @@
-# RAK Water Distance + HOBO V9
+# RAK Water Distance + HOBO V10
 
+**RAK4631 / RAK19007. V10 adds rolling DM aggregation to the V9 scheduler base. Field validation pending.** Flash only verified V10 CI artifacts. V7–V9 remain unchanged.
+
+## V10 rolling WATER READ
+- Scheduled bursts retain existing QC and AUTO aggregation (`AGG MEAN` or `AGG MEDIAN`).
+- Independent volatile 180-point ring retains accepted burst medians after AUTO clears its own window. In normal mode `WATER READ` returns the arithmetic mean of up to the report/sample ratio, within the configured report interval. Five-minute sampling and hourly reporting means up to 12. Fresh cached reads do not energize the sensor.
+- Empty/stale/failed cache: one fresh QC-checked burst, return its median and seed only the DM ring. Failure returns no invented stage. One to eleven available bursts yield a partial mean; twelve yield the full mean. A busy sensor may return busy; retry after the current job.
+- Flood/WATCH/recovery/INSTANT: newest recent accepted burst, not a long mean. Uncertainty bypasses cached data for fresh QC. Transitions, sensor reinitialization, recalibration, timing/QC changes and reboot discard history. A failed scheduled measurement blocks reuse until a good burst. Monotonic timestamps protect against clock rollover.
+- `WATER RAW` remains a fresh diagnostic; `WATER VERIFY`, `WATER TELEMETRY NOW`, bare HOBO `READ`, calibration and radio settings retain their prior behavior.
+- Heltec's existing text fields remain compatible. `Bursts:N Mean/Latest Age:Ns` or `Bursts:1 Fresh` appears in the DM; existing gateway does not store that suffix in the dashboard. Cached spread/MAD are maximum within-burst values.
+- Pack Creek: `SAMPLES 20`, `MODE ADAPTIVE` (only if needed), `ADAPT SAMPLE 5MIN`, `ADAPT REPORT 1HR`, `AGG MEAN`, `ADAPT STATUS`, `WATER READ`. Compare DM and AUTO separately since rolling and fixed windows need not align. Smoothing does not guarantee bias removal.
+- Validate reboot, partial/full buffer, AUTO clearing, stale or rejected bursts, flood, raw diagnostics, gateway ingest and HOBO reference in the field.
+
+## V10 downloads (after green CI and publication)
+- [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-Water-Distance-HOBO-v10/downloads/RAK-HOBO-v10/field-rak-water-hobo-v10-unified.uf2)
+- [BLE DFU OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-Water-Distance-HOBO-v10/downloads/RAK-HOBO-v10/field-rak-water-hobo-v10-unified-OTA.zip)
+- [Dated files and SHA256](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v10/downloads/RAK-HOBO-v10)
+- [V10 CI](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_rak_water_v10.yml?query=branch%3ARAK-Water-Distance-HOBO-v10)
+- [Verified V9 rollback](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v9)
+
+A 404 means not published. Inherited V9 binaries are not V10. App-only update preserves configuration. Confirm VERSION after flashing. No radio has been flashed by this source change.
+
+## Inherited V9 documentation (historical)
 **Published adaptive water monitoring firmware, RAK4631 / RAK19007. Initial DYP-A08 bench deployment November 30, 2026; field validation ongoing.** Only flash verified CI artifacts. V7 and V8 are unchanged. No temperature compensation changes.
 
 ## V9 scheduler correction — November 30, 2026
@@ -10,7 +32,7 @@ The correction refreshes the clock after sampling and reinitialization, uses wra
 
 **Flash gate:** the generic download filenames may still point to the original V9 until this correction's CI build and publication succeed. Do not flash them as corrected until the dated artifact matches the scheduler-fix commit and the build is green. Use the application-only UF2 or OTA ZIP; retain calibration and configuration. Verify VERSION/source SHA, WATER CAL STATUS, ADAPT STATUS, QC STATUS and subsequent scheduled reports. At Pack Creek, check that valid hourly SEN0313 reports are no longer followed by empty invalid packets; confirm at least two normal report cycles and that genuine invalid readings remain visible. No database or gateway changes are required for the firmware correction itself.
 
-## Downloads
+## V9 rollback downloads (historical)
 - [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-Water-Distance-HOBO-v9/downloads/RAK-HOBO-v9/field-rak-water-hobo-v9-unified.uf2)
 - [BLE DFU OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-Water-Distance-HOBO-v9/downloads/RAK-HOBO-v9/field-rak-water-hobo-v9-unified-OTA.zip)
 - [Checksums and dated files](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v9/downloads/RAK-HOBO-v9)
@@ -56,7 +78,7 @@ Use ADAPTIVE for stream monitoring where event response matters; use fixed MEDIA
 Adaptive flood 5 min sample / 5 min report; recovery 5 min sample / 15 min report; 30 min quiet hold. Triggers 50 mm consecutive rise, 100 mm cumulative rise within 30 min or configured absolute stage. Shorter distance means rising water. Confirm suspect changes; failed suspected flood enters WATCH and samples faster, sends invalid telemetry. Clear within 20 mm of pre-event distance or configured calibrated stage. Renewed rise/high water returns to FLOOD. Baseline needed for rate triggers. Manual FLOOD ON / FLOOD AUTO. 15-min detection can miss rapid events, adjust before storms.
 
 ## Quality control
-3–20 fresh samples, twice count max attempts per burst. Median, spread and MAD. Retry after 5 sec if spread >50 mm, MAD >10 mm, insufficient samples, or >50 mm jump from accepted automatic baseline. Maximum three bursts; confirmed clean coherent rise or agreeing repeat accepted. Calibration stricter (spread <=20 mm). Failed verification invalid, no fabricated stage. Spread 21–50 mm questionable. QC STATUS exposes counts and last burst spread/MAD. Normal composites need >=50% expected accepted bursts except transitions. Manual reads do not enter window. Flood thresholds are provisional; field validation mandatory.
+3–20 fresh samples, twice count max attempts per burst. Median, spread and MAD. Retry after 5 sec if spread >50 mm, MAD >10 mm, insufficient samples, or >50 mm jump from accepted automatic baseline. Maximum three bursts; confirmed clean coherent rise or agreeing repeat accepted. Calibration stricter (spread <=20 mm). Failed verification invalid, no fabricated stage. Spread 21–50 mm questionable. QC STATUS exposes counts and last burst spread/MAD. Normal composites need >=50% expected accepted bursts except transitions. Manual reads do not enter the AUTO window; V10 fresh fallback seeds only independent DM history. Flood thresholds are provisional; field validation mandatory.
 
 ## Read-only statistics
 

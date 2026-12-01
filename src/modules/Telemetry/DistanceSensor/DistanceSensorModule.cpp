@@ -349,6 +349,7 @@ bool DistanceSensorModule::autoDetectSensor()
 
 bool DistanceSensorModule::configureSensor(DistanceSensorType requested, bool persistSelection)
 {
+    { concurrency::LockGuard guard(&sampleLock); qc.dm.clear(); }
     lastSensorAttemptMs = millis();
     activeDriver = nullptr;
     activeType = DistanceSensorType::NONE;
@@ -623,6 +624,13 @@ void DistanceSensorModule::serviceSample(uint32_t now)
         replyStatus(requester, channel, false);
         break;
     case SampleJob::READ:
+        // Fresh fallback seeds only DM history, never the AUTO window.
+        if (!rejected && enough)
+            qc.dm.add({millis(), 0, latestReading.distanceMm, uint16_t(latestSampleSpreadMm), uint16_t(qcMad)});
+        else
+            qc.dm.blocked=true;
+        replyRead(requester, channel, false);
+        break;
     case SampleJob::RAW:
         replyRead(requester, channel, completed == SampleJob::RAW);
         break;
@@ -822,7 +830,42 @@ void DistanceSensorModule::replyRead(uint32_t requester, uint8_t channel, bool r
     const size_t used = strlen(reply);
     snprintf(reply + used, sizeof(reply) - used, "\nSamples:%u Spread:%lumm MAD:%lumm QC:%s", latestSampleCount,
              static_cast<unsigned long>(latestSampleSpreadMm), static_cast<unsigned long>(qcMad), r.valid()?(latestSampleSpreadMm<=20?"GOOD":"QUESTIONABLE"):"INVALID");
+    if (!rawOnly) {
+        const size_t n=strlen(reply);
+        snprintf(reply+n,sizeof(reply)-n,"\nBursts:1 Fresh");
+    }
     sendTextReply(requester, channel, reply);
+}
+
+bool DistanceSensorModule::replyRolling(uint32_t requester, uint8_t channel)
+{
+    concurrency::LockGuard guard(&sampleLock);
+    if (!qcReady || !moduleInitialized || !activeDriver || qc.uncertain)
+        return false;
+    const uint32_t sample=qc.sample(qcConfig,cfg.reportIntervalSec);
+    const uint32_t report=qc.report(qcConfig,cfg.reportIntervalSec);
+    if(!sample || !report)return false;
+    const bool latestOnly=qcConfig.mode==WaterQC::INSTANT||qc.state!=WaterQC::NORMAL||qcConfig.force;
+    const auto v=qc.dm.read(millis(),sample*1000UL,report*1000UL,
+                            uint16_t(std::min<uint32_t>(180,report/sample)),latestOnly);
+    if(!v.count)return false;
+    // Preserve the existing Heltec text-parser contract and leave AUTO state alone.
+    char reply[210]={};
+    if(cfg.flags&FLAG_CALIBRATED){
+        const int32_t stage=cfg.stageReferenceMm-static_cast<int32_t>(v.distance);
+        snprintf(reply,sizeof(reply),"WATER READ\nRaw: %.3f ft (%lumm)\nStage: %.3f ft (%.1f cm)",
+                 v.distance/304.8f,(unsigned long)v.distance,stage/304.8f,stage/10.0f);
+    }else{
+        snprintf(reply,sizeof(reply),"WATER READ\nRaw: %.3f ft (%lumm)\nStage: NOT CALIBRATED",
+                 v.distance/304.8f,(unsigned long)v.distance);
+    }
+    const size_t n=strlen(reply);
+    snprintf(reply+n,sizeof(reply)-n,
+             "\nSamples:%u Spread:%umm MAD:%umm QC:%s\nBursts:%u %s Age:%lus",
+             unsigned(targetSamples()),unsigned(v.spread),unsigned(v.mad),v.spread<=20?"GOOD":"QUESTIONABLE",
+             unsigned(v.count),latestOnly?"Latest":"Mean",(unsigned long)(v.ageMs/1000UL));
+    sendTextReply(requester,channel,reply);
+    return true;
 }
 
 void DistanceSensorModule::replySensor(uint32_t requester, uint8_t channel)
@@ -1056,6 +1099,7 @@ ProcessMessage DistanceSensorModule::handleReceived(const meshtastic_MeshPacket 
             cfg.reserved0 = previous;
             sendTextReply(mp.from, mp.channel, "SAMPLES failed to save; unchanged");
         } else {
+            qc.dm.clear();
             char reply[90] = {};
             snprintf(reply, sizeof(reply), "SAMPLES SAVED: %ld fresh readings, max %ld attempts; survives reboot",
                      requested, requested * 2L);
@@ -1149,6 +1193,8 @@ ProcessMessage DistanceSensorModule::handleReceived(const meshtastic_MeshPacket 
     }
 
     if (strcmp(command, "READ") == 0) {
+        if (replyRolling(mp.from, mp.channel))
+            return ProcessMessage::CONTINUE;
         if (!scheduleSample(SampleJob::READ, mp.from, mp.channel))
             sendTextReply(mp.from, mp.channel, "WATER BUSY: sensor unavailable or measurement in progress");
         return ProcessMessage::CONTINUE;
@@ -1175,7 +1221,7 @@ ProcessMessage DistanceSensorModule::handleReceived(const meshtastic_MeshPacket 
                 cfg.reportIntervalSec = previous;
                 sendTextReply(mp.from, mp.channel, "INTERVAL failed: persistent save verification failed");
             } else {
-                if(qcConfig.mode==WaterQC::INSTANT)lastSampleMs=lastReportMs=millis();
+                if(qcConfig.mode==WaterQC::INSTANT){qc.dm.clear();lastSampleMs=lastReportMs=millis();}
                 char reply[100] = {};
                 snprintf(reply, sizeof(reply), "INTERVAL saved:%lu sec", static_cast<unsigned long>(seconds));
                 sendTextReply(mp.from, mp.channel, reply);
@@ -1245,6 +1291,7 @@ ProcessMessage DistanceSensorModule::handleReceived(const meshtastic_MeshPacket 
             cfg = previous;
             sendTextReply(mp.from, mp.channel, "CAL RESET failed: persistent save verification failed");
         } else {
+            qc.dm.clear();
             sendTextReply(mp.from, mp.channel,
                           "CAL RESET complete. Sensor/interval preserved; "
                           "calibration cleared.");
@@ -1345,15 +1392,20 @@ bool DistanceSensorModule::qcCommand(const char*c,uint32_t to,uint8_t ch){
  }
  if(!found||!WaterQC::valid(qcConfig)){qcConfig=old;sendTextReply(to,ch,"Invalid setting: sample >=60s; report exact multiple of sample <=3h; ADAPT HELP");return true;}
  if(!saveQC()){qcConfig=old;sendTextReply(to,ch,"Save failed; unchanged");return true;}
+ if(strcmp(c,"AGG MEAN")&&strcmp(c,"AGG MEDIAN")&&strcmp(c,"ADAPT EXTENDED ON")&&strcmp(c,"ADAPT EXTENDED OFF"))qc.dm.clear();
  if(reset){qc.reset();lastSampleMs=lastReportMs=millis();}
  if(qcConfig.force)lastSampleMs=millis()-qc.sample(qcConfig,cfg.reportIntervalSec)*1000UL;
  sendTextReply(to,ch,"Setting saved; calibration unchanged. ADAPT STATUS");return true;
 }
 void DistanceSensorModule::completeQC(bool ok,uint32_t now){
- if(qcConfig.mode==WaterQC::INSTANT){if(ok){qc.baseline=true;qc.last=latestReading.distanceMm;qc.lastMs=now;}sendDistanceTelemetry();lastReportMs=now;return;}
+ if(qcConfig.mode==WaterQC::INSTANT){
+  if(ok){qc.baseline=true;qc.last=latestReading.distanceMm;qc.lastMs=now;qc.dm.add({now,getValidTime(RTCQualityDevice),latestReading.distanceMm,uint16_t(latestSampleSpreadMm),uint16_t(qcMad)});}
+  else qc.dm.blocked=true;
+  sendDistanceTelemetry();lastReportMs=now;return;
+ }
  bool changed=false;
- if(ok){WaterQC::Point p{now,getValidTime(RTCQualityDevice),latestReading.distanceMm,uint16_t(std::min<uint32_t>(latestSampleSpreadMm,65535)),uint16_t(std::min<uint32_t>(qcMad,65535))};changed=qc.accept(qcConfig,p,latestStageValid,latestStageMm);}
- else changed=qc.fail(qcConfig,qcSuspect||qc.state==WaterQC::FLOOD||qc.state==WaterQC::WATCH);
+ if(ok){WaterQC::Point p{now,getValidTime(RTCQualityDevice),latestReading.distanceMm,uint16_t(std::min<uint32_t>(latestSampleSpreadMm,65535)),uint16_t(std::min<uint32_t>(qcMad,65535))};changed=qc.accept(qcConfig,p,latestStageValid,latestStageMm);if(changed)qc.dm.clear();qc.dm.add(p);}
+ else {qc.dm.blocked=true;changed=qc.fail(qcConfig,qcSuspect||qc.state==WaterQC::FLOOD||qc.state==WaterQC::WATCH);if(changed){qc.dm.clear();qc.dm.blocked=true;}}
  if(changed||(!ok&&qc.uncertain)||WaterQC::elapsedDue(now,lastReportMs,qc.report(qcConfig,cfg.reportIntervalSec)*1000UL))reportQC(now,changed||!ok);
 }
 bool DistanceSensorModule::reportQC(uint32_t now,bool immediate){

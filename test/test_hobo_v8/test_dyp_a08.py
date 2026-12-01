@@ -11,7 +11,7 @@ variant = (root / "variants/nrf52840/rak4631/platformio.ini").read_text()
 firmware_label = (root / "src/modules/Telemetry/HOBOSelfRecovery/HOBOSelfRecovery.cpp").read_text()
 
 assert "[env:rak4631_water_unified_v8]" in variant
-assert 'FIRMWARE_LABEL[] = "RAK WATER DISTANCE + HOBO V9"' in firmware_label
+assert 'FIRMWARE_LABEL[] = "RAK WATER DISTANCE + HOBO V10"' in firmware_label
 assert "DYP_A08_CONTROLLED = 6" in (root / "src/modules/Telemetry/DistanceSensor/DistanceSensorDriver.h").read_text()
 assert "DYPA08ControlledDistanceDriver a08Driver;" in head
 assert "requested = DistanceSensorType::DYP_A08_CONTROLLED;" in module
