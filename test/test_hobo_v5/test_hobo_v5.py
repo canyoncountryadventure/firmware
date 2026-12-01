@@ -115,7 +115,7 @@ methods = "\n".join(
         "const char *loggerTypeName(LoggerType type)",
     ]
 )
-logger_start = source.index("char reply[220]", source.index('"LOGGER"'))
+logger_start = source.index("char reply[220] = {};", source.index('"LOGGER"'))
 logger_body = source[logger_start : source.index("sendTextReply(mp.from", logger_start)]
 lifecycle_start = source.index(
     "    if (setupInProgress || recoveryPending)", source.index("int32_t HOBOMX")
@@ -265,6 +265,7 @@ with tempfile.TemporaryDirectory() as directory:
     cpp = Path(directory) / "faults.cpp"
     cpp.write_text(
         prelude
+        + '\n#include "MX2501Codec.h"\n#include "HoboDualSchedule.h"\n'
         + globals_text
         + uuid_text
         + candidate_struct
@@ -278,6 +279,7 @@ with tempfile.TemporaryDirectory() as directory:
         [
             "g++",
             "-std=c++17",
+            "-I", str(root / "src/modules/Telemetry/HOBOMX2001MX2201MX2203"),
             "-Wall",
             "-Wextra",
             "-Werror",
