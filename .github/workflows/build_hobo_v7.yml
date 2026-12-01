@@ -31,6 +31,7 @@ jobs:
           g++ -std=c++11 -Wall -Wextra -Werror test/test_mx2501_codec.cpp -o /tmp/test_mx2501
           /tmp/test_mx2501
           python3 test/test_hobo_four_models.py
+          python3 test/test_hobo_safe_callback.py
 
       - name: Build RAK4631 / RAK19007
         uses: meshtastic/gh-action-firmware@39d0ffe8e0708beb3fb7b66f4c91aa941dc9764e
@@ -55,6 +56,7 @@ jobs:
             echo "TARGET=RAK-HOBO-Safe-v7"
             echo "ENV=rak4631"
             echo "COMMIT=$GITHUB_SHA"
+            echo "MAC_CALLBACK_FIX=R2"
             echo "HOBO_STATUS_POLL=30sec (MX2501 short intervals use half interval)"
             echo "DRONE_IMAGE=Build separately on Remote-Drone-Flashing-v2"
             sha256sum export/RAK-HOBO-Safe-v7-2026-12-01.uf2 export/RAK-HOBO-Safe-v7-2026-12-01-OTA.zip

@@ -1099,8 +1099,21 @@ void connectCallback(uint16_t connHandle)
     struct SetupGuard {
         ~SetupGuard() { setupInProgress = false; }
     } setupGuard;
+    // One saved address, independent of logger model. Never adopt a stale
+    // callback or leave an unadopted connection attempt wedged.
+    if (connected) {
+        if (connHandle != connectionHandle)
+            Bluefruit.disconnect(connHandle);
+        return;
+    }
     if (!connecting || recoveryPending || !Bluefruit.Central.connected(connHandle) ||
         (loggerLockEnabled && memcmp(candidateAddrRaw, lockedAddrRaw, 6) != 0)) {
+        snprintf(lastBleFailure, sizeof(lastBleFailure), "connection target mismatch or stale callback");
+        connecting = false;
+        connectAttemptStartedMs = 0;
+        connectTimedOut = false;
+        requestHighDutyScanBurst();
+        scanRetryDueMs = millis() + SCAN_RETRY_MS;
         Bluefruit.disconnect(connHandle);
         return;
     }
