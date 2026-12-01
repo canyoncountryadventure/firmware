@@ -46,3 +46,8 @@ Next: obtain another paired NEWREAD64 and near-simultaneous app reference at a d
 12:14:24.501 fragment 2: 02 04 00 00 01 D8 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 
 Using existing candidate offsets: raw temperature 2196 => 21.4134457114 C / 70.5442022805 F; voltage raw 43054 => 160.7236548967 mV; pH float 4.0306777954. Fourth word 0x000001D8 (472), compared with 0x000000D8 (216) previously. Low byte D8 unchanged; upper byte changed. Do not interpret full word as battery percentage or voltage; potentially packed status flags, conversion unverified. Require near-simultaneous reference and second pH range before production acceptance.
+
+
+## Near-time HOBOconnect comparison
+
+12:15 HOBOconnect screenshot (serial 22529583, logging): pH 4.03, 70.47 F, 160.57 mV. Compare 12:14:24.500 GATT decoded pH 4.0306777954, 70.5442022805 F, 160.7236548967 mV. Displayed pH agrees; absolute differences 0.0742 F (0.0412 C) and 0.1537 mV. Measurements are separated in time and do not establish absolute sensor accuracy, but support the channel layout and recovered default transfer equations near pH 4. No empirical correction justified. Further pH range/temperature and firmware bench testing remain necessary. Fourth-channel conversion remains unverified.
