@@ -1052,8 +1052,15 @@ void connectCallback(uint16_t connHandle)
         ~SetupGuard() { setupInProgress = false; }
     } setupGuard;
     if (!connecting || recoveryPending || !Bluefruit.Central.connected(connHandle) ||
-        (loggerLockEnabled && memcmp(candidateAddrRaw, lockedAddrRaw, 6) != 0)) {
+        (loggerLockEnabled && memcmp(candidateAddrRaw, (secondaryLocked && activeSlot == 1) ? secondaryAddr : lockedAddrRaw, 6) != 0)) {
+        snprintf(lastBleFailure, sizeof(lastBleFailure), "connection target mismatch");
         Bluefruit.disconnect(connHandle);
+        // Rejected connection was never adopted; its disconnect callback will
+        // ignore it, so explicitly release the connection-attempt state.
+        connecting = false;
+        connectAttemptStartedMs = 0;
+        scanRestartRequested = true;
+        scanRetryDueMs = millis() + SCAN_RETRY_MS;
         return;
     }
     connectionHandle = connHandle;
@@ -1485,7 +1492,7 @@ ProcessMessage HOBOMX2001MX2201MX2203TelemetryModule::handleReceived(const mesht
     if (secondaryLocked && (isCommand(mp.decoded.payload.bytes, mp.decoded.payload.size, "LOGGER") || isCommand(mp.decoded.payload.bytes, mp.decoded.payload.size, "AUTO STATUS"))) {
         uint8_t a[6], b[6]; makeHumanMac(lockedAddrRaw,a); makeHumanMac(secondaryAddr,b);
         char reply[220];
-        snprintf(reply,sizeof(reply),"DUAL active:%s\nMX2001 %02X:%02X:%02X:%02X:%02X:%02X I:%us TX:%lu P:%lu\nMX2501 %02X:%02X:%02X:%02X:%02X:%02X I:%us TX:%lu P:%lu",activeSlot?"MX2501":"MX2001",a[0],a[1],a[2],a[3],a[4],a[5],dualSlots[0].interval,(unsigned long)dualSlots[0].count,(unsigned long)dualSlots[0].pointer,b[0],b[1],b[2],b[3],b[4],b[5],dualSlots[1].interval,(unsigned long)dualSlots[1].count,(unsigned long)dualSlots[1].pointer);
+        snprintf(reply,sizeof(reply),"DUAL active:%s link:%u\nMX2001 %02X:%02X:%02X:%02X:%02X:%02X I:%us TX:%lu P:%lu\nMX2501 %02X:%02X:%02X:%02X:%02X:%02X I:%us TX:%lu P:%lu",activeSlot?"MX2501":"MX2001",connected?1U:0U,a[0],a[1],a[2],a[3],a[4],a[5],dualSlots[0].interval,(unsigned long)dualSlots[0].count,(unsigned long)dualSlots[0].pointer,b[0],b[1],b[2],b[3],b[4],b[5],dualSlots[1].interval,(unsigned long)dualSlots[1].count,(unsigned long)dualSlots[1].pointer);
         sendTextReply(mp.from,mp.channel,reply); return ProcessMessage::CONTINUE;
     }
     if (isCommand(mp.decoded.payload.bytes, mp.decoded.payload.size, "LOGGER")) {
