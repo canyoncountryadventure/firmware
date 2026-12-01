@@ -5,6 +5,19 @@ import json
 import math
 import struct
 
+def temperature_c(raw):
+    # TempSensor3E / Sensor.TempC: SDK default 10k series resistor,
+    # infinite parallel resistance. Half-count correction; log10 polynomial.
+    if not 0 <= raw < 4095:
+        raise ValueError("temperature ADC outside default transfer domain")
+    x = raw + 0.5
+    l = math.log10(10000.0 * x / (4096.0 - x))
+    return 560.112 - 267.344*l + 51.576*l**2 - 5.539*l**3 + 0.24814*l**4
+
+def electrode_mv(raw):
+    # MVSensor3F.Xfer: SDK constructor constants.
+    return (raw - 32768.0) * 2.048 / 4.0 / (2**15 - 1) * 1000.0
+
 def decode(data):
     """Accept manufacturer data with company ID C5 00, or its 19-byte value."""
     if len(data) == 19:
@@ -12,7 +25,7 @@ def decode(data):
     if len(data) != 21 or data[:3] != b"\xc5\x00\x0b" or data[7:9] != b"\x00\x25":
         raise ValueError("not the observed MX2501 advertisement layout")
     t_raw, mv_raw, ph = struct.unpack_from("<HHf", data, 12)
-    usable = data[11] == 0x32 and t_raw != 4094 and mv_raw != 0 and math.isfinite(ph) and 2 <= ph <= 12
+    usable = data[11] == 0x32 and 0 <= t_raw < 4094 and mv_raw != 0 and math.isfinite(ph) and 2 <= ph <= 12
     return {
         "model_candidate": "MX2501",
         "status_hex": data[9:12].hex(),
@@ -20,10 +33,10 @@ def decode(data):
         "electrode_raw": mv_raw,
         "battery_raw": data[20],
         "ph_candidate": ph if usable else None,
-        "temperature_c_estimate": -0.02541008336 * t_raw + 77.36404759 if usable else None,
-        "electrode_mv_estimate": 0.0156205128837 * mv_raw - 511.890058384 if usable else None,
+        "temperature_c_sdk_default": temperature_c(t_raw) if usable else None,
+        "electrode_mv_sdk": electrode_mv(mv_raw) if usable else None,
         "production_validated": False,
-        "note": "Experimental only; temperature/voltage estimates are empirical; freshness and calibration unverified."
+        "note": "Experimental only; SDK transfer functions recovered; advertisement freshness, calibration and physical agreement unverified."
     }
 
 def self_test():
@@ -40,6 +53,9 @@ def self_test():
         decoded = decode(raw)
         assert round(decoded["ph_candidate"], 2) == expected
         assert decoded == decode(raw[2:])
+    assert abs(temperature_c(2207) - 21.1510072684) < 1e-8
+    assert abs(electrode_mv(21270) - (-179.661732841)) < 1e-8
+    assert electrode_mv(32768) == 0
     mismatch = decode(bytes.fromhex("c5000b2072560100250000329f09058f003cb540dc"))
     assert round(mismatch["ph_candidate"], 2) == 5.66
     assert round(mismatch["ph_candidate"], 2) != 7.72
