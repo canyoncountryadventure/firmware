@@ -1,0 +1,2 @@
+91b0f4d1f52a35199dc28c579763cb52831a54dd4963d5958e65cb92c27f420e  field-rak-water-hobo-v10-12-01-26-35992f8-unified.uf2
+e7f4c17f9baa6f6ed24eede4cf77ce03c5cb86b5aa455ddfe299914f36c050db  field-rak-water-hobo-v10-12-01-26-35992f8-unified-OTA.zip
