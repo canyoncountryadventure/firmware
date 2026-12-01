@@ -1203,6 +1203,9 @@ LoadFileResult NodeDB::loadProto(const char *filename, size_t protoSize, size_t 
             auto stream=pb_istream_from_buffer(rec.bytes.get(),rec.size);
             if (pb_decode(&stream,fields,dest_struct)) {
                 LOG_INFO("Prefs journal loaded %s gen=%lu",filename,(unsigned long)rec.generation);
+                // Repair a missing/invalid inactive slot, but do not rewrite two valid identical copies.
+                if (!seeed_prefs::save(store,filename,rec.bytes.get(),rec.size,SEEED_PREF_LIMIT))
+                    LOG_WARN("Prefs journal repair deferred %s",filename);
                 return LoadFileResult::LOAD_SUCCESS;
             }
             LOG_ERROR("Prefs journal decode failed %s",filename);
@@ -1225,6 +1228,25 @@ LoadFileResult NodeDB::loadProto(const char *filename, size_t protoSize, size_t 
             state = LoadFileResult::LOAD_SUCCESS;
         }
         f.close();
+#if defined(SEEED_PREFS_V7)
+        if (state==LoadFileResult::LOAD_SUCCESS && journaledPreference(filename)) {
+            // Seed two verified copies immediately on first successful legacy read.
+            // Retain the legacy file as a migration fallback; it is not authoritative.
+            size_t size=0;
+            if (pb_get_encoded_size(&size,fields,dest_struct)&&size&&size<=SEEED_PREF_LIMIT) {
+                std::unique_ptr<uint8_t[]> buf(new(std::nothrow) uint8_t[size]);
+                if (buf) {
+                    auto out=pb_ostream_from_buffer(buf.get(),size);
+                    if (pb_encode(&out,fields,dest_struct)&&out.bytes_written==size) {
+                        seeed_prefs::FlashStore store;
+                        if (!seeed_prefs::save(store,filename,buf.get(),size,SEEED_PREF_LIMIT)||
+                            !seeed_prefs::save(store,filename,buf.get(),size,SEEED_PREF_LIMIT))
+                            LOG_WARN("Prefs journal migration deferred %s",filename);
+                    }
+                }
+            }
+        }
+#endif
     } else {
         LOG_ERROR("Could not open / read %s", filename);
     }
