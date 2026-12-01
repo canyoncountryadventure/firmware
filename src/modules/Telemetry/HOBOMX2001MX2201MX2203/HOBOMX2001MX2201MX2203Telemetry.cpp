@@ -162,8 +162,7 @@ float latestStageMeters = NAN;
 float latestStageFeet = NAN;
 uint32_t latestTemperatureRaw = 0;
 mx2501::Reading latestPHReading = {};
-uint8_t mx2501First[20] = {};
-bool gotMX2501First = false;
+mx2501::FragmentPair mx2501Fragments;
 
 uint8_t mx2001Fragment1[20] = {};
 uint8_t mx2001Fragment2[20] = {};
@@ -793,8 +792,7 @@ void resetMeasurementCapture()
     latestStageFeet = NAN;
     latestTemperatureRaw = 0;
     latestPHReading = {};
-    gotMX2501First = false;
-    memset(mx2501First, 0, sizeof(mx2501First));
+    mx2501Fragments.reset();
 
     memset(mx2001Fragment1, 0, sizeof(mx2001Fragment1));
     memset(mx2001Fragment2, 0, sizeof(mx2001Fragment2));
@@ -878,22 +876,14 @@ void notifyCallback(BLEClientCharacteristic *characteristic, uint8_t *data, uint
     // MX2501 shares the MX2001 first-fragment header. Route only positively
     // indicated MX2500/2501 candidates (or previously verified same MAC).
     if (candidateLikelyMX2501 || loggerType == LoggerType::MX2501) {
-        if (mx2501::first(data, len)) {
-            memcpy(mx2501First, data, sizeof(mx2501First));
-            gotMX2501First = true;
-        } else if (gotMX2501First && mx2501::second(data, len)) {
-            gotMX2501First = false;
-            if (mx2501::decode(mx2501First, sizeof(mx2501First), data, len, latestPHReading)) {
-                latestTemperatureRaw = latestPHReading.temperatureRaw;
-                latestTemperatureC = latestPHReading.temperatureC;
-                latestTemperatureF = latestTemperatureC * 1.8f + 32.0f;
-                loggerType = LoggerType::MX2501;
-                measurementHasStage = false;
-                measurementReady = true;
-                directReadActive = false;
-            }
-        } else {
-            gotMX2501First = false;
+        if (mx2501Fragments.feed(data, len, millis(), latestPHReading)) {
+            latestTemperatureRaw = latestPHReading.temperatureRaw;
+            latestTemperatureC = latestPHReading.temperatureC;
+            latestTemperatureF = latestTemperatureC * 1.8f + 32.0f;
+            loggerType = LoggerType::MX2501;
+            measurementHasStage = false;
+            measurementReady = true;
+            directReadActive = false;
         }
         return; // Never reinterpret MX2501 fragments as stage.
     }
@@ -1293,7 +1283,7 @@ void triggerBleRecovery(const char *reason)
 
 void initializeClient()
 {
-    LOG_INFO("HOBO universal bridge V6: MX2001 + MX2201 + MX2203 + MX2501");
+    LOG_INFO("HOBO universal bridge V7: MX2001 + MX2201 + MX2203 + MX2501");
 
     loadLoggerLock();
     loadLoggerIdentity();

@@ -21,6 +21,23 @@ int main(){
     assert(packet[0]=='P'&&packet[1]=='H'&&packet[2]==1);
     assert(mx2501::be32(packet+3)==0x4080fb50);
     assert(memcmp(packet+15,mac,6)==0&&packet[21]==0x12&&packet[22]==0x34);
+    // Captured second sample: orphan, malformed, duplicate, reset,
+    // expired and wraparound fragments must not generate false readings.
+    mx2501::FragmentPair pair;
+    assert(!pair.feed(b,20,100,r));
+    assert(!pair.feed(a,20,100,r));
+    assert(pair.feed(b,20,102,r));
+    assert(!pair.feed(b,20,103,r));
+    assert(!pair.feed(a,20,200,r));
+    assert(!pair.feed(b,20,2201,r));
+    assert(!pair.feed(a,20,300,r));
+    pair.reset();
+    assert(!pair.feed(b,20,301,r));
+    assert(!pair.feed(a,20,400,r));
+    assert(!pair.feed(b,6,401,r));
+    assert(!pair.feed(b,20,402,r));
+    assert(!pair.feed(a,20,UINT32_MAX-1,r));
+    assert(pair.feed(b,20,1,r));
     assert(!mx2501::decode(a,19,b,20,r));
     assert(!mx2501::decode(a,20,b,6,r));
     b[1]=0x0e;assert(!mx2501::decode(a,20,b,20,r));b[1]=4;
