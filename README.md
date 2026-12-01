@@ -1,6 +1,6 @@
 # RAK-HOBO-Safe-v6 — experimental four-model HOBO firmware
 
-**Target:** RAK4631 (rak4631). **Status:** experimental source, CI build and hardware validation required. Derived from RAK-HOBO-Safe-v5 (Meshtastic 2.7.26), with MX2501 research retained. Existing production branches and radios unchanged.
+**Target:** RAK4631 (rak4631). **Status:** CI build published; first physical MX2501 manual read confirmed; automatic telemetry and broader field validation pending. Derived from RAK-HOBO-Safe-v5 (Meshtastic 2.7.26), with MX2501 research retained. Existing production branches and radios unchanged.
 
 ## Models and commands
 
@@ -13,7 +13,7 @@
 
 MX2501 discovery uses the observed MX2500/MX2501 name or Onset manufacturer signature C5 00 0B ... 00 25 (21-byte payload), or prior verified same-address identity. The shared INIT, NEWREAD64 and STATUS commands are unchanged. MX2501 requires two complete notifications; a recognized MX2501 is never passed to the MX2001 stage decoder. Persistent MAC locking and V5 BLE recovery/watchdog remain. Short MX2501 intervals (<60 seconds) use half-interval STATUS polling; other models retain 30 seconds. This observes pointer changes, not a guaranteed historical record download: missed records during disconnect or slow polling are not replayed.
 
-Commands: VERSION (base Meshtastic version may not distinguish V6; verify manifest and serial startup banner), LOGGER, LOCK, UNLOCK, READ, AUTO STATUS, BLE DIAG, BLE RESET STATUS, BLE RESET AUTO 120, BLE RESET AUTO OFF, HOBO RESTART, WATCHDOG, STATS, REBOOT. See [V5 documentation](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Safe-v5) for inherited commands and recovery details. Do not use destructive reset commands for an upgrade.
+Commands: VERSION (corrected V6 build reports RAK HOBO SAFE V6; verify manifest as well), LOGGER, LOCK, UNLOCK, READ, AUTO STATUS, BLE DIAG, BLE RESET STATUS, BLE RESET AUTO 120, BLE RESET AUTO OFF, HOBO RESTART, WATCHDOG, STATS, REBOOT. See [V5 documentation](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Safe-v5) for inherited commands and recovery details. Do not use destructive reset commands for an upgrade.
 
 ## Downloads
 
@@ -35,3 +35,7 @@ PH1 is a 23-byte PRIVATE_APP broadcast: bytes 0–1 ASCII PH, byte 2 version 1, 
 Bench checklist: flash accessible RAK only; isolate intended HOBO; LOGGER must identify MX2501, LOCK, READ, compare to HOBOconnect at pH 4/7/10 and across temperatures, inspect AUTO STATUS and PH1 for several logging intervals, reboot/reconnect and verify persistent lock. Test legacy loggers before broad deployment. If discovery signature is not observed, collect advertisements rather than forcing an unverified decode. No production deployment until those tests and separate gateway/backend verification pass.
 
 CI runs inherited V5 static contracts and native C++ physical-frame codec tests before compiling. Green CI does not certify field operation.
+
+## Physical RAK bench milestone — December 1, 2026
+
+Operator screenshot at 12:59:03 confirms a Meshtastic direct-message READ reply from the spare RAK: MX2501, BLE RSSI -40 dBm, pH 4.03, temperature 69.17 F, electrode 160.44 mV. Mesh SNR 5 dB, RSSI -101 dBm. This proves the RAK-to-logger read and mesh text reply path, not automatic PH1 delivery or absolute measurement accuracy. Corrected V6 binary was published from a06fd956cf9754906d24b18b69adbd324f98716c; screenshot alone does not distinguish the corrected version label. Next: verify LOCK, AUTO STATUS counter advancement and recovery across reboot, then gateway ingestion. No production deployment authorized by this test.
