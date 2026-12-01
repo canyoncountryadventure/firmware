@@ -3,6 +3,7 @@
 #if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT)
 
 #include "HOBOMX2001MX2201MX2203Telemetry.h"
+#include "MX2501Codec.h"
 
 #include "../../../mesh/generated/meshtastic/telemetry.pb.h"
 #include "FSCommon.h"
@@ -50,7 +51,7 @@ static const uint8_t CMD_MX2201_META0[] = {0x01, 0x01, 0x0A, 0x0A, 0x01, 0x00, 0
 
 static const uint8_t CMD_MX2201_META8[] = {0x01, 0x01, 0x0A, 0x0A, 0x01, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x08, 0x00};
 
-enum class LoggerType : uint8_t { UNKNOWN = 0, MX2001, MX2201, MX2203, UNSUPPORTED };
+enum class LoggerType : uint8_t { UNKNOWN = 0, MX2001, MX2201, MX2203, MX2501, UNSUPPORTED };
 
 enum class MetaProfile : uint8_t { NONE = 0, MX2001, MX2201 };
 
@@ -107,6 +108,8 @@ char lastBleFailure[48] = "none";
 uint8_t consecutiveReadTimeouts = 0;
 
 LoggerType loggerType = LoggerType::UNKNOWN;
+LoggerType lastVerifiedType = LoggerType::UNKNOWN;
+uint8_t lastVerifiedAddr[6] = {};
 MetaProfile activeMetaProfile = MetaProfile::NONE;
 ReadPurpose readPurpose = ReadPurpose::PROBE;
 UniversalState universalState = UniversalState::IDLE;
@@ -115,6 +118,7 @@ uint32_t stateDueMs = 0;
 uint8_t probeAttempt = 0;
 bool candidateLikelyMX2001 = false;
 bool candidateLikelyMX2203 = false;
+bool candidateLikelyMX2501 = false;
 
 uint8_t loggerMac[6] = {};
 uint8_t candidateAddrRaw[6] = {};
@@ -135,6 +139,8 @@ float latestTemperatureC = NAN;
 float latestStageMeters = NAN;
 float latestStageFeet = NAN;
 uint32_t latestTemperatureRaw = 0;
+mx2501::Reading latestPHReading = {};
+mx2501::FragmentPair mx2501Fragments;
 
 uint8_t mx2001Fragment1[20] = {};
 uint8_t mx2001Fragment2[20] = {};
@@ -189,6 +195,7 @@ static constexpr uint32_t DEFER_BLE_RESET_WHILE_READ_MS = 10UL * 1000UL;
 static constexpr uint32_t SERVICE_SETTLE_MS = 500;
 static constexpr uint32_t SERVICE_RETRY_DELAY_MS = 350;
 static constexpr uint8_t SERVICE_DISCOVERY_ATTEMPTS = 3;
+static constexpr char IDENTITY_FILE_PATH[] = "/prefs/hobo_identity.bin";
 static constexpr char LOCK_FILE_PATH[] = "/prefs/hobo_lock.bin";
 static constexpr char BLE_RECOVERY_FILE_PATH[] = "/prefs/hobo_ble_recovery.bin";
 
@@ -365,6 +372,9 @@ bool saveLoggerLock()
     record[11] = lockChecksum(record, 11);
 
     concurrency::LockGuard g(spiLock);
+    // Adafruit LittleFS FILE_O_WRITE appends. Remove the fixed-size record
+    // first so a changed target replaces the old record instead of following it.
+    FSCom.remove(LOCK_FILE_PATH);
     File file = FSCom.open(LOCK_FILE_PATH, FILE_O_WRITE);
     if (!file) {
         LOG_WARN("HOBO universal: failed to open logger lock file for write");
@@ -421,6 +431,49 @@ void loadLoggerLock()
     logLockTarget("HOBO universal: restored logger lock:");
 }
 
+void loadLoggerIdentity()
+{
+    uint8_t record[12] = {};
+    concurrency::LockGuard g(spiLock);
+    File file = FSCom.open(IDENTITY_FILE_PATH, FILE_O_READ);
+    if (!file)
+        return;
+    const size_t count = file.read(record, sizeof(record));
+    file.close();
+    if (count != sizeof(record) || memcmp(record, "HBI1", 4) != 0 || record[4] < 1 || record[4] > 4 ||
+        record[11] != lockChecksum(record, 11))
+        return;
+    lastVerifiedType = static_cast<LoggerType>(record[4]);
+    memcpy(lastVerifiedAddr, &record[5], 6);
+}
+
+void rememberLoggerIdentity()
+{
+    if (loggerType != LoggerType::MX2001 && loggerType != LoggerType::MX2201 && loggerType != LoggerType::MX2203 && loggerType != LoggerType::MX2501)
+        return;
+    if (lastVerifiedType == loggerType && memcmp(lastVerifiedAddr, candidateAddrRaw, 6) == 0)
+        return;
+    lastVerifiedType = loggerType;
+    memcpy(lastVerifiedAddr, candidateAddrRaw, 6);
+    uint8_t record[12] = {'H', 'B', 'I', '1', static_cast<uint8_t>(loggerType)};
+    memcpy(&record[5], lastVerifiedAddr, 6);
+    record[11] = lockChecksum(record, 11);
+    concurrency::LockGuard g(spiLock);
+    // FILE_O_WRITE is append mode on nRF52 LittleFS. The loader reads the
+    // first record, so explicitly replace it when a different logger verifies.
+    FSCom.remove(IDENTITY_FILE_PATH);
+    File file = FSCom.open(IDENTITY_FILE_PATH, FILE_O_WRITE);
+    if (!file) {
+        LOG_WARN("HOBO v5: could not save verified logger model");
+        return;
+    }
+    const size_t written = file.write(record, sizeof(record));
+    file.flush();
+    file.close();
+    if (written != sizeof(record))
+        LOG_WARN("HOBO v5: verified logger identity short write");
+}
+
 // Separate CRC-checked configuration file; never touch the persistent
 // logger lock, Meshtastic preferences or HOBO recording interval.
 bool saveAutomaticBleResetMinutes(uint16_t minutes)
@@ -474,6 +527,8 @@ const char *loggerTypeName(LoggerType type)
         return "MX2201";
     case LoggerType::MX2203:
         return "MX2203";
+    case LoggerType::MX2501:
+        return "MX2501";
     case LoggerType::UNSUPPORTED:
         return "UNSUPPORTED";
     default:
@@ -485,6 +540,8 @@ uint32_t nextRecordPrecheckDelayMs()
 {
     // Do not switch to the old near-record 500 ms/1 s burst schedule.
     // All healthy connected STATUS checks run on the 30-second cadence.
+    if (loggerType == LoggerType::MX2501 && loggerIntervalSeconds > 0 && loggerIntervalSeconds < 60)
+        return static_cast<uint32_t>(loggerIntervalSeconds) * 500UL;
     return HOBO_STATUS_POLL_MS;
 }
 bool containsAsciiIgnoreCase(const uint8_t *data, uint16_t length, const char *needle)
@@ -520,6 +577,7 @@ struct CandidateInfo {
     bool hoboName;
     bool likelyMX2001;
     bool likelyMX2203;
+    bool likelyMX2501;
 };
 
 CandidateInfo inspectAdvertisement(const ble_gap_evt_adv_report_t *report)
@@ -548,6 +606,8 @@ CandidateInfo inspectAdvertisement(const ble_gap_evt_adv_report_t *report)
 
         if (type == 0xFF && payloadLength >= 2 && payload[0] == 0xC5 && payload[1] == 0x00) {
             result.onsetManufacturer = true;
+            if (payloadLength == 21 && payload[2] == 0x0B && payload[7] == 0x00 && payload[8] == 0x25)
+                result.likelyMX2501 = true;
 
             if (payloadLength == 22)
                 result.likelyMX2001 = true;
@@ -570,8 +630,12 @@ CandidateInfo inspectAdvertisement(const ble_gap_evt_adv_report_t *report)
             if (containsAsciiIgnoreCase(payload, payloadLength, "HOBO") ||
                 containsAsciiIgnoreCase(payload, payloadLength, "MX2001") ||
                 containsAsciiIgnoreCase(payload, payloadLength, "MX2201") ||
-                containsAsciiIgnoreCase(payload, payloadLength, "MX2203")) {
+                containsAsciiIgnoreCase(payload, payloadLength, "MX2203") ||
+                containsAsciiIgnoreCase(payload, payloadLength, "MX2500") ||
+                containsAsciiIgnoreCase(payload, payloadLength, "MX2501")) {
                 result.hoboName = true;
+                if (containsAsciiIgnoreCase(payload, payloadLength, "MX2500") || containsAsciiIgnoreCase(payload, payloadLength, "MX2501"))
+                    result.likelyMX2501 = true;
             }
         }
 
@@ -684,6 +748,8 @@ void resetMeasurementCapture()
     latestStageMeters = NAN;
     latestStageFeet = NAN;
     latestTemperatureRaw = 0;
+    latestPHReading = {};
+    mx2501Fragments.reset();
 
     memset(mx2001Fragment1, 0, sizeof(mx2001Fragment1));
     memset(mx2001Fragment2, 0, sizeof(mx2001Fragment2));
@@ -763,6 +829,21 @@ void notifyCallback(BLEClientCharacteristic *characteristic, uint8_t *data, uint
 
     if (!directReadActive)
         return;
+
+    // MX2501 shares the MX2001 first-fragment header. Route only positively
+    // indicated MX2500/2501 candidates (or previously verified same MAC).
+    if (candidateLikelyMX2501 || loggerType == LoggerType::MX2501) {
+        if (mx2501Fragments.feed(data, len, millis(), latestPHReading)) {
+            latestTemperatureRaw = latestPHReading.temperatureRaw;
+            latestTemperatureC = latestPHReading.temperatureC;
+            latestTemperatureF = latestTemperatureC * 1.8f + 32.0f;
+            loggerType = LoggerType::MX2501;
+            measurementHasStage = false;
+            measurementReady = true;
+            directReadActive = false;
+        }
+        return; // Never reinterpret MX2501 fragments as stage.
+    }
 
     if (len >= 12 && data[0] == 0x01 && data[1] == 0x01 && data[2] == 0x0B && data[3] == 0x04 && data[4] == 0x04 &&
         data[5] == 0x00 && data[6] == 0x04 && data[7] == 0x04) {
@@ -861,6 +942,7 @@ void scanCallback(ble_gap_evt_adv_report_t *report)
     loggerBleRssi = report->rssi;
     candidateLikelyMX2001 = info.likelyMX2001;
     candidateLikelyMX2203 = info.likelyMX2203;
+    candidateLikelyMX2501 = info.likelyMX2501 || (lastVerifiedType == LoggerType::MX2501 && memcmp(lastVerifiedAddr, candidateAddrRaw, 6) == 0);
 
     LOG_INFO("HOBO universal: candidate %02X:%02X:%02X:%02X:%02X:%02X RSSI=%d%s", loggerMac[0], loggerMac[1], loggerMac[2],
              loggerMac[3], loggerMac[4], loggerMac[5], loggerBleRssi, loggerLockEnabled ? " LOCKED-TARGET" : "");
@@ -1035,9 +1117,10 @@ void triggerBleRecovery(const char *reason)
 
 void initializeClient()
 {
-    LOG_INFO("HOBO universal bridge: MX2001 + MX2201 + MX2203");
+    LOG_INFO("HOBO universal bridge V6: MX2001 + MX2201 + MX2203 + MX2501");
 
     loadLoggerLock();
+    loadLoggerIdentity();
     loadAutomaticBleResetMinutes();
     initializeHoboHardwareResetGuard();
     bleHealthTimerStartMs = millis();
@@ -1073,7 +1156,7 @@ MetaProfile alternateMetaProfile(MetaProfile profile)
 
 bool prepareFallbackProbe()
 {
-    if (candidateLikelyMX2203)
+    if (candidateLikelyMX2203 || candidateLikelyMX2501)
         return false;
 
     if (probeAttempt == 0) {
@@ -1298,8 +1381,8 @@ ProcessMessage HOBOMX2001MX2201MX2203TelemetryModule::handleReceived(const mesht
 
     if (isCommand(mp.decoded.payload.bytes, mp.decoded.payload.size, "LOCK")) {
         if (!connected ||
-            (loggerType != LoggerType::MX2001 && loggerType != LoggerType::MX2201 && loggerType != LoggerType::MX2203)) {
-            sendTextReply(mp.from, mp.channel, "LOCK failed: connect to an identified MX2001/MX2201/MX2203 first");
+            (loggerType != LoggerType::MX2001 && loggerType != LoggerType::MX2201 && loggerType != LoggerType::MX2203 && loggerType != LoggerType::MX2501)) {
+            sendTextReply(mp.from, mp.channel, "LOCK failed: connect to an identified MX2001/MX2201/MX2203/MX2501 first");
             return ProcessMessage::CONTINUE;
         }
 
@@ -1444,6 +1527,21 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
     };
 
     auto sendAutomaticMeasurement = [&]() -> bool {
+        if (loggerType == LoggerType::MX2501) {
+            meshtastic_MeshPacket *packet = allocDataPacket();
+            if (packet == nullptr) return false;
+            uint8_t payload[23];
+            mx2501::encode(payload, latestPHReading, loggerMac, ++measurementSequence);
+            memcpy(packet->decoded.payload.bytes, payload, sizeof(payload));
+            packet->decoded.payload.size = sizeof(payload);
+            packet->decoded.portnum = meshtastic_PortNum_PRIVATE_APP;
+            packet->decoded.want_response = false;
+            packet->to = NODENUM_BROADCAST;
+            packet->channel = 0;
+            packet->priority = meshtastic_MeshPacket_Priority_RELIABLE;
+            service->sendToMesh(packet, RX_SRC_LOCAL, true);
+            return true;
+        }
         if (loggerType == LoggerType::MX2001 && measurementHasStage)
             return sendHoboTelemetry(true);
 
@@ -1672,6 +1770,8 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
                     snprintf(reply, sizeof(reply), "MX2201\nLogger: %02X:%02X:%02X:%02X:%02X:%02X\nBLE: %d dBm\nTemp: %.1f F",
                              loggerMac[0], loggerMac[1], loggerMac[2], loggerMac[3], loggerMac[4], loggerMac[5], loggerBleRssi,
                              latestTemperatureF);
+                } else if (loggerType == LoggerType::MX2501) {
+                    snprintf(reply, sizeof(reply), "MX2501\nLogger: %02X:%02X:%02X:%02X:%02X:%02X\nBLE: %d dBm\npH: %.2f\nTemp: %.2f F\nElectrode: %.2f mV", loggerMac[0], loggerMac[1], loggerMac[2], loggerMac[3], loggerMac[4], loggerMac[5], loggerBleRssi, latestPHReading.ph, latestTemperatureF, latestPHReading.electrodeMv);
                 } else if (loggerType == LoggerType::MX2203) {
                     snprintf(reply, sizeof(reply),
                              "MX2203\nLogger: %02X:%02X:%02X:%02X:%02X:%02X\nBLE: %d dBm\nTemp: %.2f F / %.2f C", loggerMac[0],
@@ -1691,6 +1791,7 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
             }
 
             if (readPurpose == ReadPurpose::PROBE) {
+                rememberLoggerIdentity();
                 LOG_INFO("HOBO universal: probe identified model=%s; automatic TX waits for logger STATUS pointer advance",
                          loggerTypeName(loggerType));
 
@@ -1834,7 +1935,7 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
                          "boundary",
                          loggerTypeName(loggerType), static_cast<unsigned long>(lastWritePointer), loggerIntervalSeconds);
 
-                nextStatusCheckMs = now + POINTER_INITIAL_SYNC_POLL_MS;
+                nextStatusCheckMs = now + nextRecordPrecheckDelayMs();
                 universalState = UniversalState::READY;
                 break;
             }
@@ -1847,7 +1948,7 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
                 if (lastAutomaticTxMs != 0 && loggerIntervalSeconds > 0 &&
                     (now - lastAutomaticTxMs) < (static_cast<uint32_t>(loggerIntervalSeconds) * 500UL)) {
                     LOG_WARN("HOBO universal: early pointer advance suppressed; waiting for next 30s STATUS");
-                    nextStatusCheckMs = now + HOBO_STATUS_POLL_MS;
+                    nextStatusCheckMs = now + nextRecordPrecheckDelayMs();
                     universalState = UniversalState::READY;
                     break;
                 }
@@ -1863,7 +1964,7 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
                 universalState = UniversalState::SEND_READ;
                 stateDueMs = now;
             } else {
-                nextStatusCheckMs = now + (intervalPhaseLocked ? POINTER_FINE_POLL_MS : POINTER_INITIAL_SYNC_POLL_MS);
+                nextStatusCheckMs = now + nextRecordPrecheckDelayMs();
                 universalState = UniversalState::READY;
             }
             break;

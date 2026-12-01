@@ -19,7 +19,7 @@ namespace
 {
 static constexpr uint32_t BOOT_SETTLE_MS = 30000UL;
 static constexpr uint32_t SUPERVISOR_INTERVAL_MS = 30000UL;
-static constexpr char FIRMWARE_LABEL[] = "SEEED HOBO SAFE V5";
+static constexpr char FIRMWARE_LABEL[] = "SEEED HOBO SAFE V6";
 
 uint32_t commandRecoveryCount = 0;
 uint32_t resetReasonAtBoot = 0;
@@ -112,7 +112,7 @@ ProcessMessage HOBOSelfRecoveryModule::handleReceived(const meshtastic_MeshPacke
 
     if (isCommand(payload, payloadSize, "VERSION")) {
         snprintf(reply, sizeof(reply), "%s\nHW:%s\nSensors:%s\nHOBO:30s | BLE reset:15m/120m | SYS:12h | DFU:ON",
-                 FIRMWARE_LABEL, platformName(), "HOBO MX2001/2201/2203");
+                 FIRMWARE_LABEL, platformName(), "HOBO MX2001/2201/2203/2501");
         sendTextReply(mp.from, mp.channel, reply);
         return ProcessMessage::CONTINUE;
     }
