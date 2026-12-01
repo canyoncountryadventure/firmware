@@ -11,6 +11,9 @@
 #include "FSCommon.h"
 #include "SPILock.h"
 #include "configuration.h"
+#if defined(SEEED_PREFS_V7)
+#include <power/PowerHAL.h>
+#endif
 
 // Software SPI is used by MUI so disable SD card here until it's also implemented
 #if defined(HAS_SDCARD) && !defined(SDCARD_USE_SOFT_SPI)
@@ -363,10 +366,18 @@ void fsInit()
 #ifdef FSCom
     concurrency::LockGuard g(spiLock);
     preFSBegin();
+#if defined(SEEED_PREFS_V7)
+    // Never allow NodeDB or BLE bonding to touch unmounted LittleFS.
+    // A persistent failure is a recovery state, not permission to erase.
+    while (!powerHAL_isPowerLevelSafe() || !FSBegin()) {
+        LOG_ERROR("Seeed V7: storage unavailable; preserving flash, retry in 30s");
+        delay(30000);
+    }
+#else
     if (!FSBegin()) {
         LOG_ERROR("Filesystem mount failed");
-        // assert(0); This auto-formats the partition, so no need to fail here.
     }
+#endif
 #if defined(ARCH_ESP32)
     LOG_DEBUG("Filesystem files (%d/%d Bytes):", FSCom.usedBytes(), FSCom.totalBytes());
 #else
