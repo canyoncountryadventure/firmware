@@ -149,7 +149,8 @@ void reset(){connecting=false;connected=false;setupInProgress=false;recoveryPend
  Bluefruit.Scanner=Scan{};Bluefruit.disconnects.clear();Bluefruit.connectOk=true;
  memset(Bluefruit.links,0,sizeof(Bluefruit.links));memset(Bluefruit.phones,0,sizeof(Bluefruit.phones));
  hoboService=Svc{};hoboCharacteristic=Chr{};cancels=0;cancelResult=NRF_SUCCESS;
- memset(candidateAddrRaw,0,6);memset(lockedAddrRaw,0,6);}
+ memset(candidateAddrRaw,0,6);memset(lockedAddrRaw,0,6);
+ secondaryLocked=false;activeSlot=0;dualSwitchPending=false;memset(secondaryAddr,0,6);}
 void beginConnect(){connecting=true;Bluefruit.links[1]=true;connectCallback(1);}
 int main(){
  reset();assert(requestHandshakeWake(clockMs));assert(handshakeWakeActive&&platformHoboAwake);
@@ -162,6 +163,15 @@ int main(){
  assert(!handshakeWakeActive&&!platformHoboAwake&&handshakeWakeCooldownUntilMs==0);
  haveStatusBaseline=true;connected=true;connectionHandle=1;Bluefruit.links[1]=true;
  disconnectCallback(1,0x13);assert(handshakeWakeActive&&platformHoboAwake);
+ // Regression: use the selected slot's address at BOTH scanner and connection callback.
+ reset();loggerLockEnabled=true;secondaryLocked=true;activeSlot=1;
+ lockedAddrRaw[0]=0x11;secondaryAddr[0]=0x22;candidateAddrRaw[0]=0x22;
+ beginConnect();assert(connected&&connectionHandle==1&&Bluefruit.disconnects.empty());
+ assert(universalState==UniversalState::SEND_INIT);
+ reset();loggerLockEnabled=true;secondaryLocked=true;activeSlot=1;
+ lockedAddrRaw[0]=0x11;secondaryAddr[0]=0x22;candidateAddrRaw[0]=0x11;
+ beginConnect();assert(!connected&&!connecting&&Bluefruit.disconnects.size()==1);
+ assert(scanRestartRequested&&scanRetryDueMs>clockMs);
  reset();beginConnect();assert(!setupInProgress);assert(connected);assert(connectionHandle==1);
  assert(universalState==UniversalState::SEND_INIT);assert(hoboService.calls==1);
  assert(hoboCharacteristic.discoverCalls==1&&hoboCharacteristic.notifyCalls==1);
