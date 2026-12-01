@@ -1,0 +1,22 @@
+# Physical MX2501 GATT capture — 2026-12-01
+
+Operator nRF Connect log, 20-second configured logging interval. BLE advertised name MX2500 (family name; operator identifies hardware as MX2501). Connection succeeds without bonding. Service 65e16e4f-ed4e-4641-ac49-83ccbce6cbcf; command/notification characteristic 65e16f4f-ed4e-4641-ac49-83ccbce6cbcf. CCCD 0100 enables notifications.
+
+12:05:08.233 INIT write: 01 01 04 05 1C 01 00
+12:05:08.267 notification: 01 01 02 05 1C 00 05 1C 00 00 00 00 00 00 00 00 00 00 00 00
+
+12:05:48.484 NEWREAD64 write: 01 01 08 04 04 00 00 00 00 00 00
+12:05:48.512 fragment 1: 01 02 04 04 00 04 04 00 00 08 E2 00 00 A8 63 40 7F C4 8D 00
+12:05:48.514 fragment 2: 02 04 00 00 00 D8 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+
+Candidate interpretation, zero-based offsets within each notification:
+- Fragment 1 bytes 7–10, big-endian uint32 2274: SDK default temperature transfer 19.55537888 C (67.19968198 F).
+- Fragment 1 bytes 11–14, big-endian uint32 43107: SDK voltage transfer +161.55180517 mV.
+- Fragment 1 bytes 15–18, big-endian float32 3.9963715076 pH.
+- Fragment 2 bytes 2–5, candidate big-endian uint32 216 for fourth channel; battery conversion and fragment framing not confirmed.
+
+The pH candidate is slightly below 4.00 and should not be rounded or clipped internally. No simultaneous HOBOconnect reference reading supplied yet. Channel interpretation is provisional pending multiple physical comparisons, not a validated decoder. GATT byte order differs from the observed manufacturer advertisement payload.
+
+Earlier connections terminated by peer (status 19) roughly 60 seconds after connection when idle. Final connection ended 12:06:48.965, about 60.45 seconds after NEWREAD64. The write failure at 12:04:38.986 occurred after a prior disconnect at 12:04:36.081; not evidence of command rejection.
+
+Next: reconnect, subscribe, INIT, request STATUS (01 01 08 04 05 00 00 00 00 00 00); capture two complete responses separated by at least 20 seconds. Compare readings with HOBOconnect. No production code modified.
