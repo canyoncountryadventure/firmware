@@ -36,3 +36,13 @@ STATUS command: 01 01 08 04 05 00 00 00 00 00 00
 First-fragment offsets 8–11 BE pointer (4265 -> 4269) and 12–13 BE interval (20 s) exactly match the existing RAK-HOBO-Safe-v5 notifyCallback STATUS parser. Delta +4 in 22.230 seconds consistent with one record; confirm stride over more intervals if needed. Existing scheduler compares pointer changes, not a fixed stride. Byte 7 status 0x32 unchanged; second-fragment semantics not decoded and not required by existing pointer parser.
 
 Next: obtain another paired NEWREAD64 and near-simultaneous app reference at a different pH, then implement isolated model identification and two-fragment parser with timeout/reset and regression fixtures before field testing. No production firmware changed.
+
+
+## Second physical NEWREAD64 capture
+
+12:13:34.955 without INIT after reconnect: 01 01 02 04 04 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00. This is not measurement data; require INIT on reconnect.
+12:14:13.250 INIT acknowledged.
+12:14:24.500 fragment 1: 01 02 04 04 00 04 04 00 00 08 94 00 00 A8 2E 40 80 FB 50 00
+12:14:24.501 fragment 2: 02 04 00 00 01 D8 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+
+Using existing candidate offsets: raw temperature 2196 => 21.4134457114 C / 70.5442022805 F; voltage raw 43054 => 160.7236548967 mV; pH float 4.0306777954. Fourth word 0x000001D8 (472), compared with 0x000000D8 (216) previously. Low byte D8 unchanged; upper byte changed. Do not interpret full word as battery percentage or voltage; potentially packed status flags, conversion unverified. Require near-simultaneous reference and second pH range before production acceptance.
