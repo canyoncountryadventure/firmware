@@ -19,7 +19,7 @@ namespace
 {
 static constexpr uint32_t BOOT_SETTLE_MS = 30000UL;
 static constexpr uint32_t SUPERVISOR_INTERVAL_MS = 30000UL;
-static constexpr char FIRMWARE_LABEL[] = "RAK WATER DISTANCE + HOBO V10";
+static constexpr char FIRMWARE_LABEL[] = "RAK WATER DISTANCE + HOBO V11";
 
 uint32_t commandRecoveryCount = 0;
 uint32_t resetReasonAtBoot = 0;
@@ -127,6 +127,7 @@ ProcessMessage HOBOSelfRecoveryModule::handleReceived(const meshtastic_MeshPacke
         sendTextReply(mp.from, mp.channel,
                       "HELP 7/7 V9: HUB | HUB SET !NODEID | HUB AUTO | SAMPLES 3-20 | BATTERY HISTORY | "
                       "RADIO RESET | HOBO RESTART | HOBO BLE ON/OFF | SENSOR RESTART | LAST RESORT");
+        sendTextReply(mp.from, mp.channel, "V11 DUAL: LOCK MX2001 <MAC> | LOCK MX2501 <MAC> | UNLOCK MX2501 | READ MX2001 | READ MX2501 | READ ALL | AUTO STATUS");
         return ProcessMessage::CONTINUE;
     }
 
@@ -138,7 +139,7 @@ ProcessMessage HOBOSelfRecoveryModule::handleReceived(const meshtastic_MeshPacke
 
     if (isCommand(payload, payloadSize, "VERSION")) {
         snprintf(reply, sizeof(reply),
-                 "%s\nFW:%s\nHW:%s\nTarget:%s\nHOBO poll:30s | DFU:ON",
+                 "%s\nFW:%s\nHW:%s\nTarget:%s\nHOBO dual MX2001/2501 | DFU:ON",
                  FIRMWARE_LABEL, optstr(APP_VERSION), platformName(),
                  optstr(APP_ENV));
         sendTextReply(mp.from, mp.channel, reply);
