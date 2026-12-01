@@ -19,6 +19,9 @@
 #include "SPILock.h"
 #include "SafeFile.h"
 #include "SeeedPrefsStorage.h"
+#if defined(SEEED_PREFS_V7) && defined(FACTORY_INSTALL)
+#error "Seeed V7 must never be built with FACTORY_INSTALL"
+#endif
 #include "TransmitHistory.h"
 #include "TypeConversions.h"
 #include "error.h"
@@ -1265,7 +1268,11 @@ void NodeDB::loadFromDisk()
     spiLock->lock();
     if (FSCom.exists(legacyPrefFileName)) {
         spiLock->unlock();
+#if defined(SEEED_PREFS_V7)
+        LOG_WARN("Legacy prefs version found; preserving existing storage");
+#else
         LOG_WARN("Legacy prefs version found, factory resetting");
+#endif
         if (loadProto(configFileName, meshtastic_LocalConfig_size, sizeof(meshtastic_LocalConfig), &meshtastic_LocalConfig_msg,
                       &config) == LoadFileResult::LOAD_SUCCESS &&
             config.has_security && config.security.private_key.size > 0) {
