@@ -1250,6 +1250,20 @@ LoadFileResult NodeDB::loadProto(const char *filename, size_t protoSize, size_t 
     } else {
         LOG_ERROR("Could not open / read %s", filename);
     }
+#if defined(SEEED_PREFS_V7)
+    if (state != LoadFileResult::LOAD_SUCCESS &&
+        (strcmp(filename,deviceStateFileName)==0 || strcmp(filename,configFileName)==0 ||
+         strcmp(filename,channelFileName)==0)) {
+        // If there is evidence of a stored preference, do not overwrite it
+        // with defaults when all available copies fail decoding.
+        if (FSCom.exists(filename) ||
+            FSCom.exists(seeed_prefs::FlashStore::path(filename,0).c_str()) ||
+            FSCom.exists(seeed_prefs::FlashStore::path(filename,1).c_str())) {
+            LOG_ERROR("Seeed V7: critical preference unreadable: %s; preservation mode",filename);
+            for (;;) delay(30000);
+        }
+    }
+#endif
 #else
     LOG_ERROR("ERROR: Filesystem not implemented");
     state = LoadFileResult::NO_FILESYSTEM;
