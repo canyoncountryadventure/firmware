@@ -42,6 +42,7 @@
 #include "CcaV14Schedule.h"
 #include "CcaV14Diag.h"
 #include "CcaWaterQuality.h"
+#include "CcaPH1.h"
 
 #include <cstdint>
 
@@ -83,6 +84,7 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
         SOIL = 4,
         WATER_DISTANCE = 5,
         WATER_QUALITY = 6,
+        MX2501 = 7,
     };
 
     struct UploadJob {
@@ -140,6 +142,7 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
         uint32_t uptimeSeconds;
         };
         struct { uint8_t qualitySize; uint8_t qualityBytes[cca_water_quality::MAX_BYTES]; };
+        cca_ph1::Reading phReading;
         };
 
         char stationName[40];
@@ -315,6 +318,7 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     bool enqueueSoil(const meshtastic_MeshPacket &mp);
     bool enqueueWaterDistance(const meshtastic_MeshPacket &mp);
     bool enqueueWaterQuality(const meshtastic_MeshPacket &mp);
+    bool enqueueMX2501(const meshtastic_MeshPacket &mp);
     bool enqueueEnvironment(const meshtastic_MeshPacket &mp);
     bool enqueueDevice(const meshtastic_MeshPacket &mp);
     void fillCommon(UploadJob &job, const meshtastic_MeshPacket &mp);
