@@ -1,0 +1,7 @@
+TARGET=RAK-HOBO-Safe-v7
+ENV=rak4631
+COMMIT=28e930af32b53d7f4e5d5c1466124ea736f11be3
+HOBO_STATUS_POLL=30sec (MX2501 short intervals use half interval)
+DRONE_IMAGE=Build separately on Remote-Drone-Flashing-v2
+dd917e3f08b3a6ac4f90fb69f1a6ee481402f733ae04ba47d7362ff221fad8e6  export/RAK-HOBO-Safe-v7-2026-12-01.uf2
+04f74c2d704f7dfbbaa182da9f7d1d30d785e237ee3a4c0cf7ff40cde9bb3faf  export/RAK-HOBO-Safe-v7-2026-12-01-OTA.zip
