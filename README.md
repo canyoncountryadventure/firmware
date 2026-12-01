@@ -1,4 +1,17 @@
-# Heltec Gateway V15 — additive RAK V9 DQ1 telemetry support
+# Heltec Gateway V16 — MX2501 PH1 ingest
+
+**Heltec WiFi LoRa 32 V4 OLED / ESP32-S3. Based on verified V15 R2.** V16 adds validated PH1 automatic pH, water temperature and electrode mV packets to the existing bounded Cloudflare companion queue. MX2001, DS1, DQ1, legacy Vercel upload, DM scheduling, TLS safeguards, heartbeat/config identity and OTA loader remain unchanged. No change to RAK firmware.
+
+<!-- V16_RELEASE_LINKS_START -->
+Downloads pending successful CI and publication. [Build workflow](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_cca_heltec_gateway_v16.yml).
+<!-- V16_RELEASE_LINKS_END -->
+
+PH1 is exactly 23 bytes, PH/version 1, three float32 BE values (pH, C, mV), human-order six-byte MAC and sequence uint16 BE. Nonfinite/out-of-range values, malformed lengths, version and invalid MAC rejected. The new packet uses the existing dedupe and queue; eight slots reserved for ordinary telemetry. PH1 is not a stage or environmental temperature record, does not alter missing-AUTO tracking, and is never sent to the old legacy Vercel ingest. The worker must accept mx2501 separately before OTA. Stage/dashboard temperature remain MX2001. The pH logger temperature is retained separately. Dashboard rendering and Neon pH ingest are separate follow-ups. PH1 receipt is best effort, not historical replay. Gateway identity remains V14 in heartbeat; signed applied OTA label distinguishes V16.
+
+Deploy only exact published application BIN with SHA-pinned URL and verified CI; use existing signed OTA manifest. Rollback: [V15 R2](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v15). Verify applied version, health, both prior telemetry paths, new PH1 data, and queue stability. No flash erase. Physical end-to-end validation pending.
+
+## Inherited V15 operations
+
 
 **Published V15 R2; initial OTA deployment verified November 30, 2026. Heltec WiFi LoRa 32 V4 OLED / ESP32-S3 / heltec-v4.** Based on published V14 R5 `51f112a6a44127a52220dcbfce1c87fd6a2125bb`. Long-term operational stability and DQ1 end-to-end validation remain pending. Verify hardware target, exact release and checksum before flashing.
 
