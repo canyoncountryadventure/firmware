@@ -1,59 +1,39 @@
-# Seeed-HOBO-Safe-v6 — four-model HOBO Safe release candidate
+# Seeed HOBO Safe V7 — persistent-configuration recovery
 
-**Target:** Seeed XIAO nRF52840 + Wio-SX1262 (Chew can) (`seeed_xiao_nrf52840_kit`). **Scope:** HOBO BLE logger firmware only. No ultrasonic/water-distance drivers or configuration added. Meshtastic baseline 2.7.26. Previous branches retained. Release candidate until hardware, automatic reporting and gateway acceptance are verified.
+**Target:** Seeed XIAO nRF52840 + Wio-SX1262, Meshtastic `seeed_xiao_nrf52840_kit`. Based on V6 R2. **Release candidate; field acceptance pending.** All four HOBO models and existing BLE recovery behavior are retained. No distance sensor changes. No change to RAK or Heltec.
 
-## December 1 MAC callback correction (R2)
+## Downloads (only after successful V7 CI)
 
-Water Distance V11's dual-logger bug was a secondary MX2501 callback incorrectly checked against the primary MX2001 MAC. This HOBO-only branch supports one connected logger at a time; the saved lock is model-independent. Scanner and callback now both check that same target, rejected attempts release their state and request a new bounded acquisition, and unrelated callbacks cannot clear an adopted link. No dual-slot behavior or distance code imported.
+- [V7 application-only USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v7.uf2)
+- [V7 application-only Nordic BLE OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v7-OTA.zip)
+- [Build manifest, exact source and SHA-256](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v7-BUILD.txt)
+- [V7 build status](https://github.com/canyoncountryadventure/firmware/actions?query=branch%3ASeeed-HOBO-Safe-v7)
+- [V6 rollback/reference](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v6)
 
-If replacing an MX2001 with an MX2501 on a previously locked radio, send `UNLOCK`, isolate the new logger, use `LOGGER` to confirm MX2501 and its MAC, then `LOCK` and `READ`. Upgrading does not automatically erase a legitimate old lock. If both loggers need concurrent monitoring on one radio, use the dedicated dual-logger water-distance branch instead; this build does not rotate between two MACs.
+A 404 means not published. Confirm manifest `PREFS_JOURNAL=V7`, source and SHA before installation. Keep the ZIP intact. No factory erase, no bootloader replacement, no merged image. Do not confuse field node and drone Scout artifacts.
 
-The actual callback admission prefix is compiled and tested against mocked BLE hardware for four distinct MACs, mismatches, unlocked discovery, expired attempts and stale handles. Hardware testing remains required. The download filenames stay the same; the corrected manifest must contain `MAC_CALLBACK_FIX=R2` and match the latest correction commit. Do not flash an older package lacking this marker.
+## Root-cause audit and safeguards
 
-## Supported loggers
+Mill Creek stopped reporting November 30 at 09:23 MST. Last battery telemetry was 85% / 4.007 V. Owner subsequently found default name and unset region *before* attempting BLE flash. Exact trigger is not proven; no device serial log was available. Confirmed source risks: nRF52 SafeFile removes the original before writes and bypasses readback; NodeDB discarded close failures and formatted LittleFS on save retry; nRF52 corruption handler requested format on next boot; pinned Adafruit InternalFS erased seven pages on mount failure; legacy/factory install could erase /prefs.
 
-| Model | Manual READ | Automatic report on new logger record |
-|---|---|---|
-| MX2001 | Level (ft), temperature | Standard TELEMETRY_APP environmental distance in mm and temperature in C |
-| MX2201 | Temperature | Standard TELEMETRY_APP temperature |
-| MX2203 | Temperature | Standard TELEMETRY_APP temperature |
-| MX2501 | pH, temperature, electrode mV | PH1 private packet (pH, temperature C, mV, MAC, sequence) |
+V7 journals critical mesh protobufs (identity, security/region/config, channels, module/UI configuration) and HOBO lock/model/recovery interval in two alternating files under the existing paths with .a/.b suffixes. Header contains magic, generation, exact payload size and CRC32 covering header fields and payload. New writes only replace the inactive slot; they are read back and compared before success. An interrupted write leaves the last validated slot intact. Identical values with two valid slots do not write again. A failed or uncertain slot read prevents a write. Existing protobufs are migrated after successful decode; legacy files are retained as fallback, **not** continuously mirrored. HOBO unlock uses a saved tombstone and reports failure instead of falsely claiming it unlocked. A damaged/missing peer slot is seeded on subsequent successful mesh boot/save. Journal is bounded to 4096 bytes per critical protobuf, with no duplicate of the large node cache. Insufficient space or memory causes save failure, not formatting.
 
-These are the four models validated or targeted by this project's universal bridge, not every commercial HOBO product. No support is claimed for unrelated MX models.
+All ordinary save-retry and assertion-triggered filesystem formatting paths are suppressed for V7. A build-time patch to the pinned Adafruit framework allows automatic initialization only when every word in the seven-page filesystem is erased. Nonblank mount failure retries every 30 seconds without erasing or accessing unmounted storage. If evidence of a stored critical mesh file exists but no copy decodes, boot enters preservation mode rather than silently replacing it. Factory-install flag is forbidden at compile time; intentional administrative factory reset remains available on a bootable node.
 
-## Downloads — verify the build manifest before flashing
+**Limits:** the 28 KiB LittleFS is shared by both copies; total filesystem destruction, complete external erase, exhausted storage, or physical flash damage is not solved by logical redundancy. A separate raw-flash backup was deliberately not implemented: the bootloader's swap/erase boundaries are not verified and writing reserved flash could cause a worse failure. Legacy fallback may be stale after migration. Downgrade requires exporting/restoring current radio settings because V6 ignores journal files. An existing erased config cannot be reconstructed automatically. Noncritical node cache is not journaled. A permanent mount failure may require local USB recovery, and is deliberately preferable to automatic data loss. BLE final disconnect is controlled by the bootloader and is not fixed by this application-only image. No physical OTA/power-cut validation yet.
 
-- [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v6-2026-12-01.uf2)
-- [Nordic BLE DFU OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v6-2026-12-01-OTA.zip)
-- [Build manifest and SHA-256](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v6-2026-12-01-BUILD.txt)
-- [Build workflow](https://github.com/canyoncountryadventure/firmware/actions?query=branch%3ASeeed-HOBO-Safe-v6)
-- [Rollback and complete legacy recovery reference](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v5)
+## Installation and field acceptance
 
-A 404 means the artifact has not been published. Confirm manifest COMMIT and SHA-256, use the correct board's app-only firmware, do not erase flash or unzip the OTA ZIP. Use the USB bootloader for UF2 or the intact Nordic ZIP for BLE DFU. Drone Scout firmware is a separate build; do not flash it on a field node. Existing radio identity, channel keys, logger lock and saved recovery interval are intended to persist.
+1. Export channel/config backup before updating; record exact node ID, name, region, keys (securely), logger MAC and recovery interval.
+2. Use an accessible spare first; do not update unattended nodes until field tests pass. If BLE DFU hangs after transfer, inspect bootloader/app version over USB; use normal application UF2 via double-reset bootloader rather than a factory erase.
+3. Verify `VERSION` returns SEEED HOBO SAFE V7; verify mesh name/region/channels, keys, `LOGGER`, `READ`, `AUTO STATUS`, `BLE RESET STATUS`, and receipt in gateway/database.
+4. Run full power cycle, watchdog and 12-hour preventive reset; verify identical settings. Exercise configuration changes and interrupted writes on a spare, including simulated nonblank mount failure. Check storage free space and BLE behavior. Only then promote to field-stable.
+5. If storage preservation mode occurs, use USB serial/bootloader for diagnosis; do not run a factory erase until an export or recovery attempt is made.
 
-## What's changed
+## HOBO operation
 
-- Adds or retains the physically captured MX2501 GATT decode from RAK V6. Recognizes advertised MX2500/MX2501 or the observed Onset manufacturer signature and caches the positively identified model per BLE address. A known MX2501 is never decoded as MX2001 stage.
-- Two-fragment NEWREAD64 collection resets per request; orphaned, malformed, late (>2 seconds), incomplete and invalid pH frames do not produce reports. Captured pH float and temperature/mV conversions retained. Fourth channel is not interpreted as battery. No invented pH.
-- Preserves each board's existing recovery state machine, 15-minute no-STATUS BLE reset, one guarded watchdog reset after five further minutes without valid STATUS, configurable repeat BLE-only reset (default 120 min), 12-hour preventive node reboot with existing stagger and grace, and ordinary radio watchdog. Legacy logger telemetry path is unchanged.
-- Ports model identity persistence and corrected replace-on-write MAC lock from RAK, retaining Seeed's existing scan and radio recovery code.
-- Logger interval is controlled in HOBOconnect. Automatic reports require a new STATUS record pointer; MX2501 intervals under 60 sec poll at half interval; legacy cadence remains as in base. No historical replay or guarantee that every record is transmitted during a disconnect.
-- PH1 is a 23-byte PRIVATE_APP packet: ASCII PH, version 1, pH/temperature C/mV float32 BE, human-order MAC, boot-local uint16 BE sequence. Manual text output is separate. Gateway decoding and storage must be verified separately. This build does not modify gateway, database, dashboard, or any field device.
+Supported: MX2001 (level/temp), MX2201/MX2203 (temperature), MX2501 (pH, water temp, mV). One connected logger per radio; no dual-logger rotation. Standard legacy telemetry and PH1 retained. Commands: `VERSION`, `LOGGER`, `LOCK`, `UNLOCK`, `READ`, `AUTO STATUS`, `BLE DIAG`, `BLE RESET STATUS`, `BLE RESET AUTO 120`, `REBOOT`, `DFU`. For sensor-specific details, see [V6 documentation](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v6).
 
-## Install and test
+## Build gate
 
-Configure the intended logger with HOBOconnect, calibrate pH per manufacturer, enable appropriate BLE availability, disconnect HOBOconnect, place the radio near only the desired logger, then send these DMs individually:
-```
-VERSION
-LOGGER
-LOCK
-READ
-AUTO STATUS
-BLE DIAG
-BLE RESET STATUS
-```
-Use `UNLOCK` only to change loggers. `HOBO RESTART` restarts BLE only; `BLE RESET AUTO 120` sets persistent repeat recovery; `BLE RESET AUTO OFF` disables scheduled BLE-only recovery, not watchdog or preventive reboot. `WATCHDOG`, `STATS`, `REBOOT` and normal DFU commands remain inherited. See rollback link for details.
-
-**Field acceptance:** confirm correct VERSION, logger model/MAC, repeated READ against HOBOconnect (pH 4/7/10 and temperature), advancing AUTO STATUS counters and actual received PH1, legacy MX2001/2201/2203 reports, lock across reboot, recovery after deliberate disconnect, battery and a full preventive reboot cycle. Test one accessible spare radio of each platform first. The RAK V6 physical manual read near pH 4 is documented; Seeed MX2501 and full automatic delivery remain unverified. CI tests are not proof of field reliability.
-
-[Physical GATT capture and transfer equations](docs/mx2501-first-gatt-capture.md) · [RAK V6 research and bench evidence](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Safe-v6).
+Existing HOBO and BLE callback regression tests, host journal fault injection at every byte boundary of a simulated interrupted write, corruption and read failures, then actual Seeed firmware compilation. Publication requires app-only Nordic ZIP manifest and matching UF2 data, restricted to 0x27000–0xECFFF (filesystem begins 0xED000). Host tests do not prove flash-driver or physical power-loss behavior.
