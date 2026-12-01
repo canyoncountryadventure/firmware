@@ -3,6 +3,8 @@
 #if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT)
 
 #include "HOBOMX2001MX2201MX2203Telemetry.h"
+#include "MX2501Codec.h"
+#include "HoboDualSchedule.h"
 #include "../WaterHubTarget.h"
 
 #include "../../../mesh/generated/meshtastic/telemetry.pb.h"
@@ -55,7 +57,7 @@ static const uint8_t CMD_MX2201_META0[] = {0x01, 0x01, 0x0A, 0x0A, 0x01, 0x00, 0
 
 static const uint8_t CMD_MX2201_META8[] = {0x01, 0x01, 0x0A, 0x0A, 0x01, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x08, 0x00};
 
-enum class LoggerType : uint8_t { UNKNOWN = 0, MX2001, MX2201, MX2203, UNSUPPORTED };
+enum class LoggerType : uint8_t { UNKNOWN = 0, MX2001, MX2201, MX2203, MX2501, UNSUPPORTED };
 
 enum class MetaProfile : uint8_t { NONE = 0, MX2001, MX2201 };
 
@@ -118,6 +120,7 @@ uint32_t stateDueMs = 0;
 uint8_t probeAttempt = 0;
 bool candidateLikelyMX2001 = false;
 bool candidateLikelyMX2203 = false;
+bool candidateLikelyMX2501 = false;
 
 uint8_t loggerMac[6] = {};
 uint8_t candidateAddrRaw[6] = {};
@@ -138,6 +141,20 @@ float latestTemperatureC = NAN;
 float latestStageMeters = NAN;
 float latestStageFeet = NAN;
 uint32_t latestTemperatureRaw = 0;
+mx2501::Reading latestPHReading = {};
+uint8_t mx2501First[20] = {};
+bool gotMX2501First = false;
+bool secondaryLocked = false;
+uint8_t secondaryAddr[6] = {};
+uint8_t activeSlot = 0;
+hobo_dual::Slot dualSlots[2];
+uint32_t dualVisitStart = 0;
+bool dualVisitDone = false;
+bool dualSwitchPending = false;
+uint8_t dualManualMask = 0;
+uint32_t dualManualRequester = 0, dualManualDeadline = 0;
+uint8_t dualManualChannel = 0;
+static constexpr char SECONDARY_LOCK_PATH[] = "/prefs/hobo_ph_lock.bin";
 
 uint8_t mx2001Fragment1[20] = {};
 uint8_t mx2001Fragment2[20] = {};
@@ -568,6 +585,8 @@ const char *loggerTypeName(LoggerType type)
         return "MX2201";
     case LoggerType::MX2203:
         return "MX2203";
+    case LoggerType::MX2501:
+        return "MX2501";
     case LoggerType::UNSUPPORTED:
         return "UNSUPPORTED";
     default:
@@ -614,6 +633,7 @@ struct CandidateInfo {
     bool hoboName;
     bool likelyMX2001;
     bool likelyMX2203;
+    bool likelyMX2501;
 };
 
 CandidateInfo inspectAdvertisement(const ble_gap_evt_adv_report_t *report)
@@ -642,6 +662,8 @@ CandidateInfo inspectAdvertisement(const ble_gap_evt_adv_report_t *report)
 
         if (type == 0xFF && payloadLength >= 2 && payload[0] == 0xC5 && payload[1] == 0x00) {
             result.onsetManufacturer = true;
+            if (payloadLength == 21 && payload[2] == 0x0B && payload[7] == 0 && payload[8] == 0x25)
+                result.likelyMX2501 = true;
 
             if (payloadLength == 22)
                 result.likelyMX2001 = true;
@@ -664,8 +686,12 @@ CandidateInfo inspectAdvertisement(const ble_gap_evt_adv_report_t *report)
             if (containsAsciiIgnoreCase(payload, payloadLength, "HOBO") ||
                 containsAsciiIgnoreCase(payload, payloadLength, "MX2001") ||
                 containsAsciiIgnoreCase(payload, payloadLength, "MX2201") ||
-                containsAsciiIgnoreCase(payload, payloadLength, "MX2203")) {
+                containsAsciiIgnoreCase(payload, payloadLength, "MX2203") ||
+                containsAsciiIgnoreCase(payload, payloadLength, "MX2500") ||
+                containsAsciiIgnoreCase(payload, payloadLength, "MX2501")) {
                 result.hoboName = true;
+                if (containsAsciiIgnoreCase(payload, payloadLength, "MX2500") || containsAsciiIgnoreCase(payload, payloadLength, "MX2501"))
+                    result.likelyMX2501 = true;
             }
         }
 
@@ -883,6 +909,30 @@ void notifyCallback(BLEClientCharacteristic *characteristic, uint8_t *data, uint
 
 void triggerBleRecovery(const char *reason);
 
+void notifyV11Callback(BLEClientCharacteristic *characteristic, uint8_t *data, uint16_t len)
+{
+    if (!data || !len) return;
+    if (len >= 4 && data[0] == 1 && data[1] == 2 && data[2] == 4 && data[3] == 5) {
+        notifyCallback(characteristic, data, len); return;
+    }
+    if (!(candidateLikelyMX2501 || loggerType == LoggerType::MX2501)) {
+        notifyCallback(characteristic, data, len); return;
+    }
+    if (!directReadActive) return;
+    if (mx2501::first(data, len)) {
+        memcpy(mx2501First, data, sizeof(mx2501First)); gotMX2501First = true;
+    } else if (gotMX2501First && mx2501::second(data, len)) {
+        gotMX2501First = false;
+        if (mx2501::decode(mx2501First, sizeof(mx2501First), data, len, latestPHReading)) {
+            latestTemperatureRaw = latestPHReading.temperatureRaw;
+            latestTemperatureC = latestPHReading.temperatureC;
+            latestTemperatureF = latestTemperatureC * 1.8f + 32.0f;
+            loggerType = LoggerType::MX2501; measurementHasStage = false;
+            measurementReady = true; directReadActive = false;
+        }
+    } else gotMX2501First = false;
+}
+
 void resumeScanner()
 {
     if (!hoboBleEnabled)
@@ -944,7 +994,7 @@ void scanCallback(ble_gap_evt_adv_report_t *report)
         return;
     }
 
-    if (loggerLockEnabled && memcmp(report->peer_addr.addr, lockedAddrRaw, 6) != 0) {
+    if (dualSwitchPending || (loggerLockEnabled && memcmp(report->peer_addr.addr, (secondaryLocked && activeSlot == 1) ? secondaryAddr : lockedAddrRaw, 6) != 0)) {
         resumeScanner();
         return;
     }
@@ -955,7 +1005,7 @@ void scanCallback(ble_gap_evt_adv_report_t *report)
     }
 
     const CandidateInfo info = inspectAdvertisement(report);
-    if (!info.candidate) {
+    if (!info.candidate || (secondaryLocked && ((activeSlot == 1 && !info.likelyMX2501) || (activeSlot == 0 && info.likelyMX2501)))) {
         resumeScanner();
         return;
     }
@@ -965,6 +1015,7 @@ void scanCallback(ble_gap_evt_adv_report_t *report)
     loggerBleRssi = report->rssi;
     candidateLikelyMX2001 = info.likelyMX2001;
     candidateLikelyMX2203 = info.likelyMX2203;
+    candidateLikelyMX2501 = info.likelyMX2501;
 
     LOG_INFO("HOBO universal: candidate %02X:%02X:%02X:%02X:%02X:%02X RSSI=%d%s", loggerMac[0], loggerMac[1], loggerMac[2],
              loggerMac[3], loggerMac[4], loggerMac[5], loggerBleRssi, loggerLockEnabled ? " LOCKED-TARGET" : "");
@@ -1149,7 +1200,10 @@ void disconnectCallback(uint16_t connHandle, uint8_t reason)
 
     // A healthy link that later drops gets a fresh bounded reconnect window.
     // Failed handshakes keep their original deadline or cooldown.
-    if (hadVerifiedHandshake)
+    if (dualSwitchPending) {
+        releaseHandshakeWake(true, now);
+        scanRetryDueMs = now;
+    } else if (hadVerifiedHandshake)
         requestHandshakeWake(now);
 }
 
@@ -1185,18 +1239,42 @@ void triggerBleRecovery(const char *reason)
     scanRetryDueMs = millis() + SCAN_RETRY_MS;
 }
 
+bool saveSecondary(const uint8_t addr[6])
+{
+    uint8_t r[12]={'H','B','P','1',1}; memcpy(r+5,addr,6); r[11]=hobo_dual::checksum(r,11);
+    concurrency::LockGuard guard(spiLock);
+    FSCom.remove(SECONDARY_LOCK_PATH);
+    File file=FSCom.open(SECONDARY_LOCK_PATH,FILE_O_WRITE);
+    if (!file) return false;
+    size_t n=file.write(r,sizeof(r)); file.flush(); file.close(); return n==sizeof(r);
+}
+void loadSecondary()
+{
+    secondaryLocked=false; activeSlot=0; dualSlots[0].reset(); dualSlots[1].reset();
+    if (!loggerLockEnabled) return;
+    uint8_t r[12]={}; concurrency::LockGuard guard(spiLock);
+    File file=FSCom.open(SECONDARY_LOCK_PATH,FILE_O_READ);
+    if (!file) return;
+    size_t n=file.read(r,sizeof(r)); file.close();
+    if (n==sizeof(r) && hobo_dual::validRecord(r) && memcmp(r+5,lockedAddrRaw,6)!=0) {
+        memcpy(secondaryAddr,r+5,6); secondaryLocked=true;
+    }
+}
+
 void initializeClient()
 {
     if (!hoboBleEnabled)
         return;
 
-    LOG_INFO("HOBO universal bridge: MX2001 + MX2201 + MX2203");
+    LOG_INFO("HOBO universal V11: MX2001 + MX2201 + MX2203 + MX2501");
 
     loadLoggerLock();
     loadLoggerIdentity();
+    loadSecondary();
+    dualVisitStart=millis();
 
     hoboService.begin();
-    hoboCharacteristic.setNotifyCallback(notifyCallback);
+    hoboCharacteristic.setNotifyCallback(notifyV11Callback);
     hoboCharacteristic.begin(&hoboService);
 
     Bluefruit.setEventCallback(bleEventCallback);
@@ -1229,7 +1307,7 @@ MetaProfile alternateMetaProfile(MetaProfile profile)
 
 bool prepareFallbackProbe()
 {
-    if (candidateLikelyMX2203)
+    if (candidateLikelyMX2203 || candidateLikelyMX2501)
         return false;
 
     if (probeAttempt == 0) {
@@ -1399,6 +1477,12 @@ ProcessMessage HOBOMX2001MX2201MX2203TelemetryModule::handleReceived(const mesht
         return ProcessMessage::CONTINUE;
     }
 
+    if (secondaryLocked && (isCommand(mp.decoded.payload.bytes, mp.decoded.payload.size, "LOGGER") || isCommand(mp.decoded.payload.bytes, mp.decoded.payload.size, "AUTO STATUS"))) {
+        uint8_t a[6], b[6]; makeHumanMac(lockedAddrRaw,a); makeHumanMac(secondaryAddr,b);
+        char reply[220];
+        snprintf(reply,sizeof(reply),"DUAL active:%s\nMX2001 %02X:%02X:%02X:%02X:%02X:%02X I:%us TX:%lu P:%lu\nMX2501 %02X:%02X:%02X:%02X:%02X:%02X I:%us TX:%lu P:%lu",activeSlot?"MX2501":"MX2001",a[0],a[1],a[2],a[3],a[4],a[5],dualSlots[0].interval,(unsigned long)dualSlots[0].count,(unsigned long)dualSlots[0].pointer,b[0],b[1],b[2],b[3],b[4],b[5],dualSlots[1].interval,(unsigned long)dualSlots[1].count,(unsigned long)dualSlots[1].pointer);
+        sendTextReply(mp.from,mp.channel,reply); return ProcessMessage::CONTINUE;
+    }
     if (isCommand(mp.decoded.payload.bytes, mp.decoded.payload.size, "LOGGER")) {
         char reply[220] = {};
         uint8_t previousMac[6] = {};
@@ -1442,6 +1526,37 @@ ProcessMessage HOBOMX2001MX2201MX2203TelemetryModule::handleReceived(const mesht
         commandStart++;
     if (*commandStart == '/')
         commandStart++;
+    if (strncmp(commandStart,"LOCK MX2501 ",12)==0) {
+        unsigned int a[6]={}; char extra=0; uint8_t addr[6];
+        if (!loggerLockEnabled || secondaryLocked || !connected || loggerType!=LoggerType::MX2001) {
+            sendTextReply(mp.from,mp.channel,"First lock and connect MX2001; UNLOCK MX2501 before changing secondary"); return ProcessMessage::CONTINUE;
+        }
+        if (sscanf(commandStart+12,"%2x:%2x:%2x:%2x:%2x:%2x %c",&a[0],&a[1],&a[2],&a[3],&a[4],&a[5],&extra)!=6) {
+            sendTextReply(mp.from,mp.channel,"LOCK MX2501 AA:BB:CC:DD:EE:FF"); return ProcessMessage::CONTINUE;
+        }
+        for (unsigned i=0;i<6;++i) addr[5-i]=uint8_t(a[i]);
+        if (!hobo_dual::validAddress(addr) || memcmp(addr,lockedAddrRaw,6)==0 || !saveSecondary(addr)) {
+            sendTextReply(mp.from,mp.channel,"MX2501 lock rejected or save failed"); return ProcessMessage::CONTINUE;
+        }
+        memcpy(secondaryAddr,addr,6); dualSlots[0].reset(); dualSlots[1].reset(); activeSlot=0;
+        if (haveStatusBaseline) { dualSlots[0].baseline=true; dualSlots[0].pointer=lastWritePointer; dualSlots[0].lastTx=lastAutomaticTxMs; dualSlots[0].count=automaticTxCount; dualSlots[0].interval=loggerIntervalSeconds; }
+        dualVisitStart=millis(); dualVisitDone=false; secondaryLocked=true;
+        sendTextReply(mp.from,mp.channel,"MX2501 target saved; dual polling enabled"); setIntervalFromNow(10); return ProcessMessage::CONTINUE;
+    }
+    if (isCommand(mp.decoded.payload.bytes,mp.decoded.payload.size,"UNLOCK MX2501")) {
+        if (secondaryLocked && (activeSlot!=0 || dualSwitchPending || readRequestPending || readRequestInProgress || dualManualMask)) {
+            sendTextReply(mp.from,mp.channel,"Busy/secondary active; retry when MX2001 active"); return ProcessMessage::CONTINUE;
+        }
+        { concurrency::LockGuard guard(spiLock); FSCom.remove(SECONDARY_LOCK_PATH); }
+        secondaryLocked=false; dualSlots[1].reset(); memset(secondaryAddr,0,6);
+        sendTextReply(mp.from,mp.channel,"MX2501 unlocked; primary unchanged"); return ProcessMessage::CONTINUE;
+    }
+    if (secondaryLocked && (strncmp(commandStart,"LOCK",4)==0 || strcmp(commandStart,"UNLOCK")==0)) {
+        sendTextReply(mp.from,mp.channel,"Dual active; UNLOCK MX2501 before changing primary lock"); return ProcessMessage::CONTINUE;
+    }
+    if (strncmp(commandStart,"LOCK MX2001 ",12)==0) {
+        memmove(commandStart+5,commandStart+12,strlen(commandStart+12)+1);
+    }
     if (strncmp(commandStart, "LOCK ", 5) == 0) {
         unsigned int address[6] = {};
         char extra = 0;
@@ -1518,6 +1633,14 @@ ProcessMessage HOBOMX2001MX2201MX2203TelemetryModule::handleReceived(const mesht
         return ProcessMessage::CONTINUE;
     }
 
+    if (secondaryLocked && (strcmp(commandStart,"READ")==0 || strcmp(commandStart,"READ MX2001")==0 || strcmp(commandStart,"READ MX2501")==0 || strcmp(commandStart,"READ ALL")==0)) {
+        if (dualManualMask || readRequestPending || readRequestInProgress || readFailureReplyPending) {
+            sendTextReply(mp.from,mp.channel,"HOBO read already in progress"); return ProcessMessage::CONTINUE;
+        }
+        dualManualRequester=mp.from; dualManualChannel=mp.channel; dualManualDeadline=millis()+120000UL;
+        dualManualMask=strcmp(commandStart,"READ ALL")==0?3:strcmp(commandStart,"READ MX2501")==0?2:1;
+        setIntervalFromNow(10); return ProcessMessage::CONTINUE;
+    }
     if (!isCommand(mp.decoded.payload.bytes, mp.decoded.payload.size, "READ"))
         return ProcessMessage::CONTINUE;
 
@@ -1671,6 +1794,15 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
     };
 
     auto sendAutomaticMeasurement = [&]() -> bool {
+        if (loggerType == LoggerType::MX2501) {
+            meshtastic_MeshPacket *packet=allocDataPacket(); if(!packet) return false;
+            uint8_t payload[23]; mx2501::encode(payload,latestPHReading,loggerMac,++measurementSequence);
+            memcpy(packet->decoded.payload.bytes,payload,sizeof(payload)); packet->decoded.payload.size=sizeof(payload);
+            packet->decoded.portnum=meshtastic_PortNum_PRIVATE_APP; packet->decoded.want_response=false;
+            packet->to=waterHubDestination(); packet->want_ack=packet->to!=NODENUM_BROADCAST;
+            packet->channel=0; packet->priority=meshtastic_MeshPacket_Priority_RELIABLE;
+            service->sendToMesh(packet,RX_SRC_LOCAL,true); return true;
+        }
         if (loggerType == LoggerType::MX2001 && measurementHasStage)
             return sendMX2001MeasurementPacket();
 
@@ -1693,6 +1825,35 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
         return 500;
     }
 
+    if (secondaryLocked) {
+        if (dualManualMask && reached(now,dualManualDeadline)) {
+            sendTextReply(dualManualRequester,dualManualChannel,"HOBO targeted READ timed out"); dualManualMask=0;
+        }
+        if (!setupInProgress && !recoveryPending && !readRequestInProgress && !readRequestPending && !readFailureReplyPending) {
+            uint8_t other=activeSlot^1;
+            bool otherManual=(dualManualMask & (1U<<other))!=0;
+            bool currentManual=(dualManualMask & (1U<<activeSlot))!=0;
+            bool otherDue=hobo_dual::due(dualSlots[other],now);
+            bool expired=uint32_t(now-dualVisitStart)>=45000UL;
+            if (!dualSwitchPending && ((dualVisitDone && !currentManual && (otherManual || otherDue) && universalState==UniversalState::READY) || expired)) {
+                if (connected && connectionHandle!=BLE_CONN_HANDLE_INVALID) {
+                    dualSwitchPending=true; recoveryPending=true;
+                    if(!Bluefruit.disconnect(connectionHandle)){dualSwitchPending=false;recoveryPending=false;}
+                } else if (connecting) {
+                    triggerBleRecovery("dual visit timeout");
+                } else dualSwitchPending=true;
+            }
+            if (dualSwitchPending && !connected && !connecting) {
+                { concurrency::LockGuard guard(&bleLifecycleLock); Bluefruit.Scanner.stop(); activeSlot^=1; dualVisitStart=now; dualVisitDone=false; dualSwitchPending=false; haveRejectedAddr=false; scanRestartRequested=true; scanRetryDueMs=now; }
+                releaseHandshakeWake(true,now); requestHandshakeWake(now);
+                return 100;
+            }
+            if (connected && universalState==UniversalState::READY && dualVisitDone && currentManual && !dualSwitchPending && !recoveryPending) {
+                readRequester=dualManualRequester; readChannel=dualManualChannel; readRequestPending=true;
+                dualManualMask &= uint8_t(~(1U<<activeSlot));
+            }
+        }
+    }
     if (serviceHandshakeWake(now)) {
         if (connected || connecting)
             triggerBleRecovery("handshake awake budget expired");
@@ -1794,6 +1955,7 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
 
     case UniversalState::SEND_READ:
         resetMeasurementCapture();
+        gotMX2501First=false; latestPHReading={};
         directReadActive = true;
 
         if (sendCommand(CMD_NEWREAD64, sizeof(CMD_NEWREAD64), "NEWREAD64")) {
@@ -1839,6 +2001,8 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
                              "dBm\nTemp: %.1f F",
                              loggerMac[0], loggerMac[1], loggerMac[2], loggerMac[3], loggerMac[4], loggerMac[5], loggerBleRssi,
                              latestTemperatureF);
+                } else if (loggerType == LoggerType::MX2501) {
+                    snprintf(reply,sizeof(reply),"MX2501\nLogger: %02X:%02X:%02X:%02X:%02X:%02X\nBLE: %d dBm\npH: %.2f\nTemp: %.2f F\nElectrode: %.2f mV",loggerMac[0],loggerMac[1],loggerMac[2],loggerMac[3],loggerMac[4],loggerMac[5],loggerBleRssi,latestPHReading.ph,latestTemperatureF,latestPHReading.electrodeMv);
                 } else if (loggerType == LoggerType::MX2203) {
                     snprintf(reply, sizeof(reply),
                              "MX2203\nLogger: %02X:%02X:%02X:%02X:%02X:%02X\nBLE: %d "
@@ -1861,7 +2025,10 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
             }
 
             if (readPurpose == ReadPurpose::PROBE) {
-                rememberLoggerIdentity();
+                if (secondaryLocked && loggerType != (activeSlot ? LoggerType::MX2501 : LoggerType::MX2001)) {
+                    triggerBleRecovery("dual logger model mismatch"); break;
+                }
+                if (loggerType != LoggerType::MX2501) rememberLoggerIdentity();
                 LOG_INFO("HOBO universal: probe identified model=%s; automatic TX "
                          "waits for logger STATUS pointer advance",
                          loggerTypeName(loggerType));
@@ -1894,6 +2061,7 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
                     automaticTxCount++;
                     lastAutomaticTxMs = now;
                     lastWritePointer = pendingWritePointer;
+                    if (secondaryLocked) { dualSlots[activeSlot].sent(pendingWritePointer,now); dualVisitDone=true; }
                     intervalPhaseLocked = true;
 
                     LOG_INFO("HOBO universal AUTO TX confirmed count=%lu pointer=0x%08lX "
@@ -1913,7 +2081,7 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
                         }
                     }
 
-                    nextStatusCheckMs = now + nextRecordPrecheckDelayMs();
+                    nextStatusCheckMs = now + (secondaryLocked ? hobo_dual::Slot::poll(loggerIntervalSeconds) : nextRecordPrecheckDelayMs());
                 } else {
                     LOG_WARN("HOBO universal: automatic mesh enqueue failed; retaining "
                              "pointer for retry");
@@ -1992,6 +2160,15 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
             snprintf(lastBleFailure, sizeof(lastBleFailure), "none");
             statusTrackingAvailable = true;
 
+            if (secondaryLocked) {
+                auto &slot=dualSlots[activeSlot];
+                bool previous=slot.baseline; slot.observe(currentWritePointer,loggerIntervalSeconds,now);
+                if (!haveStatusBaseline && previous) {
+                    haveStatusBaseline=true; lastWritePointer=slot.pointer; lastAutomaticTxMs=slot.lastTx; automaticTxCount=slot.count;
+                    releaseHandshakeWake(true,now);
+                }
+                dualVisitDone=true;
+            }
             if (!haveStatusBaseline) {
                 haveStatusBaseline = true;
                 lastWritePointer = currentWritePointer;
@@ -2003,7 +2180,7 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
                          "interval=%u sec; syncing to next true record boundary",
                          loggerTypeName(loggerType), static_cast<unsigned long>(lastWritePointer), loggerIntervalSeconds);
 
-                nextStatusCheckMs = now + POINTER_INITIAL_SYNC_POLL_MS;
+                nextStatusCheckMs = now + (secondaryLocked ? hobo_dual::Slot::poll(loggerIntervalSeconds) : POINTER_INITIAL_SYNC_POLL_MS);
                 universalState = UniversalState::READY;
                 break;
             }
@@ -2034,7 +2211,7 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
                 universalState = UniversalState::SEND_READ;
                 stateDueMs = now;
             } else {
-                nextStatusCheckMs = now + (intervalPhaseLocked ? POINTER_FINE_POLL_MS : POINTER_INITIAL_SYNC_POLL_MS);
+                nextStatusCheckMs = now + (secondaryLocked ? hobo_dual::Slot::poll(loggerIntervalSeconds) : (intervalPhaseLocked ? POINTER_FINE_POLL_MS : POINTER_INITIAL_SYNC_POLL_MS));
                 universalState = UniversalState::READY;
             }
             break;
