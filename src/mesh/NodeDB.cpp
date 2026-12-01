@@ -18,6 +18,7 @@
 #include "Router.h"
 #include "SPILock.h"
 #include "SafeFile.h"
+#include "SeeedPrefsStorage.h"
 #include "TransmitHistory.h"
 #include "TypeConversions.h"
 #include "error.h"
@@ -1171,6 +1172,17 @@ void NodeDB::pickNewNodeNum()
     myNodeInfo.my_node_num = nodeNum;
 }
 
+#if defined(SEEED_PREFS_V7)
+// Critical files only. NodeDB cache may be large; never duplicate it into the 28 KiB filesystem.
+static bool journaledPreference(const char *name)
+{
+    return strcmp(name,deviceStateFileName)==0 || strcmp(name,configFileName)==0 ||
+           strcmp(name,moduleConfigFileName)==0 || strcmp(name,channelFileName)==0 ||
+           strcmp(name,uiconfigFileName)==0;
+}
+static constexpr size_t SEEED_PREF_LIMIT=4096;
+#endif
+
 /** Load a protobuf from a file, return LoadFileResult */
 LoadFileResult NodeDB::loadProto(const char *filename, size_t protoSize, size_t objSize, const pb_msgdesc_t *fields,
                                  void *dest_struct)
@@ -1179,6 +1191,22 @@ LoadFileResult NodeDB::loadProto(const char *filename, size_t protoSize, size_t 
 #ifdef FSCom
     concurrency::LockGuard g(spiLock);
 
+#if defined(SEEED_PREFS_V7)
+    if (journaledPreference(filename)) {
+        seeed_prefs::FlashStore store;
+        auto rec=seeed_prefs::load(store,filename,SEEED_PREF_LIMIT);
+        if (rec.valid) {
+            memset(dest_struct,0,objSize);
+            auto stream=pb_istream_from_buffer(rec.bytes.get(),rec.size);
+            if (pb_decode(&stream,fields,dest_struct)) {
+                LOG_INFO("Prefs journal loaded %s gen=%lu",filename,(unsigned long)rec.generation);
+                return LoadFileResult::LOAD_SUCCESS;
+            }
+            LOG_ERROR("Prefs journal decode failed %s",filename);
+        }
+        // Legacy migration/fallback, never delete the only existing copy.
+    }
+#endif
     auto f = FSCom.open(filename, FILE_O_READ);
 
     if (f) {
@@ -1245,7 +1273,11 @@ void NodeDB::loadFromDisk()
             backupSecurity = config.security;
         }
         spiLock->lock();
+#if !defined(SEEED_PREFS_V7)
         rmDir("/prefs");
+#else
+        LOG_WARN("Seeed V7: retained legacy prefs; no automatic erase");
+#endif
         spiLock->unlock();
     } else {
         spiLock->unlock();
@@ -1468,6 +1500,21 @@ bool NodeDB::saveProto(const char *filename, size_t protoSize, const pb_msgdesc_
 
     bool okay = false;
 #ifdef FSCom
+#if defined(SEEED_PREFS_V7)
+    if (journaledPreference(filename)) {
+        size_t size=0;
+        if (!pb_get_encoded_size(&size,fields,dest_struct)||!size||size>SEEED_PREF_LIMIT)
+            return false;
+        std::unique_ptr<uint8_t[]> bytes(new(std::nothrow) uint8_t[size]);
+        if (!bytes) return false;
+        auto stream=pb_ostream_from_buffer(bytes.get(),size);
+        if (!pb_encode(&stream,fields,dest_struct)||stream.bytes_written!=size) return false;
+        concurrency::LockGuard g(spiLock);
+        if (!FSCom.mkdir("/prefs")) return false;
+        seeed_prefs::FlashStore store;
+        return seeed_prefs::save(store,filename,bytes.get(),size,SEEED_PREF_LIMIT);
+    }
+#endif
     auto f = SafeFile(filename, fullAtomic);
 
     LOG_INFO("Save %s", filename);
@@ -1484,6 +1531,7 @@ bool NodeDB::saveProto(const char *filename, size_t protoSize, const pb_msgdesc_
     if (!okay || !writeSucceeded) {
         LOG_ERROR("Can't write prefs!");
     }
+    okay = okay && writeSucceeded;
 #else
     LOG_ERROR("ERROR: Filesystem not implemented");
 #endif
@@ -1625,8 +1673,8 @@ bool NodeDB::saveToDisk(int saveWhat)
     bool success = saveToDiskNoRetry(saveWhat);
 
     if (!success) {
-        LOG_ERROR("Failed to save to disk, retrying");
-#ifdef ARCH_NRF52 // @geeksville is not ready yet to say we should do this on other platforms.  See bug #4184 discussion
+        LOG_ERROR("Failed to save to disk, retrying without erase on Seeed V7");
+#if defined(ARCH_NRF52) && !defined(SEEED_PREFS_V7) // Never format field preferences after a failed write
         spiLock->lock();
         FSCom.format();
         spiLock->unlock();
