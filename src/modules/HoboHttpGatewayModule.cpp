@@ -645,6 +645,25 @@ bool HoboHttpGatewayModule::enqueueWaterQuality(const meshtastic_MeshPacket &mp)
     return true;
 }
 
+bool HoboHttpGatewayModule::enqueueMX2501(const meshtastic_MeshPacket &mp)
+{
+    const uint32_t from=getFrom(&mp);
+    if (from != SWELL_NODE && from != MINI_ME_NODE && from != CLIFF_SENSOR_NODE && from != CC01_NODE &&
+        !CcaCloudRemote::isCloudNode(from))
+        return false;
+    cca_ph1::Reading v;
+    if (!cca_ph1::parse(mp.decoded.payload.bytes,mp.decoded.payload.size,v)) return false;
+    if (cloudQueue.numUsed() >= UPLOAD_QUEUE_SIZE-8) return false;
+    UploadJob job={};
+    job.type=JobType::MX2501;
+    fillCommon(job,mp);
+    job.cloudOnly=true;
+    job.phReading=v;
+    if (!cloudQueue.enqueue(job,0)) return false;
+    setIntervalFromNow(0);
+    return true;
+}
+
 bool HoboHttpGatewayModule::enqueueEnvironment(const meshtastic_MeshPacket &mp)
 {
     meshtastic_Telemetry decoded = meshtastic_Telemetry_init_zero;
@@ -736,6 +755,8 @@ ProcessMessage HoboHttpGatewayModule::handleReceived(const meshtastic_MeshPacket
             enqueueWaterDistance(mp);
         else if (n >= 2 && p[0] == 'D' && p[1] == 'Q')
             enqueueWaterQuality(mp);
+        else if (n >= 2 && p[0] == 'P' && p[1] == 'H')
+            enqueueMX2501(mp);
         else if (n == 16 && p[0] == 'R' && p[1] == 'K')
             enqueueMoisturePir(mp);
     } else if (mp.decoded.portnum == meshtastic_PortNum_TELEMETRY_APP) {
@@ -762,6 +783,8 @@ String HoboHttpGatewayModule::serializeJob(const UploadJob &job) const
         body += "\"type\":\"water_distance\"";
     else if (job.type == JobType::WATER_QUALITY)
         body += "\"type\":\"water_quality\"";
+    else if (job.type == JobType::MX2501)
+        body += "\"type\":\"mx2501\"";
     else
         body += "\"type\":\"telemetry\"";
 
@@ -816,6 +839,15 @@ String HoboHttpGatewayModule::serializeJob(const UploadJob &job) const
             body += ",\"source\":\"heltec_dm\"";
         if (job.sensorTimestamp)
             body += ",\"sensor_timestamp\":" + String(job.sensorTimestamp);
+    } else if (job.type == JobType::MX2501) {
+        const auto &v=job.phReading;
+        char mac[18];
+        snprintf(mac,sizeof(mac),"%02X:%02X:%02X:%02X:%02X:%02X",v.mac[0],v.mac[1],v.mac[2],v.mac[3],v.mac[4],v.mac[5]);
+        body += "\"protocol\":1,\"logger_model\":\"MX2501\",\"logger_mac\":" + jsonQuoted(mac);
+        body += ",\"ph\":" + String(v.ph,4);
+        body += ",\"temperature_c\":" + String(v.temperatureC,3);
+        body += ",\"electrode_mv\":" + String(v.electrodeMv,3);
+        body += ",\"sequence\":" + String(v.sequence);
     } else if (job.type == JobType::WATER_QUALITY) {
         cca_water_quality::View v;
         if (cca_water_quality::parse(job.qualityBytes,job.qualitySize,v)) {
@@ -1216,7 +1248,7 @@ int32_t HoboHttpGatewayModule::runOnce()
         return 25;
 
     if (!legacyJob) {
-        if (job.type == JobType::WATER_QUALITY && (lastHttpStatus==400 || lastHttpStatus==403 || lastHttpStatus==404 || lastHttpStatus==422))
+        if ((job.type == JobType::WATER_QUALITY || job.type == JobType::MX2501) && (lastHttpStatus==400 || lastHttpStatus==403 || lastHttpStatus==404 || lastHttpStatus==422))
             return 25; // Companion is opt-in; never churn on unsupported backend.
         // A broken Cloudflare service must NEVER impose its backoff on V9
         // Vercel transmissions, which are checked at the top of every loop.
