@@ -7,6 +7,35 @@ from os.path import basename
 
 Import("env")
 
+# V7 uses the pinned framework's existing flash geometry but never erases a
+# nonblank filesystem merely because mount fails. Fail build on source drift.
+if str(env.get("PIOENV")) == "seeed_xiao_nrf52840_kit":
+    from pathlib import Path
+    framework = Path(env.PioPlatform().get_package_dir("framework-arduinoadafruitnrf52"))
+    fs = framework / "libraries/InternalFileSytem/src/InternalFileSystem.cpp"
+    source = fs.read_text()
+    marker = "// SEEED_PREFS_V7_BLANK_ONLY"
+    if marker not in source:
+        start = source.index("bool InternalFileSystem::begin(void)")
+        end = source.index("\n}", start) + 2
+        original = source[start:end]
+        assert "flash_nrf5x_erase(addr)" in original and "this->format();" in original and "Adafruit_LittleFS::begin()" in original
+        replacement = """bool InternalFileSystem::begin(void)
+{
+  // SEEED_PREFS_V7_BLANK_ONLY
+  if (Adafruit_LittleFS::begin()) return true;
+  // An entirely erased factory device may be initialized. Any other
+  // failure is preserved for recovery; even one non-erased word forbids format.
+  for (uint32_t a=LFS_FLASH_ADDR; a<LFS_FLASH_ADDR+LFS_FLASH_TOTAL_SIZE; a+=4)
+    if (*reinterpret_cast<volatile const uint32_t *>(a)!=0xFFFFFFFFu) return false;
+  if (!this->format()) return false;
+  return Adafruit_LittleFS::begin();
+}"""
+        fs.write_text(source[:start] + replacement + source[end:])
+    assert marker in fs.read_text()
+    print("Seeed V7: framework mount is non-destructive for nonblank flash")
+
+
 
 # Custom HEX from ELF
 # Convert hex to uf2 for nrf52
