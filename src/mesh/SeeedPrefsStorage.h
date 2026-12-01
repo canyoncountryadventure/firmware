@@ -6,7 +6,7 @@
 namespace seeed_prefs {
 struct FlashStore {
  static String path(const char*base,int slot){return String(base)+(slot==0?".a":".b");}
- size_t size(const char*base,int slot){auto f=FSCom.open(path(base,slot).c_str(),FILE_O_READ);if(!f)return 0;size_t n=f.size();f.close();return n;}
+ size_t size(const char*base,int slot){auto f=FSCom.open(path(base,slot).c_str(),FILE_O_READ);if(!f)return FSCom.exists(path(base,slot).c_str())?SIZE_MAX:0;size_t n=f.size();f.close();return n;}
  bool read(const char*base,int slot,uint8_t*p,size_t n){auto f=FSCom.open(path(base,slot).c_str(),FILE_O_READ);if(!f)return false;bool ok=f.size()==n&&f.read(p,n)==n;f.close();return ok;}
  bool replace(const char*base,int slot,const uint8_t*p,size_t n){
    if(!powerHAL_isPowerLevelSafe())return false;
