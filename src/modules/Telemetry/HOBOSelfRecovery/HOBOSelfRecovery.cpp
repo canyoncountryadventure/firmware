@@ -19,7 +19,7 @@ namespace
 {
 static constexpr uint32_t BOOT_SETTLE_MS = 30000UL;
 static constexpr uint32_t SUPERVISOR_INTERVAL_MS = 30000UL;
-static constexpr char FIRMWARE_LABEL[] = "RAK HOBO SAFE V5.1";
+static constexpr char FIRMWARE_LABEL[] = "RAK HOBO SAFE V6";
 
 uint32_t commandRecoveryCount = 0;
 uint32_t resetReasonAtBoot = 0;
@@ -112,8 +112,8 @@ ProcessMessage HOBOSelfRecoveryModule::handleReceived(const meshtastic_MeshPacke
 
     if (isCommand(payload, payloadSize, "VERSION")) {
         snprintf(reply, sizeof(reply),
-                 "%s\nHW:%s\nSensors:%s\nHOBO:30s | standard telemetry | BLE reset:15m/120m | SYS:12h | DFU:ON",
-                 FIRMWARE_LABEL, platformName(), "HOBO MX2001/2201/2203");
+                 "%s\nHW:%s\nSensors:%s\nHOBO:30s/short2501 | PH1 | BLE reset:15m/120m | SYS:12h | DFU:ON",
+                 FIRMWARE_LABEL, platformName(), "HOBO MX2001/2201/2203/2501");
         sendTextReply(mp.from, mp.channel, reply);
         return ProcessMessage::CONTINUE;
     }
@@ -212,7 +212,7 @@ ProcessMessage HOBOSelfRecoveryModule::handleReceived(const meshtastic_MeshPacke
 
     if (isCommand(payload, payloadSize, "SCAN") || isCommand(payload, payloadSize, "RECONNECT")) {
         sendTextReply(mp.from, mp.channel,
-                      "BLE recovery is automatic in V5; use BLE DIAG or HOBO RESTART; scanning stays HOBO-owned.");
+                      "BLE recovery is automatic in V6; use BLE DIAG or HOBO RESTART; scanning stays HOBO-owned.");
         return ProcessMessage::CONTINUE;
     }
 
