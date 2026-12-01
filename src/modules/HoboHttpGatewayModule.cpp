@@ -648,7 +648,7 @@ bool HoboHttpGatewayModule::enqueueWaterQuality(const meshtastic_MeshPacket &mp)
 bool HoboHttpGatewayModule::enqueueMX2501(const meshtastic_MeshPacket &mp)
 {
     const uint32_t from=getFrom(&mp);
-    if (from != SWELL_NODE && from != MINI_ME_NODE && from != CLIFF_SENSOR_NODE && from != CC01_NODE &&
+    if (from != SWELL_NODE && from != MINI_ME_NODE && from != CLIFF_SENSOR_NODE && from != CC01_NODE && from != MILL_CREEK_NODE &&
         !CcaCloudRemote::isCloudNode(from))
         return false;
     cca_ph1::Reading v;
