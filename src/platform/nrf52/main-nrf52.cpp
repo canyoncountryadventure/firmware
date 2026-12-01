@@ -361,8 +361,12 @@ void preFSBegin()
         return;
     NRF_POWER->GPREGRET = 0;
     millis_until_formatting_again = millis() + MULTIPLE_CORRUPTION_DELAY_MILLIS;
+#if defined(SEEED_PREFS_V7)
+    LOG_ERROR("Seeed V7: suppressed legacy format request; preserving filesystem");
+#else
     InternalFS.format();
     LOG_INFO("LittleFS format complete; restoring default settings");
+#endif
 }
 
 extern "C" void lfs_assert(const char *reason)
@@ -374,6 +378,12 @@ extern "C" void lfs_assert(const char *reason)
         LOG_WARN("Pausing %d seconds to avoid wear on flash storage", millis_remain / 1000);
         delay(millis_remain);
     }
+#if defined(SEEED_PREFS_V7)
+    LOG_ERROR("Seeed V7: LittleFS assertion; reboot without formatting");
+    delay(500);
+    NVIC_SystemReset();
+    return;
+#endif
     LOG_INFO("Rebooting to format LittleFS");
     delay(500); // Give the serial port a bit of time to output that last message.
     // Try setting GPREGRET with the SoftDevice first. If that fails (perhaps because the SD hasn't been initialize yet) then set
