@@ -1,4 +1,35 @@
-# RAK Water Distance + HOBO V10
+# RAK Water Distance + Dual HOBO V11
+
+**Experimental RAK4631 / RAK19007 upgrade based on V10 rolling averaging.** No production radio flashed. V10 ultrasonic module, drivers, calibration storage, QC, automatic aggregation, rolling DM averaging, flood logic and RF routing unchanged. Existing V10 single-HOBO lock remains the primary; secondary is opt-in. V11 adds time-shared BLE connections for MX2001 and MX2501, not simultaneous links.
+
+## Install and downloads
+
+Use only after green [V11 CI](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_rak_water_v11.yml) and publication. App-only update, no erase. Verify VERSION reports V11 and the source SHA. 
+- [V11 USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-Water-Distance-HOBO-v11/downloads/RAK-HOBO-v11/field-rak-water-hobo-v11-unified.uf2)
+- [V11 Nordic OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-Water-Distance-HOBO-v11/downloads/RAK-HOBO-v11/field-rak-water-hobo-v11-unified-OTA.zip)
+- [Dated files and checksums](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v11/downloads/RAK-HOBO-v11)
+- [V10 rollback](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v10)
+
+404 means unpublished; inherited V10 artifacts are NOT V11. Do not unzip the OTA file.
+
+## Pack Creek dual HOBO setup
+
+1. With the existing MX2001 connected, use LOGGER and confirm its identity. If not locked, send LOCK or LOCK MX2001 <MAC>, then verify connection and STATUS baseline.
+2. Send `LOCK MX2501 F4:5E:4C:E3:AF:48` while the primary is connected and idle. This is the bench-tested pH logger address; substitute the actual address for another logger. A separate persistent secondary record is saved. Primary lock is unchanged.
+3. Send LOGGER or AUTO STATUS; check both independent pointers, intervals and TX counters. Send READ MX2001, READ MX2501, READ ALL (two replies). Bare READ continues to target MX2001 in dual mode. WATER READ continues to target the ultrasonic rolling average.
+4. Confirm both logger reports after reconnect and reboot. UNLOCK MX2501 while primary is active/idle disables secondary; primary remains assigned. Remove secondary before changing the primary lock. HOBO BLE OFF disables all HOBO polling and leaves ultrasonic operation intact.
+
+Single central connection rotates between assigned addresses. Model-specific advertisement evidence and validated GATT response are required. Each slot keeps independent last-sent pointer and counter in RAM; reconnecting does not reset the slot baseline. First observation seeds baseline; only subsequent new pointers produce automatic telemetry. Short intervals use half-interval target checks, longer intervals 30 s; handover, missing logger and radio delays can skip historical records. Not a guarantee of every 20-second record. Visits aim for bounded 45 s recovery/handover; targeted reads may take up to two minutes. Missing sensor does not intentionally erase the other assignment. No automatic historical backfill. The V10 recovery/watchdog policy is retained, not the separate Safe V6 policy. Dual polling increases BLE activity; measure power consumption in field.
+
+MX2001 MX2 packets unchanged; MX2501 PH1 carries pH, temperature C, electrode mV and MAC; both respect HUB routing. Gateway/dashboard PH1 support is still pending. Do not infer pH from voltage or confuse MX2501 temperature with the primary stage logger. No MX2501 battery conversion. [MX2501 bench evidence](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-MX2501-Lab-v1).
+
+## Validation gate
+
+V10 regression suite, native MX2501 codec and independent slot tests, app-only UF2/OTA verification. Physical tests remain required: dual discovery, two distinct pointers and counters, targeted READs, missing secondary and missing primary, reconnect, reboot, 20 s and field intervals, V10 WATER READ/ADAPT STATUS/QC STATUS and calibration, and gateway intake. No production deployment before validation. Existing ultrasonic RAM windows reset on reboot as in V10.
+
+---
+
+## Inherited V10 documentation
 
 **RAK4631 / RAK19007. V10 adds rolling DM aggregation to the V9 scheduler base. Field validation pending.** Flash only verified V10 CI artifacts. V7–V9 remain unchanged.
 
