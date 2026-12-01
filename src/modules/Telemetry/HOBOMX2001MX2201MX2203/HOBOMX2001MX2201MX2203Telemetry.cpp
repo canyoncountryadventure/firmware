@@ -598,6 +598,7 @@ uint32_t nextRecordPrecheckDelayMs()
 {
     // Do not switch to the old near-record 500 ms/1 s burst schedule.
     // All healthy connected STATUS checks run on the 30-second cadence.
+    if (loggerType==LoggerType::MX2501) return hobo_dual::Slot::poll(loggerIntervalSeconds);
     return HOBO_STATUS_POLL_MS;
 }
 bool containsAsciiIgnoreCase(const uint8_t *data, uint16_t length, const char *needle)
@@ -1477,6 +1478,10 @@ ProcessMessage HOBOMX2001MX2201MX2203TelemetryModule::handleReceived(const mesht
         return ProcessMessage::CONTINUE;
     }
 
+    if (!secondaryLocked && isCommand(mp.decoded.payload.bytes, mp.decoded.payload.size, "AUTO STATUS")) {
+        char reply[150]; snprintf(reply,sizeof(reply),"HOBO AUTO %s I:%us TX:%lu P:%lu",loggerTypeName(loggerType),loggerIntervalSeconds,(unsigned long)automaticTxCount,(unsigned long)lastWritePointer);
+        sendTextReply(mp.from,mp.channel,reply); return ProcessMessage::CONTINUE;
+    }
     if (secondaryLocked && (isCommand(mp.decoded.payload.bytes, mp.decoded.payload.size, "LOGGER") || isCommand(mp.decoded.payload.bytes, mp.decoded.payload.size, "AUTO STATUS"))) {
         uint8_t a[6], b[6]; makeHumanMac(lockedAddrRaw,a); makeHumanMac(secondaryAddr,b);
         char reply[220];
@@ -1528,7 +1533,7 @@ ProcessMessage HOBOMX2001MX2201MX2203TelemetryModule::handleReceived(const mesht
         commandStart++;
     if (strncmp(commandStart,"LOCK MX2501 ",12)==0) {
         unsigned int a[6]={}; char extra=0; uint8_t addr[6];
-        if (!loggerLockEnabled || secondaryLocked || !connected || loggerType!=LoggerType::MX2001) {
+        if (!loggerLockEnabled || secondaryLocked || !connected || loggerType!=LoggerType::MX2001 || memcmp(candidateAddrRaw,lockedAddrRaw,6)!=0 || !haveStatusBaseline || universalState!=UniversalState::READY || readRequestPending || readRequestInProgress) {
             sendTextReply(mp.from,mp.channel,"First lock and connect MX2001; UNLOCK MX2501 before changing secondary"); return ProcessMessage::CONTINUE;
         }
         if (sscanf(commandStart+12,"%2x:%2x:%2x:%2x:%2x:%2x %c",&a[0],&a[1],&a[2],&a[3],&a[4],&a[5],&extra)!=6) {
@@ -1596,8 +1601,8 @@ ProcessMessage HOBOMX2001MX2201MX2203TelemetryModule::handleReceived(const mesht
 
     if (isCommand(mp.decoded.payload.bytes, mp.decoded.payload.size, "LOCK")) {
         if (!connected ||
-            (loggerType != LoggerType::MX2001 && loggerType != LoggerType::MX2201 && loggerType != LoggerType::MX2203)) {
-            sendTextReply(mp.from, mp.channel, "LOCK failed: connect to an identified MX2001/MX2201/MX2203 first");
+            (loggerType != LoggerType::MX2001 && loggerType != LoggerType::MX2201 && loggerType != LoggerType::MX2203 && loggerType != LoggerType::MX2501)) {
+            sendTextReply(mp.from, mp.channel, "LOCK failed: connect to an identified MX2001/MX2201/MX2203/MX2501 first");
             return ProcessMessage::CONTINUE;
         }
 
@@ -1835,7 +1840,9 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
             bool currentManual=(dualManualMask & (1U<<activeSlot))!=0;
             bool otherDue=hobo_dual::due(dualSlots[other],now);
             bool expired=uint32_t(now-dualVisitStart)>=45000UL;
-            if (!dualSwitchPending && ((dualVisitDone && !currentManual && (otherManual || otherDue) && universalState==UniversalState::READY) || expired)) {
+            // A completed visit is the only normal handover. Do not abort an active read on a healthy link.
+            bool boundedFailure=expired && (!connected || universalState==UniversalState::READY || !haveStatusBaseline);
+            if (!dualSwitchPending && ((dualVisitDone && !currentManual && (otherManual || otherDue) && universalState==UniversalState::READY) || boundedFailure)) {
                 if (connected && connectionHandle!=BLE_CONN_HANDLE_INVALID) {
                     dualSwitchPending=true; recoveryPending=true;
                     if(!Bluefruit.disconnect(connectionHandle)){dualSwitchPending=false;recoveryPending=false;}
@@ -2180,7 +2187,7 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
                          "interval=%u sec; syncing to next true record boundary",
                          loggerTypeName(loggerType), static_cast<unsigned long>(lastWritePointer), loggerIntervalSeconds);
 
-                nextStatusCheckMs = now + (secondaryLocked ? hobo_dual::Slot::poll(loggerIntervalSeconds) : POINTER_INITIAL_SYNC_POLL_MS);
+                nextStatusCheckMs = now + (secondaryLocked ? hobo_dual::Slot::poll(loggerIntervalSeconds) : nextRecordPrecheckDelayMs());
                 universalState = UniversalState::READY;
                 break;
             }
@@ -2211,7 +2218,7 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
                 universalState = UniversalState::SEND_READ;
                 stateDueMs = now;
             } else {
-                nextStatusCheckMs = now + (secondaryLocked ? hobo_dual::Slot::poll(loggerIntervalSeconds) : (intervalPhaseLocked ? POINTER_FINE_POLL_MS : POINTER_INITIAL_SYNC_POLL_MS));
+                nextStatusCheckMs = now + (secondaryLocked ? hobo_dual::Slot::poll(loggerIntervalSeconds) : nextRecordPrecheckDelayMs());
                 universalState = UniversalState::READY;
             }
             break;
