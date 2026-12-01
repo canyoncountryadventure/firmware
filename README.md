@@ -1,97 +1,36 @@
-# RAK-HOBO-Safe-v5 — Field BLE Recovery V5.1 (2026-11-05)
+# RAK HOBO MX2501 Lab V1 — experimental decoding (2026-12-01)
 
-**Target:** RAK4631 WisBlock (`rak4631`)  
-**Meshtastic baseline:** 2.7.26; derived non-destructively from RAK-HOBO-Safe-v4.  
-**HOBO models:** MX2001, MX2201, MX2203.
+**Research branch based on RAK-HOBO-Safe-v5. Not flashable MX2501 firmware.** No production scanner, GATT, LoRa, logger lock, gateway, or database behavior has been changed. Existing MX2001/MX2201/MX2203 support is inherited unchanged.
 
-This experimental recovery update addresses unattended HOBO disconnections that persist while the LoRa radio still responds. It does not alter LoRa routing, the gateway, logger sampling interval, or the station's saved configuration.
+## Findings
 
+Public MX2501 manufacturer data captures: [source and corresponding HOBOconnect values](https://community.openmqttgateway.com/t/feature-request-hobo-bluetooth-sensors-mx2501/4350). The observed 21-byte manufacturer data includes Onset company ID C5 00. Observed model signature: byte 2 = 0B, bytes 7–8 = 00 25. These are provisional, not a manufacturer specification.
 
-## V5.1 BLE and telemetry repair (November 5, 2026)
+| Field | Offset including company ID | Type |
+|---|---:|---|
+| Temperature raw | 12–13 | uint16 little-endian |
+| Electrode raw | 14–15 | uint16 little-endian |
+| pH candidate | 16–19 | IEEE-754 float32 little-endian |
+| Battery raw | 20 | uint8 |
 
-This update keeps Meshtastic 2.7.26, logger sampling, the locked HOBO MAC, Nordic DFU, and saved mesh configuration intact.
+Without the company ID, subtract two from each offset. Do not apply these offsets to an entire BLE advertising PDU. Four independently decoded examples match the published app pH to 0.01 (10.15, 4.16, 8.57, 7.23). One conflicting published example decodes to 5.66 rather than the accompanying 7.72; it is preserved as a negative comparison. The status/state bytes, freshness, logging alignment, temperature transfer function, battery interpretation and calibration handling remain unverified. The empirical linear temperature and electrode-voltage formulas are estimates only. Frames with observed nonmeasurement marker or invalid values are not emitted as candidate measurements.
 
-- **Healthy HOBO:** leave the BLE link and STATUS polling alone; normal 30-second STATUS checks continue.
-- **Disconnected:** immediately use a bounded two-minute, active 50% acquisition scan at boot, disconnect, and recovery; normal operation returns to the original passive 10% scan. A further two-minute burst occurs every five minutes while the logger remains missing.
-- **Handshake timing:** a failed wake/handshake cooldown is 30 seconds, not five minutes.
-- **15 minutes without successful HOBO STATUS:** rebuild the BLE central link and scanner state. A BLE advertisement, normal battery packet, or scanner flag does not count as recovery.
-- **Still stale five minutes later:** one watchdog-origin whole-node reset recreates the nRF BLE/radio state without erasing configuration. A retained guard prevents reboot loops until a real STATUS reply returns.
-- **Automatic telemetry:** MX2001 temperature and stage now use standard Meshtastic `TELEMETRY_APP` environment metrics, rather than the custom `PRIVATE_APP` MX payload. Battery and HOBO data therefore use the same normal transport family.
-- **Busy reads:** defer a scheduled BLE reset for up to 10 seconds to allow in-flight HOBO reads to complete; a stuck operation cannot block recovery forever.
-- **Full node:** retain the existing 12-hour preventive reboot in Meshtastic's main loop, with up to ten minutes of deterministic per-node staggering and a 15-second send/read grace period. The reboot is not a complete electrical power cut to the external SX1262.
-- **Radio fault:** retain existing guarded SX1262 receive/chip-state recovery and independent NRF hardware watchdog. Do not reset a healthy LoRa transceiver periodically.
-- **Reboot diagnostics:** planned 12-hour and DM-initiated full reboots write an event in the existing retained nRF52 field diagnostic record, accessible via local serial `DIAG`, in addition to the hardware reset reason.
+## Diagnostic decoder
 
-### Remote direct-message commands
+- [Python decoder and fixtures](tools/mx2501_lab.py)
+- [Download the diagnostic source](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-HOBO-MX2501-Lab-v1/tools/mx2501_lab.py)
+- Run `python tools/mx2501_lab.py --self-test` and `python tools/mx2501_lab.py "MANUFACTURER_HEX"`.
+- Output is experimental; no automatic transmissions or database writes.
 
-```text
-VERSION
-BLE DIAG
-BLE RESET STATUS
-BLE RESET AUTO 120
-BLE RESET AUTO OFF
-HOBO RESTART
-AUTO STATUS
-WATCHDOG
-STATS
-REBOOT
-```
+## Physical validation
 
-`BLE RESET AUTO 120` sets and persists the repeat interval in minutes (valid 15–720). `BLE RESET AUTO OFF` disables scheduled deeper BLE-only resets, **not** the five-minute scanner refresh, the normal error recovery, watchdog, or 12-hour full reboot. The setting is stored independently from the saved HOBO MAC lock. `BLE RESET STATUS` reports the configured interval and reset counters.
+Use HOBOconnect to calibrate, configure Bluetooth Always On, and set a short regular logging interval. Capture manufacturer data with nRF Connect for Android near the logger, with HOBOconnect disconnected; record the matching HOBOconnect or export pH, temperature, timestamp, calibration state and logger MAC. Collect multiple temperatures and pH 4.01, 7.00 and 10.00 buffers, after equilibration. Observe at least three logging intervals, repeated advertisements, sleep/wake, calibration and electrode removal, and whether fresh advertisements continue during deployment. Compare against the actual recorded logger data, not only instantaneous app readings. Bluetooth underwater is a major constraint; verify actual geometry above water. [Manufacturer product information](https://www.onsetcomp.com/products/data-loggers/mx2501).
 
-The dated V5.1 downloads appear only after GitHub Actions compilation and publication succeed. Verify the `COMMIT` and SHA-256 in the corresponding `*-BUILD.txt` before flashing.
+## Next firmware gate
 
-**Field validation still required:** start with Mill Creek, verify that BLE STATUS and automatic telemetry resume after a disconnect, then assess battery consumption and the 12-hour reset through an entire day. Keep already healthy Pack Creek and Fishlake on their existing firmware.
+Recover MX2501 model ID, channel layout, calibration and conversion from the OnsetSDK assembly (see inherited ONSETSDK.md). If advertisements cannot provide proven fresh records, extend the existing shared GATT INIT/NEWREAD64/STATUS path with validated MX2501 parsing and pointer-gated automatic reporting. If passive advertisement freshness can be proven, use an isolated, MAC-locked scanner path with duplicate suppression and fresh-record reporting; preserve existing three-model behavior. Verify the target protobuf has a dedicated pH field or define a versioned packet; verify Heltec ingestion and dashboard independently before deploying. No invented pH or temperature, no silent conversion of stale data to current observations.
 
-## Key audit finding
+## Builds and rollback
 
-V4 can report `scanner=SCANNING` for an arbitrarily long time without recognizing the locked HOBO, because the previous recovery watchdog is mainly activated by attempted connections or GATT STATUS/READ failures. The previously documented 12-hour whole-radio restart alone did not reliably restore HOBO operation.
+No MX2501 UF2 or OTA ZIP exists on this branch. Do not flash inherited V5 binaries expecting MX2501 support. [Existing RAK-HOBO-Safe-v5 documentation and downloads](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Safe-v5) remain the rollback/reference. The eventual validated release must publish dated UF2, Nordic OTA ZIP, source commit, checksums, and complete command/installation documentation.
 
-## V5 changes
-
-- Single scanner owner: the universal HOBO state machine (no competing scan supervisor).
-- Normal passive scan remains 10% duty (320/32 units). A missing logger receives a two-minute active 50% burst (160/80 units) immediately and then at bounded five-minute intervals.
-- Scanner refresh does not interrupt a connected link or in-progress BLE connection.
-- Preserve persistent logger MAC locking and reconnect/retry behavior; no factory erasure.
-- `HOBO RESTART` queues a BLE-only restart on the telemetry worker rather than resetting Meshtastic, and does not count as a failed recovery cycle.
-- `BLE DIAG` or `HOBO STATUS` returns two compact LoRa messages with advertisement totals, locked-address matches, HOBO candidates, connection attempts/ready counts, scanner refresh counts, last STATUS age, and most recent BLE failure.
-- `AUTO STATUS` returns logger-pointer tracking state and automatic transmit counts (boot-local). Manual `READ` remains independent of automatic record-pointer tracking.
-- Existing V4 WDT diagnostics, 30-second STATUS poll interval, radio recovery, and 12-hour burn-in reboot are retained.
-
-### DM verification
-
-Send these individually to the station:
-
-```text
-VERSION
-LOGGER
-BLE DIAG
-AUTO STATUS
-READ
-HOBO RESTART
-BLE DIAG
-LOGGER
-```
-
-`HOBO RESTART` is **non-destructive**. It does not unlock a logger, erase data, or reboot the LoRa radio. `DIAG` in the old V4 module remains a local-serial diagnostic; use **BLE DIAG** for the new remote statistics.
-
-## Install and drone update
-
-| Package | Goes on | Use |
-|---|---|---|
-| [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/RAK-HOBO-Safe-v5-2026-11-05.uf2) | This field RAK4631 | USB bootloader installation or recovery |
-| [Nordic OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/RAK-HOBO-Safe-v5-2026-11-05-OTA.zip) | This field RAK4631 | Phone BLE update; select the unopened ZIP in Nordic nRF Connect |
-| [Dated Drone Scout UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/Remote-Drone-Flashing-v2/downloads/Drone-RAK-HOBO-Safe-v5-2026-11-05.uf2) | Separate drone RAK4631 | Autonomous BLE update of a nearby RAK HOBO Safe V5.1 target |
-| [Target build manifest](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/RAK-HOBO-Safe-v5-2026-11-05-BUILD.txt) and [Scout manifest](https://raw.githubusercontent.com/canyoncountryadventure/firmware/Remote-Drone-Flashing-v2/downloads/Drone-RAK-HOBO-Safe-v5-2026-11-05.uf2.txt) | Bench checklist | The target commit and OTA SHA-256 must match |
-
-The Scout UF2 does **not** go on this field station. It is a dedicated RAK4631 BLE flasher with the exact dated OTA application embedded inside it. Load it on the Scout, put the Scout near the field node, then direct-message the target `DFU`.
-
-Do not unzip the Nordic OTA ZIP before selecting it in nRF Connect. Test one accessible disconnected station first; validate `LOGGER`, BLE reconnection, a real automatic telemetry record, and one full drone DFU cycle before relying on it for an inaccessible node.
-
-## Limits and recovery policy
-
-V5.1 does **not** blindly reboot the whole node every two hours. It first rebuilds the BLE central after 15 minutes without a valid HOBO status; if status is still absent five minutes later, it permits one guarded watchdog reset. A verified HOBO status clears that guard. The existing 12-hour staggered reboot remains as a separate last-resort recovery layer.
-
-The reason for a missing advertisement can still be range, physical placement, logger battery, logger advertisement state, or firmware. This build specifically addresses the central/GATT lifecycle wedge that can exist even while LoRa and battery telemetry continue working.
-
-Counters are boot-local, and `status_seen=0` means no successful STATUS since boot. `target` advertisement counts require that the saved MAC matches the advertisement address, not merely the scanner being active. Only a field trial can establish reliable reconnect performance.
