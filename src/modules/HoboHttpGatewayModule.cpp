@@ -1053,6 +1053,8 @@ String HoboHttpGatewayModule::autoDmSnapshotJson() const
         json += "{\"node\":" + String(p.node);
         json += ",\"interval_minutes\":" + String(p.intervalMinutes);
         json += ",\"mode\":" + String(static_cast<uint8_t>(p.mode));
+        json += ",\"success_mask\":" + String(p.successMask);
+        json += ",\"requested_mask\":" + String(cca_v14_schedule::mask(static_cast<uint8_t>(p.mode)));
         json += ",\"last_request_age_seconds\":" + (p.requestMs ? String((now-p.requestMs)/1000UL) : String("null"));
         json += ",\"last_reply_age_seconds\":" + (p.hasReply ? String((now-p.lastReplyMs)/1000UL) : String("null"));
         const uint32_t elapsed=now-p.lastPollMs, interval=uint32_t(p.intervalMinutes)*60000UL;
