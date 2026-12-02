@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include "CcaPH1.h"
 
 namespace cca_cc01_dm {
 
@@ -116,6 +117,22 @@ inline bool parseHoboTemperatureRead(const char *s, HoboTemperatureReading &out)
     out.bleRssi = rssi;
     out.temperatureF = temperatureF;
     return true;
+}
+
+// Manual PH1 has no logger sequence; zero is a placeholder and the JSON
+// source=heltec_dm distinguishes it from automatic sequence zero.
+inline bool parsePhRead(const char *s,cca_ph1::Reading &out) {
+    if(!s||std::strncmp(s,"MX2501\nLogger: ",15)!=0)return false;
+    unsigned m[6]={};int rssi=0,used=0;float ph=0,tf=0,mv=0;
+    int n=std::sscanf(s,"MX2501\nLogger: %2x:%2x:%2x:%2x:%2x:%2x\nBLE: %d dBm\npH: %f\nTemp: %f F\nElectrode: %f mV%n",
+        &m[0],&m[1],&m[2],&m[3],&m[4],&m[5],&rssi,&ph,&tf,&mv,&used);
+    if(n!=10||!used||s[used]!='\0'||rssi< -127||rssi>20||!std::isfinite(ph)||ph<0||ph>14||
+       !std::isfinite(tf)||tf< -4||tf>140||!std::isfinite(mv)||mv< -512||mv>512)return false;
+    bool nz=false,nf=false;cca_ph1::Reading v={};
+    for(unsigned i=0;i<6;++i){v.mac[i]=uint8_t(m[i]);nz|=m[i]!=0;nf|=m[i]!=255;}
+    if(!nz||!nf)return false;
+    v.ph=ph;v.temperatureC=(tf-32.0f)*(5.0f/9.0f);v.electrodeMv=mv;
+    out=v;return true;
 }
 
 } // namespace cca_cc01_dm
