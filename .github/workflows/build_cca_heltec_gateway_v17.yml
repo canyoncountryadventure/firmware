@@ -43,6 +43,7 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -I. test/test_heltec_v16/test_ph1.cpp -o /tmp/test_ph1
           /tmp/test_ph1
+          python3 test/test_heltec_v16/test_neon_ph_route.py
       - run: python3 test/test_heltec_v5/test_wire_compat.py
       - name: Test CC01 DM reply parsers
         run: |
