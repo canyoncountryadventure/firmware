@@ -1,6 +1,6 @@
 # RAK-HOBO-Safe-v7 — four-model HOBO Safe release candidate
 
-**Target:** RAK4631 / RAK19007 (`rak4631`). **Scope:** HOBO BLE logger firmware only. No ultrasonic/water-distance drivers or configuration added. Meshtastic baseline 2.7.26. Previous branches retained. Release candidate until hardware, automatic reporting and gateway acceptance are verified.
+**Target:** RAK4631 / RAK19007 (`rak4631`). **Scope:** HOBO BLE logger firmware only. No ultrasonic/water-distance drivers or configuration added. Meshtastic baseline 2.7.26. Previous branches retained. Published corrected R2; CI passed. Hardware acceptance of this specific HOBO-only build remains pending. Not the dual-logger water-distance V11 image.
 
 ## December 1 MAC callback correction (R2)
 
@@ -23,13 +23,13 @@ These are the four models validated or targeted by this project's universal brid
 
 ## Downloads — verify the build manifest before flashing
 
-- [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/RAK-HOBO-Safe-v7-2026-12-01.uf2)
-- [Nordic BLE DFU OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/RAK-HOBO-Safe-v7-2026-12-01-OTA.zip)
-- [Build manifest and SHA-256](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/RAK-HOBO-Safe-v7-2026-12-01-BUILD.txt)
-- [Build workflow](https://github.com/canyoncountryadventure/firmware/actions?query=branch%3ARAK-HOBO-Safe-v7)
+- [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/RAK-HOBO-Safe-v7-2026-12-01.uf2)
+- [Nordic BLE DFU OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/RAK-HOBO-Safe-v7-2026-12-01-OTA.zip)
+- [Build manifest and SHA-256](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/RAK-HOBO-Safe-v7-2026-12-01-BUILD.txt)
+- [Passing R2 CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/46741770827)
 - [Rollback and complete legacy recovery reference](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Safe-v6)
 
-A 404 means the artifact has not been published. Confirm manifest COMMIT and SHA-256, use the correct board's app-only firmware, do not erase flash or unzip the OTA ZIP. Use the USB bootloader for UF2 or the intact Nordic ZIP for BLE DFU. Drone Scout firmware is a separate build; do not flash it on a field node. Existing radio identity, channel keys, logger lock and saved recovery interval are intended to persist.
+Published manifest confirms source `f15f443fb3b40288c2e7d3b71d0ecbaf530db3eb` and `MAC_CALLBACK_FIX=R2`. UF2: 1,581,568 bytes; OTA ZIP: 791,549 bytes. Links pinned to the download catalog commit. Confirm manifest COMMIT and SHA-256, use the correct board's app-only firmware, do not erase flash or unzip the OTA ZIP. Use the USB bootloader for UF2 or the intact Nordic ZIP for BLE DFU. Drone Scout firmware is a separate build; do not flash it on a field node. Existing radio identity, channel keys, logger lock and saved recovery interval are intended to persist.
 
 ## What's changed
 
@@ -38,7 +38,7 @@ A 404 means the artifact has not been published. Confirm manifest COMMIT and SHA
 - Preserves each board's existing recovery state machine, 15-minute no-STATUS BLE reset, one guarded watchdog reset after five further minutes without valid STATUS, configurable repeat BLE-only reset (default 120 min), 12-hour preventive node reboot with existing stagger and grace, and ordinary radio watchdog. Legacy logger telemetry path is unchanged.
 - Uses the RAK V6 manual-read-confirmed implementation and retains its RAK handshake-awake and recovery behavior.
 - Logger interval is controlled in HOBOconnect. Automatic reports require a new STATUS record pointer; MX2501 intervals under 60 sec poll at half interval; legacy cadence remains as in base. No historical replay or guarantee that every record is transmitted during a disconnect.
-- PH1 is a 23-byte PRIVATE_APP packet: ASCII PH, version 1, pH/temperature C/mV float32 BE, human-order MAC, boot-local uint16 BE sequence. Manual text output is separate. Gateway decoding and storage must be verified separately. This build does not modify gateway, database, dashboard, or any field device.
+- PH1 is a 23-byte PRIVATE_APP packet: ASCII PH, version 1, pH/temperature C/mV float32 BE, human-order MAC, boot-local uint16 BE sequence. Manual text output is separate. Heltec V17 supports PH1 and watershed MX2501 ingest; verify the specific station's authorized route and actual received data separately. This RAK build does not include Seeed V7/V8 preference journaling. This build does not modify gateway, database, dashboard, or any field device.
 
 ## Install and test
 
@@ -54,6 +54,6 @@ BLE RESET STATUS
 ```
 Use `UNLOCK` only to change loggers. `HOBO RESTART` restarts BLE only; `BLE RESET AUTO 120` sets persistent repeat recovery; `BLE RESET AUTO OFF` disables scheduled BLE-only recovery, not watchdog or preventive reboot. `WATCHDOG`, `STATS`, `REBOOT` and normal DFU commands remain inherited. See rollback link for details.
 
-**Field acceptance:** confirm correct VERSION, logger model/MAC, repeated READ against HOBOconnect (pH 4/7/10 and temperature), advancing AUTO STATUS counters and actual received PH1, legacy MX2001/2201/2203 reports, lock across reboot, recovery after deliberate disconnect, battery and a full preventive reboot cycle. Test one accessible spare radio of each platform first. The RAK V6 physical manual read near pH 4 is documented; Seeed MX2501 and full automatic delivery remain unverified. CI tests are not proof of field reliability.
+**Field acceptance:** confirm correct VERSION, logger model/MAC, repeated READ against HOBOconnect (pH 4/7/10 and temperature), advancing AUTO STATUS counters and actual received PH1, legacy MX2001/2201/2203 reports, lock across reboot, recovery after deliberate disconnect, battery and a full preventive reboot cycle. Test one accessible spare radio of each platform first. The RAK V6 physical manual read near pH 4 is documented; Full automatic delivery from this particular RAK Safe V7 build remains unverified. CI tests are not proof of field reliability.
 
 [Physical GATT capture and transfer equations](docs/mx2501-first-gatt-capture.md) · [RAK V6 research and bench evidence](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Safe-v6).
