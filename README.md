@@ -5,7 +5,7 @@ Hardware: **Heltec WiFi LoRa 32 V4 OLED / ESP32-S3**, PlatformIO `heltec-v4`. Ba
 **Candidate release. Install only after the Cloudflare writer is enabled and final data reconciliation passes.** CI and publication do not establish field acceptance. The gateway remains on V17 until an authorized application-only OTA is verified.
 
 <!-- V18_RELEASE_LINKS_START -->
-[Build and publication status](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_cca_heltec_gateway_v18.yml?query=branch%3AHeltec-Gateway-v18). Verified BIN, companion ZIP and SHA-256 links appear here after build and compatibility checks pass.
+[Download V18 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v18/downloads/Heltec-Gateway-v18/Heltec-Gateway-v18-12-01-26-r1.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v18/downloads/Heltec-Gateway-v18/Heltec-Gateway-v18-12-01-26-r1.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v18/downloads/Heltec-Gateway-v18/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/46818128293)
 <!-- V18_RELEASE_LINKS_END -->
 
 ## Endpoint change
