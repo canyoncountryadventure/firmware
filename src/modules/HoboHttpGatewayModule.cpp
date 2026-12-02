@@ -653,13 +653,15 @@ bool HoboHttpGatewayModule::enqueueMX2501(const meshtastic_MeshPacket &mp)
         return false;
     cca_ph1::Reading v;
     if (!cca_ph1::parse(mp.decoded.payload.bytes,mp.decoded.payload.size,v)) return false;
-    if (cloudQueue.numUsed() >= UPLOAD_QUEUE_SIZE-8) return false;
+    // PC/MC are Neon watershed stations, never Cloudflare pH storage.
+    const bool watershedPH = from == SWELL_NODE || from == MILL_CREEK_NODE;
+    if (!watershedPH && cloudQueue.numUsed() >= UPLOAD_QUEUE_SIZE-8) return false;
     UploadJob job={};
     job.type=JobType::MX2501;
     fillCommon(job,mp);
-    job.cloudOnly=true;
+    job.cloudOnly=!watershedPH;
     job.phReading=v;
-    if (!cloudQueue.enqueue(job,0)) return false;
+    if (!(job.cloudOnly ? cloudQueue : uploadQueue).enqueue(job,0)) return false;
     setIntervalFromNow(0);
     return true;
 }
