@@ -4,10 +4,10 @@
 // The real local header is intentionally ignored by git.
 
 #define HOBO_HTTP_GATEWAY_ENABLED 1
-#define HOBO_HTTP_GATEWAY_URL "https://meshtastic-ecru.vercel.app/api/ingest"
+#define HOBO_HTTP_GATEWAY_URL "https://cces-watersheds.raspy-lake-a7f4.workers.dev/api/ingest"
 
-// Use the same secret configured as INGEST_KEY in the Vercel project.
-#define HOBO_HTTP_GATEWAY_INGEST_KEY "PASTE_VERCEL_INGEST_KEY_HERE"
+// Use the same secret configured as INGEST_KEY in the Cloudflare watershed Worker.
+#define HOBO_HTTP_GATEWAY_INGEST_KEY "PASTE_EXISTING_INGEST_KEY_HERE"
 
 #define HOBO_HTTP_GATEWAY_NAME "Heltec Hub (Home)"
 

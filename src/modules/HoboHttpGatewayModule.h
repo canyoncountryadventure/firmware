@@ -17,7 +17,7 @@
 #endif
 
 #ifndef HOBO_HTTP_GATEWAY_URL
-#define HOBO_HTTP_GATEWAY_URL "https://meshtastic-ecru.vercel.app/api/ingest"
+#define HOBO_HTTP_GATEWAY_URL "https://cces-watersheds.raspy-lake-a7f4.workers.dev/api/ingest"
 #endif
 
 #ifndef HOBO_HTTP_GATEWAY_INGEST_KEY
