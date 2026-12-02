@@ -404,7 +404,7 @@ bool CcaCloudRemote::syncConfig()
                 node->AsNumber()!=static_cast<uint32_t>(node->AsNumber()) ||
                 !mins || !mins->IsNumber() || mins->AsNumber()<0 || mins->AsNumber()>1440 ||
                 mins->AsNumber()!=static_cast<uint16_t>(mins->AsNumber()) ||
-                !mode || !mode->IsNumber() || mode->AsNumber()<0 || mode->AsNumber()>2 ||
+                !mode || !mode->IsNumber() || mode->AsNumber()<0 || mode->AsNumber()>6 ||
                 mode->AsNumber()!=static_cast<uint8_t>(mode->AsNumber())) return false;
             scheduled.slots[i++]={static_cast<uint32_t>(node->AsNumber()),static_cast<uint16_t>(mins->AsNumber()),
                                   static_cast<uint8_t>(mode->AsNumber()),0};
