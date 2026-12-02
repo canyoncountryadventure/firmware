@@ -156,11 +156,12 @@ int main() {
     g.uploadQueue.full = true;
     g.handleManualSensorReply(mill);
     assert(g.manualDmQueued == 4 && g.cc01QueueFull == 1);
+    g.uploadQueue.full=false;
     auto ph=packet("MX2501\nLogger: D6:72:72:0F:FD:05\nBLE: -75 dBm\npH: 7.20\nTemp: 50.00 F\nElectrode: -10.20 mV");
     g.handleManualSensorReply(ph);
-    assert(g.manualDmQueued==5&&g.cloudQueue.saved.size()==1);
-    assert(g.cloudQueue.saved[0].type==HoboHttpGatewayModule::JobType::MX2501&&g.cloudQueue.saved[0].cloudOnly&&g.cloudQueue.saved[0].dmPollResult);
-    assert(std::fabs(g.cloudQueue.saved[0].phReading.temperatureC-10)<0.01f);
+    assert(g.manualDmQueued==5&&g.cloudQueue.saved.empty()&&g.uploadQueue.saved.size()==5);
+    assert(g.uploadQueue.saved.back().type==HoboHttpGatewayModule::JobType::MX2501&&!g.uploadQueue.saved.back().cloudOnly&&g.uploadQueue.saved.back().dmPollResult);
+    assert(std::fabs(g.uploadQueue.saved.back().phReading.temperatureC-10)<0.01f);
     std::puts("PASS: manual Mill Creek MX2001 & Pack stage replies; no spoof/timeout/queue surprises");
 }
 """
