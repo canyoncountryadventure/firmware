@@ -1,39 +1,38 @@
 # RAK Water Distance + Dual HOBO V11
 
-**Experimental RAK4631 / RAK19007 upgrade based on V10 rolling averaging.** No production radio flashed. V10 ultrasonic module, drivers, calibration storage, QC, automatic aggregation, rolling DM averaging, flood logic and RF routing unchanged. Existing V10 single-HOBO lock remains the primary; secondary is opt-in. V11 adds time-shared BLE connections for MX2001 and MX2501, not simultaneous links.
+**Published RAK4631 / RAK19007 water-distance + dual-HOBO release, corrected build e8ee933.** CI passed; operator confirmed corrected dual-logger bench operation and flashed Pack Creek at approximately 2:50 PM MST on December 1, 2026. Subsequent Pack Creek MX2001, SEN0313 and MX2501 observations reached the watershed database. This is initial field acceptance, not a long-duration reliability or accuracy guarantee. V10 ultrasonic module, drivers, calibration storage, QC, automatic aggregation, rolling DM averaging, flood logic and RF routing unchanged. Existing V10 single-HOBO lock remains the primary; secondary is opt-in. V11 adds time-shared BLE connections for MX2001 and MX2501, not simultaneous links.
 
 ## V11 connection handover correction — December 1, 2026
 
-Initial physical dual-logger test saved both assignments and read MX2001, but the MX2501 pointer remained zero and targeted reads timed out. Source audit found the scanner selected the secondary address correctly while the connection callback still compared against the primary address. Corrected the callback to use the active slot's address and release rejected attempt state. The actual callback regression harness now checks acceptance of the secondary and rejection of the primary while the secondary is selected. Dual LOGGER/AUTO STATUS includes link:0/1; active identifies the selected slot, not proof of connection. Upgrade only after CI verifies the corrected artifact, then repeat both manual and automatic reads. Both lock files and ultrasonic logic are unchanged. Physical verification pending.
+Initial physical dual-logger test saved both assignments and read MX2001, but the MX2501 pointer remained zero and targeted reads timed out. Source audit found the scanner selected the secondary address correctly while the connection callback still compared against the primary address. Corrected the callback to use the active slot's address and release rejected attempt state. The actual callback regression harness now checks acceptance of the secondary and rejection of the primary while the secondary is selected. Dual LOGGER/AUTO STATUS includes link:0/1; active identifies the selected slot, not proof of connection. The corrected artifact passed CI and the initial physical dual-logger test. Both lock files and ultrasonic logic are unchanged. The original 51fcb53 binary is superseded; do not use it. Missing-logger, repeated reboot and long-term field testing remain open.
 
-## Install and downloads
+## Install and downloads — corrected December 1 build
 
-Use only after green [V11 CI](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_rak_water_v11.yml) and publication. App-only update, no erase. Verify VERSION reports V11 and the source SHA. 
-- [V11 USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-Water-Distance-HOBO-v11/downloads/RAK-HOBO-v11/field-rak-water-hobo-v11-unified.uf2)
-- [V11 Nordic OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-Water-Distance-HOBO-v11/downloads/RAK-HOBO-v11/field-rak-water-hobo-v11-unified-OTA.zip)
-- [Dated files and checksums](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v11/downloads/RAK-HOBO-v11)
-- [V10 rollback](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v10)
+- [Application-only USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/39f7a533c403869c464fa0174ece8e09ea06b6f5/downloads/RAK-HOBO-v11/field-rak-water-hobo-v11-12-01-26-e8ee933-unified.uf2) — 1,543,680 bytes.
+- [Nordic BLE DFU OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/39f7a533c403869c464fa0174ece8e09ea06b6f5/downloads/RAK-HOBO-v11/field-rak-water-hobo-v11-12-01-26-e8ee933-unified-OTA.zip) — 772,769 bytes.
+- [SHA-256 checksums](https://raw.githubusercontent.com/canyoncountryadventure/firmware/39f7a533c403869c464fa0174ece8e09ea06b6f5/downloads/RAK-HOBO-v11/SHA256SUMS.txt) · [Passing CI](https://github.com/canyoncountryadventure/firmware/actions/runs/46739911346) · [V10 rollback](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v10).
+- [HOBO-only RAK Safe V7](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Safe-v7) is a separate single-logger build, not a substitute for V11.
 
-404 means unpublished; inherited V10 artifacts are NOT V11. Do not unzip the OTA file.
+Links above are pinned to the publication commit; the source revision is e8ee933383a41c52e84de8ae98ac7db573e4110d. Verify the downloaded SHA-256, export mesh settings and record sensor calibration before updating. Use the intact ZIP for BLE DFU or UF2 via USB bootloader; no factory erase. Verify VERSION, region, identity, channels, calibration and both logger locks after update. V11 does not contain the Seeed V7/V8 non-destructive preference journal.
 
 ## Pack Creek dual HOBO setup
 
 1. With the existing MX2001 connected, use LOGGER and confirm its identity. If not locked, send LOCK or LOCK MX2001 <MAC>, then verify connection and STATUS baseline.
-2. Send `LOCK MX2501 F4:5E:4C:E3:AF:48` while the primary is connected and idle. This is the bench-tested pH logger address; substitute the actual address for another logger. A separate persistent secondary record is saved. Primary lock is unchanged.
+2. Send `LOCK MX2501 D6:72:72:0F:FD:05` for Pack Creek while the primary is connected and idle. Pack Creek MX2001 is F1:0D:9D:29:C3:2D; the MX2501 address is corroborated by received Neon observations. For other sites substitute the actual logger MAC (bench pH MAC F4:5E:4C:E3:AF:48 is not the field unit). A separate persistent secondary record is saved. Primary lock is unchanged.
 3. Send LOGGER or AUTO STATUS; check both independent pointers, intervals and TX counters. Send READ MX2001, READ MX2501, READ ALL (two replies). Bare READ continues to target MX2001 in dual mode. WATER READ continues to target the ultrasonic rolling average.
 4. Confirm both logger reports after reconnect and reboot. UNLOCK MX2501 while primary is active/idle disables secondary; primary remains assigned. Remove secondary before changing the primary lock. HOBO BLE OFF disables all HOBO polling and leaves ultrasonic operation intact.
 
 Single central connection rotates between assigned addresses. Model-specific advertisement evidence and validated GATT response are required. Each slot keeps independent last-sent pointer and counter in RAM; reconnecting does not reset the slot baseline. First observation seeds baseline; only subsequent new pointers produce automatic telemetry. Short intervals use half-interval target checks, longer intervals 30 s; handover, missing logger and radio delays can skip historical records. Not a guarantee of every 20-second record. Visits aim for bounded 45 s recovery/handover; targeted reads may take up to two minutes. Missing sensor does not intentionally erase the other assignment. No automatic historical backfill. The V10 recovery/watchdog policy is retained, not the separate Safe V6 policy. Dual polling increases BLE activity; measure power consumption in field.
 
-MX2001 MX2 packets unchanged; MX2501 PH1 carries pH, temperature C, electrode mV and MAC; both respect HUB routing. Gateway/dashboard PH1 support is still pending. Do not infer pH from voltage or confuse MX2501 temperature with the primary stage logger. No MX2501 battery conversion. [MX2501 bench evidence](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-MX2501-Lab-v1).
+MX2001 MX2 packets unchanged; MX2501 PH1 carries pH, temperature C, electrode mV and MAC; both respect HUB routing. Heltec V17 now decodes PH1 and targeted pH DM replies; Pack Creek and Mill Creek pH use Neon moab_watersheds, while Cloudflare handles polling controls. The watershed dashboard has a separate pH card, chart and measurement/CSV columns. Do not infer pH from voltage or confuse MX2501 temperature with the primary stage logger. No MX2501 battery conversion. [MX2501 bench evidence](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-MX2501-Lab-v1).
 
 ## Validation gate
 
-V10 regression suite, native MX2501 codec and independent slot tests, app-only UF2/OTA verification. Physical tests remain required: dual discovery, two distinct pointers and counters, targeted READs, missing secondary and missing primary, reconnect, reboot, 20 s and field intervals, V10 WATER READ/ADAPT STATUS/QC STATUS and calibration, and gateway intake. No production deployment before validation. Existing ultrasonic RAM windows reset on reboot as in V10.
+V10 regression suite, native MX2501 codec and independent slot tests, app-only UF2/OTA verification. Physical tests remain required: dual discovery, two distinct pointers and counters, targeted READs, missing secondary and missing primary, reconnect, reboot, 20 s and field intervals, V10 WATER READ/ADAPT STATUS/QC STATUS and calibration, and gateway intake. Initial Pack Creek deployment is complete; further rollouts require site-specific validation. Existing ultrasonic RAM windows reset on reboot as in V10.
 
 ---
 
-## Inherited V10 documentation
+## Historical V10 documentation (not current V11 status)
 
 **RAK4631 / RAK19007. V10 adds rolling DM aggregation to the V9 scheduler base. Field validation pending.** Flash only verified V10 CI artifacts. V7–V9 remain unchanged.
 
@@ -56,7 +55,7 @@ V10 regression suite, native MX2501 codec and independent slot tests, app-only U
 
 A 404 means not published. Inherited V9 binaries are not V10. App-only update preserves configuration. Confirm VERSION after flashing. No radio has been flashed by this source change.
 
-## Inherited V9 documentation (historical)
+## Historical V9 documentation (not current gateway/backend status)
 **Published adaptive water monitoring firmware, RAK4631 / RAK19007. Initial DYP-A08 bench deployment November 30, 2026; field validation ongoing.** Only flash verified CI artifacts. V7 and V8 are unchanged. No temperature compensation changes.
 
 ## V9 scheduler correction — November 30, 2026
