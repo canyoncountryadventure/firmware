@@ -1,16 +1,16 @@
 # Seeed HOBO Safe V8 — dual HOBO monitoring with V7 persistence
 
-**Target:** Seeed XIAO nRF52840 + Wio-SX1262 (`seeed_xiao_nrf52840_kit`). HOBO only, no ultrasonic sensor. V8 is a release candidate, not yet physically validated. It retains V7 non-destructive configuration recovery, CRC journals, and existing four-model decoder. V7 built successfully; publication failed because its verifier did not allow the Nordic manifest's harmless `dfu_version` metadata. V8 permits that field but still requires an application-only package and byte/address checks.
+**Target:** Seeed XIAO nRF52840 + Wio-SX1262 (`seeed_xiao_nrf52840_kit`). HOBO only, no ultrasonic sensor. **Published; CI, compilation and app-only package verification passed.** V8 remains a field-test candidate; no physical deployment or power-cut acceptance has been confirmed. It retains V7 non-destructive configuration recovery, CRC journals, and existing four-model decoder. V7 built successfully; publication failed because its verifier did not allow the Nordic manifest's harmless `dfu_version` metadata. V8 permits that field but still requires an application-only package and byte/address checks.
 
-## Downloads (after successful build and publication)
+## Downloads — published application-only V8
 
-- [V8 application USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v8.uf2)
-- [V8 Nordic BLE OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v8-OTA.zip)
-- [Build manifest, exact source and SHA-256](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v8-BUILD.txt)
-- [Build status](https://github.com/canyoncountryadventure/firmware/actions?query=branch%3ASeeed-HOBO-Safe-v8)
+- [V8 application USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/Seeed-HOBO-Safe-v8.uf2)
+- [V8 Nordic BLE OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/Seeed-HOBO-Safe-v8-OTA.zip)
+- [Build manifest, exact source and SHA-256](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/Seeed-HOBO-Safe-v8-BUILD.txt)
+- [Passing CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/46780675980)
 - [V7 recovery design](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v7)
 
-A 404 means not published; check manifest, board, application-only verification and source before installing. The bootloader's BLE finalization issue is separate and not claimed fixed.
+Source revision: `a3555e28c27b66cf157b6c4d3d71d866d9804e37`. UF2: 1,516,544 bytes; OTA ZIP: 759,285 bytes. Pinned publication links verified in GitHub; manifest reports `PREFS_JOURNAL=V7`, `DUAL_HOBO=V8`, `APP_ONLY_DFU_AND_UF2_VERIFIED=1`. Compare SHA-256 locally before flashing. Export mesh identity, channel settings and logger lock first; USB app-only UF2 is preferable if BLE finalization hangs. Do not erase flash. The bootloader's BLE finalization issue is separate and not claimed fixed.
 
 ## Mill Creek setup
 
@@ -20,11 +20,11 @@ A 404 means not published; check manifest, board, application-only verification 
 4. Verify `LOGGER` and `AUTO STATUS` show both slots and their independent pointers/counts. `READ MX2001`, `READ MX2501`, `READ ALL` (two replies); plain `READ` selects primary in dual mode, legacy behavior otherwise. `UNLOCK MX2501` while primary active removes only the pH lock, then `UNLOCK` may remove primary. No `WATER READ` on Mill Creek.
 5. Validate both automatic streams, manual reads, pH/temperature/mV against HOBOconnect, lock retention after reboot and full preventive cycle. Do not enable recurring dual polls until both radios and gateway are verified.
 
-One central link rotates between the two known MACs, verifies expected model, retains per-slot RAM record pointers and bounded handover. New readings only; no historical replay. A 45-second visit and 120-second targeted request budget bound failures. Short logger intervals are best effort. Aggregate recovery health still follows valid STATUS; per-logger missing detection is visible in slot diagnostics, not a separate hardware-reset trigger. Other standalone HOBO loggers use their legacy single-link path. MX2001 automatic uses standard telemetry; pH uses PH1. Heltec V17 targeted scheduling and manual pH decoding are separate. pH backend must register the actual Mill Creek logger MAC (not guessed).
+One central link rotates between the two known MACs, verifies expected model, retains per-slot RAM record pointers and bounded handover. New readings only; no historical replay. A 45-second visit and 120-second targeted request budget bound failures. Short logger intervals are best effort. Aggregate recovery health still follows valid STATUS; per-logger missing detection is visible in slot diagnostics, not a separate hardware-reset trigger. Other standalone HOBO loggers use their legacy single-link path. MX2001 automatic uses standard telemetry; pH uses PH1. Heltec V17 targeted scheduling and manual pH decoding are separate. Heltec V17 is installed and its Cloudflare polling controls support All HOBOs. Both automatic and DM watershed pH route to Neon; confirm the actual Mill Creek MX2501 MAC and received records before enabling combined polling. The current Mill Creek MAC is not verified in this document.
 
 ## V7 inherited configuration protection and limitations
 
-## Root-cause audit and safeguards
+### Root-cause audit and safeguards
 
 Mill Creek stopped reporting November 30 at 09:23 MST. Last battery telemetry was 85% / 4.007 V. Owner subsequently found default name and unset region *before* attempting BLE flash. Exact trigger is not proven; no device serial log was available. Confirmed source risks: nRF52 SafeFile removes the original before writes and bypasses readback; NodeDB discarded close failures and formatted LittleFS on save retry; nRF52 corruption handler requested format on next boot; pinned Adafruit InternalFS erased seven pages on mount failure; legacy/factory install could erase /prefs.
 
