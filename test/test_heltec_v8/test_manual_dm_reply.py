@@ -59,10 +59,12 @@ uint32_t getFrom(const meshtastic_MeshPacket *p) { return p->from; }
 
 class HoboHttpGatewayModule {
 public:
-    enum class JobType : uint8_t { MX2001, WATER_DISTANCE, ENVIRONMENT };
+    enum class JobType : uint8_t { MX2001, WATER_DISTANCE, ENVIRONMENT, MX2501 };
     struct UploadJob {
         JobType type = JobType::ENVIRONMENT;
         uint32_t from = 0, packetId = 0;
+        bool cloudOnly=false;
+        cca_ph1::Reading phReading={};
         bool dmPollResult = false, distanceValid = false, stageCalibrated = false;
         float waterLevelFt = 0, temperatureF = 0, temperatureC = 0;
         int8_t bleRssi = 0;
@@ -78,7 +80,9 @@ public:
             if (full) return false;
             saved.push_back(job); return true;
         }
-    } uploadQueue;
+        size_t numUsed() const {return saved.size();}
+    } uploadQueue,cloudQueue;
+    static constexpr size_t UPLOAD_QUEUE_SIZE=32;
     cca_auto_fallback::Policy autoFallback;
     uint32_t manualDmReceived = 0, manualDmQueued = 0, manualDmRejected = 0, cc01QueueFull = 0;
     void fillCommon(UploadJob &job, const meshtastic_MeshPacket &packet) {
@@ -86,6 +90,7 @@ public:
         job.packetId = packet.id;
     }
     void setIntervalFromNow(uint32_t) {}
+    bool queuePhDm(const meshtastic_MeshPacket &mp,const char *reply);
     void handleManualSensorReply(const meshtastic_MeshPacket &mp);
 };
 meshtastic_MeshPacket packet(const char *s, uint32_t from = MILL_CREEK_POLL_NODE) {
@@ -151,12 +156,18 @@ int main() {
     g.uploadQueue.full = true;
     g.handleManualSensorReply(mill);
     assert(g.manualDmQueued == 4 && g.cc01QueueFull == 1);
+    auto ph=packet("MX2501\nLogger: D6:72:72:0F:FD:05\nBLE: -75 dBm\npH: 7.20\nTemp: 50.00 F\nElectrode: -10.20 mV");
+    g.handleManualSensorReply(ph);
+    assert(g.manualDmQueued==5&&g.cloudQueue.saved.size()==1);
+    assert(g.cloudQueue.saved[0].type==HoboHttpGatewayModule::JobType::MX2501&&g.cloudQueue.saved[0].cloudOnly&&g.cloudQueue.saved[0].dmPollResult);
+    assert(std::fabs(g.cloudQueue.saved[0].phReading.temperatureC-10)<0.01f);
     std::puts("PASS: manual Mill Creek MX2001 & Pack stage replies; no spoof/timeout/queue surprises");
 }
 """
 with tempfile.TemporaryDirectory() as folder:
     f = Path(folder) / "manual_dm.cpp"
-    f.write_text(header + "\n" + method + "\n" + tests)
+    ph=source[source.index('bool HoboHttpGatewayModule::queuePhDm('):source.index('void HoboHttpGatewayModule::handleConfiguredPollReply(')]
+    f.write_text(header + "\n" + ph + "\n" + method + "\n" + tests)
     output = Path(folder) / "manual_dm"
     subprocess.run(["g++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
                     "-I", str(root), str(f), "-o", str(output)], check=True)
