@@ -848,6 +848,7 @@ String HoboHttpGatewayModule::serializeJob(const UploadJob &job) const
         body += ",\"temperature_c\":" + String(v.temperatureC,3);
         body += ",\"electrode_mv\":" + String(v.electrodeMv,3);
         body += ",\"sequence\":" + String(v.sequence);
+        if(job.dmPollResult) body += ",\"source\":\"heltec_dm\"";
     } else if (job.type == JobType::WATER_QUALITY) {
         cca_water_quality::View v;
         if (cca_water_quality::parse(job.qualityBytes,job.qualitySize,v)) {
