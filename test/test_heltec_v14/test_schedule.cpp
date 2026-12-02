@@ -14,4 +14,10 @@ int main(){
  cloud.slots[1]={1695962694UL,60,0,0};assert(!valid(cloud));
  cloud.slots[1]={1695962694UL,60,1,0};assert(valid(cloud));
  cloud.slots[2]={1683604927UL,16,0,0};assert(!valid(cloud));
+ assert(valid(Slot{1683604927UL,15,5,0}));
+ assert(!valid(Slot{1683604927UL,15,6,0}));
+ assert(!valid(Slot{1683604927UL,15,1,0}));
+ assert(valid(Slot{1949224949UL,15,6,0}));
+ assert(!valid(Slot{1695962694UL,15,4,0}));
+ cloud.slots[0]={1949224949UL,15,6,0};cloud.slots[1]={1949224949UL,15,4,0};cloud.slots[2]={};assert(!valid(cloud));
 }
