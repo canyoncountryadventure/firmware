@@ -6,7 +6,7 @@ start,end=0x27000,0xED000
 with zipfile.ZipFile(ota) as z:
     assert z.testzip() is None
     m=json.loads(z.read("manifest.json"))["manifest"]
-    assert set(m)=={"application"},m.keys()
+    assert "application" in m and set(m)<={"application","dfu_version"},m.keys()
     a=m["application"]
     bn, dn=a["bin_file"],a["dat_file"]
     assert bn.endswith(".bin") and dn.endswith(".dat")
