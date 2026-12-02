@@ -667,9 +667,11 @@ bool HoboHttpGatewayModule::queuePhDm(const meshtastic_MeshPacket &mp,const char
     if(getFrom(&mp)!=1949224949UL && getFrom(&mp)!=1683604927UL)return false;
     cca_ph1::Reading v={};
     if(!cca_cc01_dm::parsePhRead(reply,v))return false;
-    if(cloudQueue.numUsed()>=UPLOAD_QUEUE_SIZE-8)return false;
-    UploadJob job={};fillCommon(job,mp);job.type=JobType::MX2501;job.dmPollResult=true;job.cloudOnly=true;job.phReading=v;
-    return cloudQueue.enqueue(job,0);
+    // PC/MC are watershed stations; automatic and manual PH1 share Neon.
+    // Never let the companion pH traffic fill the ordinary legacy queue.
+    if(uploadQueue.numUsed()>=UPLOAD_QUEUE_SIZE-8)return false;
+    UploadJob job={};fillCommon(job,mp);job.type=JobType::MX2501;job.dmPollResult=true;job.cloudOnly=false;job.phReading=v;
+    return uploadQueue.enqueue(job,0);
 }
 void HoboHttpGatewayModule::handleConfiguredPollReply(const meshtastic_MeshPacket &mp)
 {
