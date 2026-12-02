@@ -1,49 +1,51 @@
-# Heltec Gateway V17 — targeted HOBO scheduled polling
+# Heltec Gateway V17 R5 — targeted HOBO polling and watershed pH
 
-**Target:** Heltec WiFi LoRa 32 V4 OLED, ESP32-S3. Based on verified V16 R1, preserving the signed OTA loader, 15-minute heartbeat, TLS/queue protections, DS1/DQ1, PH1 and legacy MX2001 ingest. **Published V17 R5; all CI jobs passed and signed OTA verified December 1, 2026.** Field acceptance is partial: boot and normal telemetry confirmed, targeted combined polling still needs live testing.
+**Hardware:** Heltec WiFi LoRa 32 V4 OLED / ESP32-S3 (`heltec-v4`). **Published, CI passed and signed OTA verified in the Moab gateway on December 1, 2026.** This is the current gateway release, not an nRF52 field-radio image.
 
 <!-- V17_RELEASE_LINKS_START -->
-[Download V17 application BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/a5f5ba3cc12e60ed01c815b8daf5bd3942065fd5/downloads/Heltec-Gateway-v17/Heltec-Gateway-v17-12-01-26-r5.bin) · [Companion ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/a5f5ba3cc12e60ed01c815b8daf5bd3942065fd5/downloads/Heltec-Gateway-v17/Heltec-Gateway-v17-12-01-26-r5.zip) · [BUILD.txt (SHA-256 and exact source)](https://raw.githubusercontent.com/canyoncountryadventure/firmware/a5f5ba3cc12e60ed01c815b8daf5bd3942065fd5/downloads/Heltec-Gateway-v17/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/46780926016)
+- [Application-only BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/a5f5ba3cc12e60ed01c815b8daf5bd3942065fd5/downloads/Heltec-Gateway-v17/Heltec-Gateway-v17-12-01-26-r5.bin) — 2,266,624 bytes; use this for signed gateway OTA.
+- [Companion ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/a5f5ba3cc12e60ed01c815b8daf5bd3942065fd5/downloads/Heltec-Gateway-v17/Heltec-Gateway-v17-12-01-26-r5.zip) — 11,059,094 bytes; not the OTA loader input.
+- [BUILD.txt — source and SHA-256](https://raw.githubusercontent.com/canyoncountryadventure/firmware/a5f5ba3cc12e60ed01c815b8daf5bd3942065fd5/downloads/Heltec-Gateway-v17/BUILD.txt) · [Passing CI](https://github.com/canyoncountryadventure/firmware/actions/runs/46780926016) · [V16 rollback](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v16).
 <!-- V17_RELEASE_LINKS_END -->
 
-Source: `f1bfb76ecd75e3d9c255eb4932202599ffd2200b`; immutable publication: `a5f5ba3cc12e60ed01c815b8daf5bd3942065fd5`; application BIN 2,266,624 bytes. SHA-256: `48c5fa73c0bdc8375f81da478c06a53975cb4d95b88ce2263bbb80a34cffd666`. Use the application BIN only for the signed loader; companion ZIP is not the OTA URL. Do not erase NVS or partitions.
+Source: `f1bfb76ecd75e3d9c255eb4932202599ffd2200b`. Publication: `a5f5ba3cc12e60ed01c815b8daf5bd3942065fd5`. Application SHA-256: `48c5fa73c0bdc8375f81da478c06a53975cb4d95b88ce2263bbb80a34cffd666`. Links are pinned to the exact published artifacts. Compare the checksum locally before installing.
 
-## Verified deployment and configuration
+## Verified deployment and remaining tests
 
-- Approved December 1 at 6:57 PM MST; authenticated health at 7:05 PM confirmed `applied=heltec-v17-r5-20261201`. OTA authorization cleared automatically; config revision 35.
-- Latest inspected health at 7:37 PM MST: HTTP 201, queue 0, zero reported TLS allocation failures. These are historical observations, not a current uptime guarantee.
-- Cloudflare `cces-monitor` and `cces-mesh-remote` updated to matching seven-mode validators at approximately 7:06 PM MST. Schedule revision 7 was all OFF at the last check. No polling schedule activation implied.
-- Heartbeat protocol label deliberately stays HELTEC-GATEWAY-V14; confirm exact installed release via signed OTA applied label.
-- Pack Creek and Mill Creek automatic PH1 and manual pH route through Vercel to Neon `moab_watersheds`; Cloudflare retains scheduling, gateway health/OTA and companion telemetry for its own registered nodes. The watershed table/CSV includes MX2501 separately. [Live watershed dashboard](https://seutahwatersheds.vercel.app/).
+- Signed OTA approved Dec 1 at 18:57:35 MST; verified boot at 19:02:49 MST. OTA authorization cleared automatically at configuration revision 35.
+- Last checked heartbeat 19:37:59 MST: applied `heltec-v17-r5-20261201`, HTTP 201, empty queue, zero TLS allocation failures and zero failed OTA attempts. These are recorded checks, not a live health promise.
+- Gateway protocol/heartbeat identity remains `HELTEC-GATEWAY-V14` for compatibility. The applied OTA label identifies the actual release.
+- Cloudflare admin and remote configuration validators now accept all seven modes and display independent sensor results. Schedule revision 7 was synchronized with four slots OFF at the last check. No schedule was enabled as part of this documentation update.
+- Pack Creek MX2501 record at 19:31:45 MST (pH 8.3363) confirms post-install Neon receipt. The watershed production dashboard was updated to show MX2501 rows, separate pH/temperature/mV columns and CSV exports.
+- Mill Creek dual-logger field operation, manual pH end-to-end delivery and combined scheduled polling still require physical acceptance. CI and verified boot do not establish long-term field reliability.
 
+## Polling — Administration > DM Controls
 
-## Scheduled mode compatibility
+| Persistent ID | Mode | Actual DM command(s) | Station scope |
+|---|---|---|---|
+| 0 | Standard HOBO | READ | Legacy HOBO stations, Pack and Mill |
+| 1 | Ultrasonic | WATER READ | Pack and South Cottonwood |
+| 2 | Legacy both | WATER READ, READ | Pack |
+| 3 | MX2001 | READ MX2001 | Pack and Mill |
+| 4 | MX2501 | READ MX2501 | Pack and Mill |
+| 5 | All HOBOs | READ MX2001, READ MX2501 | Pack and Mill |
+| 6 | All sensors | WATER READ, READ MX2001, READ MX2501 | Pack only |
 
-| ID | Dashboard option | Radio command(s) | Pack Creek | Mill Creek |
-|---|---|---|---|---|
-| 0 | Standard HOBO | READ | Yes | Yes |
-| 1 | Ultrasonic | WATER READ | Yes | No |
-| 2 | Legacy READ + WATER | WATER READ, READ | Yes | No |
-| 3 | MX2001 | READ MX2001 | Yes | Yes |
-| 4 | MX2501 | READ MX2501 | Yes | Yes |
-| 5 | All HOBOs | READ MX2001, READ MX2501 | Yes | Yes |
-| 6 | All sensors | WATER READ, READ MX2001, READ MX2501 | Yes | No |
+Combined modes issue separate targeted commands, rather than a single READ ALL; independent response masks use bits 1=HOBO/level, 2=ultrasonic, 4=pH. A missing sensor does not cancel the other phases. Targeted HOBO response budget is 125 seconds per attempt to allow BLE handover. Duplicate overlapping station/sensor selections are rejected. Existing mode IDs, four-slot schedule, signed revision reconciliation, hourly missing-AUTO policy, watchdog, TLS protections, 15-minute heartbeat and diagnostic controls are preserved. V17 does not add a separate pH missing-AUTO rescue watch. Keep the other legacy stations on READ. Mill Creek has no ultrasonic: select All HOBOs only after its Seeed V8 and both logger locks are verified. Pack Creek uses RAK V11; All sensors is appropriate once the operator elects to enable combined polling.
 
-Use Administration → DM Controls → Scheduled Polling. Select station, interval and mode; save, then confirm device revision and result masks. Pack Creek: All sensors; Mill Creek: All HOBOs only after Seeed V8 setup and manual tests. Slots are independent; overlapping masks for the same station are rejected. All HOBOs is two targeted DMs, not a single READ ALL.
+## Data routing and sensor integrity
 
-Existing persistent mode IDs 0=READ, 1=WATER READ, 2=BOTH (legacy READ plus WATER READ) remain unchanged. New modes: 3=READ MX2001; 4=READ MX2501; 5=both HOBOs; 6=all sensors. Combined modes send sequential targeted requests instead of one ambiguous READ ALL, allowing independent validation and bounded failure handling. The gateway tracks requested/successful sensor bits: 1=level or legacy HOBO, 2=ultrasonic, 4=pH. Poll completion records partial failure, rather than dropping other sensors after one fails. Targeted requests allow 125 seconds for BLE handover; no new automatic pH rescue watch. Manual DM reply parser accepts the exact MX2501 response, validates ranges and MAC, queues to the same Neon ingest as automatic watershed PH1, labels source=heltec_dm and uses sequence zero as a placeholder (DM has no record sequence). Existing MX2001 temperature remains dashboard default. The live Neon schema and Vercel ingest now accept MX2501.
+Pack Creek (1949224949) and Mill Creek (1683604927) automatic PH1 and validated manual MX2501 replies are sent through the ordinary authenticated Vercel ingest to Neon `moab_watersheds`. Cloudflare handles scheduling, gateway health and signed OTA; other approved Cloudflare pH nodes retain their existing route. No diversion of legacy MX2001 or DS1 observations. The Pack Creek logger MAC is D6:72:72:0F:FD:05; Mill Creek's actual pH MAC must be confirmed in the field, not guessed.
 
-Pack Creek supports all modes; Mill Creek supports HOBO-only modes and must reject ultrasonic modes. Cottonwood's existing water-only selection remains. Other legacy stations retain READ. Duplicate overlapping sensor selections are rejected. Cloudflare validators and admin UI have been updated and verified. Confirm Mill Creek's actual pH logger MAC and end-to-end receipt before enabling its combined mode. V16 remains rollback; keep existing schedule until both sensor and gateway firmware are verified.
+PH1 is exactly 23 bytes: PH/version 1, three big-endian float32 values (pH, C, mV), six human-order MAC bytes, big-endian uint16 sequence. The manual reply parser validates ranges and MAC and labels the DM source `heltec_dm` with sequence 0 as a placeholder (not a logger sequence). Neon validates and deduplicates by station/packet ID. Preserve each sensor's own temperature; MX2001 remains the primary dashboard temperature and stage/discharge source at Pack Creek. MX2501 is not a stage measurement. The V15 DS1/DQ1 companion handling remains inherited. PH1 and DQ1 are best effort, not historical replay.
 
-## Field acceptance
+## Install and acceptance
 
-Verify exact source/CI/hash, flash or explicitly approve signed OTA, confirm boot and heartbeat. Test each targeted command separately, both combined modes, a missing pH logger, two sequential successful sensor replies, correct queue destinations, duplicate rejection and legacy stations. Confirm desired versus actual poll slots and per-sensor result masks. Do not change unrelated recovery or timing settings. Physical gateway boot and normal upload are confirmed; combined polling, targeted pH reply delivery and long-duration reliability remain to be verified.
+Use the exact application BIN and manifest checksum with the existing signed Cloudflare OTA loader. Never erase bootloader, NVS, partitions or mesh configuration to install this release. Verify applied label, heartbeat, queue depth, HTTP success and automatic clearing of authorization after boot. Test separate MX2001 and MX2501 manual replies, all-sensor and HOBO-only scheduling, failure of one logger, preservation of legacy telemetry and real Neon receipt. Compare cloud versus device revision and success masks. Check dashboard values and source labels. Do not enable unverified combined polls on an old single-logger node.
 
-[Rollback V16](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v16).
+[Watershed dashboard](https://seutahwatersheds.vercel.app/) · [RAK V11](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v11) · [Seeed V8](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v8) · [Historical V14 operations](README-V14.md).
 
-## Prior release notes — historical only
-
-The following V16/V15 descriptions document their original release state, not current V17 routing or backend readiness. For rollback use the exact prior application image.
+## Historical release notes (not current deployment instructions)
 
 # Heltec Gateway V16 — MX2501 PH1 ingest
 
