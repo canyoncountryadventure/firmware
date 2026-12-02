@@ -310,7 +310,7 @@ String HoboHttpGatewayModule::scheduledStatusText() const
         const auto &p=configuredPolls[i];
         s+="\n"+String(i+1)+":";
         if(!p.node){s+="OFF";continue;}
-        s+="!"+String(p.node,HEX)+" "+String(p.intervalMinutes)+"m "+(p.mode==ConfiguredPollMode::Read?"R":p.mode==ConfiguredPollMode::Water?"W":"B");
+        s+="!"+String(p.node,HEX)+" "+String(p.intervalMinutes)+"m "+(p.mode==ConfiguredPollMode::Read?"R":p.mode==ConfiguredPollMode::Water?"W":p.mode==ConfiguredPollMode::Both?"B":p.mode==ConfiguredPollMode::Mx2001?"M":p.mode==ConfiguredPollMode::Mx2501?"P":p.mode==ConfiguredPollMode::AllHobo?"H":"A");
         if(p.started){const uint32_t elapsed=millis()-p.lastPollMs,interval=uint32_t(p.intervalMinutes)*60000UL;s+=" due"+String(elapsed>=interval?0:(interval-elapsed)/1000UL)+"s";}
     }
     return s;
@@ -450,18 +450,22 @@ void HoboHttpGatewayModule::pollConfiguredStations()
                 candidate.lastPollMs = now;
                 candidate.attempts = 0;
                 candidate.successMask = 0;
+                candidate.finishedMask = 0;
                 candidate.result = 0;
-                const bool wantWater=candidate.mode!=ConfiguredPollMode::Read;
-                const bool wantRead=candidate.mode!=ConfiguredPollMode::Water;
+                const uint8_t mask=cca_v14_schedule::mask(static_cast<uint8_t>(candidate.mode));
+                const bool wantWater=mask&2;
+                const bool wantRead=mask&1;
+                const bool wantPh=mask&4;
                 // Deliberate manual POLL stays independent. Only coalesce due recurring
                 // and rescue jobs if a valid matching DM was queued within two minutes.
                 const bool coalesce=i<CONFIGURED_POLL_PERSISTENT_SLOTS || i==AUTO_FALLBACK_POLL_SLOT;
                 const bool waterDone=wantWater&&coalesce&&recentDm(candidate.node,true,now);
-                const bool readDone=wantRead&&coalesce&&recentDm(candidate.node,false,now);
+                const bool readDone=wantRead&&coalesce&&static_cast<uint8_t>(candidate.mode)<3&&recentDm(candidate.node,false,now);
                 if(waterDone) candidate.successMask|=2;
                 if(readDone) candidate.successMask|=1;
+                candidate.finishedMask=candidate.successMask;
                 candidate.phase=wantWater&&!waterDone?ConfiguredPollPhase::Water:
-                    wantRead&&!readDone?ConfiguredPollPhase::Read:ConfiguredPollPhase::Done;
+                    wantRead&&!readDone?ConfiguredPollPhase::Read:wantPh?ConfiguredPollPhase::Ph:ConfiguredPollPhase::Done;
                 if(candidate.phase==ConfiguredPollPhase::Done) candidate.result=4;
                 configuredPollActive = static_cast<int8_t>(i);
                 LOG_INFO("CCA configured poll: node 0x%08lx mode=%u", static_cast<unsigned long>(candidate.node),
@@ -479,18 +483,19 @@ void HoboHttpGatewayModule::pollConfiguredStations()
         return;
     }
     if (cc01HasDmSent && Throttle::isWithinTimespanMs(cc01LastDmSendMs, CC01_DM_SPACING_MS)) return;
-    if (poll.attempts > 0 && Throttle::isWithinTimespanMs(poll.requestMs, CC01_REPLY_TIMEOUT_MS)) return;
+    const uint32_t timeout=static_cast<uint8_t>(poll.mode)>=3 && poll.phase!=ConfiguredPollPhase::Water?125000UL:CC01_REPLY_TIMEOUT_MS;
+    if (poll.attempts > 0 && Throttle::isWithinTimespanMs(poll.requestMs, timeout)) return;
     if (poll.attempts >= CC01_ATTEMPT_LIMIT) {
         poll.result = 3;
-        if (poll.phase == ConfiguredPollPhase::Water && poll.mode == ConfiguredPollMode::Both && !(poll.successMask&1)) {
-            poll.phase = ConfiguredPollPhase::Read;
-            poll.attempts = 0;
-        } else {
-            poll.phase = ConfiguredPollPhase::Done;
-        }
+        poll.finishedMask|=poll.phase==ConfiguredPollPhase::Water?2:poll.phase==ConfiguredPollPhase::Ph?4:1;
+        const uint8_t remaining=cca_v14_schedule::mask(static_cast<uint8_t>(poll.mode)) & ~poll.finishedMask;
+        poll.phase=(remaining&2)?ConfiguredPollPhase::Water:(remaining&1)?ConfiguredPollPhase::Read:(remaining&4)?ConfiguredPollPhase::Ph:ConfiguredPollPhase::Done;
+        poll.attempts=0;
         return;
     }
-    const char *command = poll.phase == ConfiguredPollPhase::Water ? "WATER READ" : "READ";
+    const char *command = poll.phase == ConfiguredPollPhase::Water ? "WATER READ" :
+        poll.phase == ConfiguredPollPhase::Ph ? "READ MX2501" :
+        static_cast<uint8_t>(poll.mode)>=3 ? "READ MX2001" : "READ";
     if (sendCc01Text(poll.node, command)) {
         ++poll.attempts;
         poll.requestMs = now;
@@ -657,6 +662,15 @@ void HoboHttpGatewayModule::handleMathesonReply(const meshtastic_MeshPacket &mp)
     mathesonPhase = MathesonPhase::Done;
     setIntervalFromNow(0);
 }
+bool HoboHttpGatewayModule::queuePhDm(const meshtastic_MeshPacket &mp,const char *reply)
+{
+    if(getFrom(&mp)!=1949224949UL && getFrom(&mp)!=1683604927UL)return false;
+    cca_ph1::Reading v={};
+    if(!cca_cc01_dm::parsePhRead(reply,v))return false;
+    if(cloudQueue.numUsed()>=UPLOAD_QUEUE_SIZE-8)return false;
+    UploadJob job={};fillCommon(job,mp);job.type=JobType::MX2501;job.dmPollResult=true;job.cloudOnly=true;job.phReading=v;
+    return cloudQueue.enqueue(job,0);
+}
 void HoboHttpGatewayModule::handleConfiguredPollReply(const meshtastic_MeshPacket &mp)
 {
     if (!isConfiguredPollReply(getFrom(&mp))) return;
@@ -671,8 +685,12 @@ void HoboHttpGatewayModule::handleConfiguredPollReply(const meshtastic_MeshPacke
     if (normalized.indexOf("HOBO UNAVAILABLE") >= 0) {
         // The station was unreachable. Log locally; never wake Neon to report a failed DM.
         ++configuredPollRejected;
+        // A failed sensor does not cancel other requested sensors.
         poll.result=3;
-        poll.phase = ConfiguredPollPhase::Done;
+        poll.finishedMask|=poll.phase==ConfiguredPollPhase::Water?2:poll.phase==ConfiguredPollPhase::Ph?4:1;
+        const uint8_t remaining=cca_v14_schedule::mask(static_cast<uint8_t>(poll.mode)) & ~poll.finishedMask;
+        poll.phase=(remaining&2)?ConfiguredPollPhase::Water:(remaining&1)?ConfiguredPollPhase::Read:(remaining&4)?ConfiguredPollPhase::Ph:ConfiguredPollPhase::Done;
+        poll.attempts=0;
         return;
     }
     if (normalized.startsWith("READ FAILED:")) {
@@ -685,7 +703,18 @@ void HoboHttpGatewayModule::handleConfiguredPollReply(const meshtastic_MeshPacke
     cca_cc01_dm::HoboTemperatureReading hoboTemp;
     UploadJob job = {};
     const ConfiguredPollPhase originalPhase = poll.phase;
-    const uint8_t originalAttempts = poll.attempts;
+    if (poll.phase==ConfiguredPollPhase::Ph ||
+        (poll.phase==ConfiguredPollPhase::Read && poll.mode==ConfiguredPollMode::Read && strncmp(reply,"MX2501\n",7)==0)) {
+        if (!queuePhDm(mp,reply)) { ++configuredPollRejected; return; }
+        const uint8_t bit=poll.phase==ConfiguredPollPhase::Ph?4:1;
+        poll.successMask|=bit;poll.finishedMask|=bit;
+        const uint8_t remaining=cca_v14_schedule::mask(static_cast<uint8_t>(poll.mode)) & ~poll.finishedMask;
+        poll.phase=(remaining&2)?ConfiguredPollPhase::Water:(remaining&1)?ConfiguredPollPhase::Read:(remaining&4)?ConfiguredPollPhase::Ph:ConfiguredPollPhase::Done;
+        poll.attempts=0;
+        poll.lastReplyMs=millis();poll.hasReply=true;
+        poll.result=(poll.phase==ConfiguredPollPhase::Done && poll.successMask!=cca_v14_schedule::mask(static_cast<uint8_t>(poll.mode)))?3:2;
+        ++configuredPollParsed;++configuredPollQueued;setIntervalFromNow(0);return;
+    }
     if (poll.phase == ConfiguredPollPhase::Water && cca_cc01_dm::parseWaterRead(reply, water)) {
         job.type = JobType::WATER_DISTANCE;
         fillCommon(job, mp);
@@ -696,12 +725,7 @@ void HoboHttpGatewayModule::handleConfiguredPollReply(const meshtastic_MeshPacke
             getFrom(&mp) == PACK_CREEK_POLL_NODE ? 3 : 0;
         job.distanceMm = water.distanceMm;
         job.stageMm = static_cast<int32_t>(lroundf(water.stageFeet * 304.8f));
-        if (poll.phase == ConfiguredPollPhase::Water && poll.mode == ConfiguredPollMode::Both && !(poll.successMask&1)) {
-            poll.phase = ConfiguredPollPhase::Read;
-            poll.attempts = 0;
-        } else {
-            poll.phase = ConfiguredPollPhase::Done;
-        }
+        // Advance only after successful queue admission.
     } else if (poll.phase == ConfiguredPollPhase::Read && cca_cc01_dm::parseHoboRead(reply, hobo)) {
         // A temperature-only station can carry an MX2001 despite having no
         // groundwater stage configured on its station dashboard. Preserve
@@ -724,13 +748,11 @@ void HoboHttpGatewayModule::handleConfiguredPollReply(const meshtastic_MeshPacke
         job.bleRssi = static_cast<int8_t>(hobo.bleRssi);
         snprintf(job.loggerMac, sizeof(job.loggerMac), "%s", hobo.mac);
         snprintf(job.loggerModel, sizeof(job.loggerModel), "MX2001");
-        poll.phase = ConfiguredPollPhase::Done;
-    } else if (poll.phase == ConfiguredPollPhase::Read && cca_cc01_dm::parseHoboTemperatureRead(reply, hoboTemp)) {
+    } else if (poll.phase == ConfiguredPollPhase::Read && static_cast<uint8_t>(poll.mode)<3 && cca_cc01_dm::parseHoboTemperatureRead(reply, hoboTemp)) {
         job.type = JobType::ENVIRONMENT;
         fillCommon(job, mp);
         job.dmPollResult = true;
         job.temperatureC = (hoboTemp.temperatureF - 32.0f) * (5.0f / 9.0f);
-        poll.phase = ConfiguredPollPhase::Done;
     } else {
         ++configuredPollRejected;
         LOG_WARN("CCA configured poll reply rejected: node=0x%08lx bytes=%u",
@@ -738,13 +760,15 @@ void HoboHttpGatewayModule::handleConfiguredPollReply(const meshtastic_MeshPacke
         return;
     }
     if (!uploadQueue.enqueue(job, 0)) {
-        poll.phase = originalPhase;
-        poll.attempts = originalAttempts;
         ++cc01QueueFull;
         return;
     }
     const bool wasWater=originalPhase==ConfiguredPollPhase::Water;
     poll.successMask|=wasWater?2:1;
+    poll.finishedMask|=wasWater?2:1;
+    const uint8_t remaining=cca_v14_schedule::mask(static_cast<uint8_t>(poll.mode)) & ~poll.finishedMask;
+        poll.phase=(remaining&2)?ConfiguredPollPhase::Water:(remaining&1)?ConfiguredPollPhase::Read:(remaining&4)?ConfiguredPollPhase::Ph:ConfiguredPollPhase::Done;
+        poll.attempts=0;
     poll.lastReplyMs=millis();poll.hasReply=true;
     poll.result=(poll.phase==ConfiguredPollPhase::Done &&
         (poll.successMask&cca_v14_schedule::mask(static_cast<uint8_t>(poll.mode)))!=cca_v14_schedule::mask(static_cast<uint8_t>(poll.mode)))?3:2;
@@ -781,6 +805,10 @@ void HoboHttpGatewayModule::handleManualSensorReply(const meshtastic_MeshPacket 
     cca_cc01_dm::HoboTemperatureReading temp;
     cca_cc01_dm::WaterReading water;
     UploadJob job = {};
+    if (strncmp(reply,"MX2501\n",7)==0) {
+        if(queuePhDm(mp,reply)){++manualDmQueued;setIntervalFromNow(0);}else ++manualDmRejected;
+        return;
+    }
     if ((hasLevel || temperatureOnly) && cca_cc01_dm::parseHoboRead(reply, hobo)) {
         job.type = hasLevel ? JobType::MX2001 : JobType::ENVIRONMENT;
         job.waterLevelFt = hobo.levelFeet;
