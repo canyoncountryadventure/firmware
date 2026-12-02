@@ -2,10 +2,12 @@
 
 Hardware: **Heltec WiFi LoRa 32 V4 OLED / ESP32-S3**, PlatformIO `heltec-v4`. Based on verified V17 R5 and its publication documentation, commit `4149af4f53a3d02b64385a57580331953fdfedd8`.
 
-**Candidate release. Install only after the Cloudflare writer is enabled and final data reconciliation passes.** CI and publication do not establish field acceptance. The gateway remains on V17 until an authorized application-only OTA is verified.
+**Installed on the Moab gateway by signed application-only OTA.** The authenticated gateway reported `applied=heltec-v18-r1-20261201`, OTA phase 4 and a verified boot on December 1, 2026 at 11:35 PM MST. Cloudflare recorded `verified-boot` and disabled OTA at configuration revision 37. The December 2 morning checks showed continuous uptime, successful HTTP 201 uploads, zero queued telemetry and no TLS allocation failures. Both ultrasonic sensors continued reporting. No manual flash is needed for this completed endpoint migration.
+
+The retained `HELTEC-GATEWAY-V14` firmware string is the compatibility protocol identifier. Use the applied OTA label, verified release manifest and subsequent telemetry to identify this V18 installation. These observations do not constitute a hardware readback of the entire flash image. The 72-hour observation period remains in progress.
 
 <!-- V18_RELEASE_LINKS_START -->
-[Download V18 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v18/downloads/Heltec-Gateway-v18/Heltec-Gateway-v18-12-01-26-r1.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v18/downloads/Heltec-Gateway-v18/Heltec-Gateway-v18-12-01-26-r1.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v18/downloads/Heltec-Gateway-v18/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/46818128293)
+[Download V18 application BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/11b32382ef4ba482e7916efb5829e76b1d0d23eb/downloads/Heltec-Gateway-v18/Heltec-Gateway-v18-12-01-26-r1.bin) · [Companion ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/11b32382ef4ba482e7916efb5829e76b1d0d23eb/downloads/Heltec-Gateway-v18/Heltec-Gateway-v18-12-01-26-r1.zip) · [BUILD.txt (SHA-256 and exact source)](https://raw.githubusercontent.com/canyoncountryadventure/firmware/11b32382ef4ba482e7916efb5829e76b1d0d23eb/downloads/Heltec-Gateway-v18/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/46818128293)
 <!-- V18_RELEASE_LINKS_END -->
 
 ## Endpoint change
@@ -42,4 +44,4 @@ Before OTA, reconcile source data, enable the writer with the existing key, conf
 
 Coordinate writer and alert ownership before returning to the Vercel endpoint, then reconcile Cloudflare-only readings. Retain both databases and old endpoints during observation; never discard new data.
 
-[Cloudflare dashboard](https://cces-watersheds.raspy-lake-a7f4.workers.dev/) · [V17 full documentation](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v17).
+[Branded watershed workspace](https://watersheds.canyoncountryecological.com/) · [V17 full documentation](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v17).
