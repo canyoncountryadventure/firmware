@@ -10,9 +10,12 @@ def block(s,signature):
     while depth:
         depth+=(s[end]=="{")-(s[end]=="}");end+=1
     return s[start:end]
-for name in ("wantPacket","isDuplicate","fillCommon","enqueueMX2001","enqueueWaterDistance","enqueueEnvironment","enqueueDevice","autoDmSnapshotJson"):
+for name in ("wantPacket","isDuplicate","fillCommon","enqueueMX2001","enqueueWaterDistance","enqueueEnvironment","enqueueDevice"):
     sig="HoboHttpGatewayModule::"+name+"("
     assert block(old,sig)==block(new,sig),name
+snapshot=block(new,"HoboHttpGatewayModule::autoDmSnapshotJson(")
+snapshot="\n".join(line for line in snapshot.split("\n") if 'success_mask' not in line and 'requested_mask' not in line)
+assert snapshot==block(old,"HoboHttpGatewayModule::autoDmSnapshotJson(")
 assert 'enqueueWaterQuality(mp)' in new
 assert 'job.cloudOnly=true;' in new
 assert 'UPLOAD_QUEUE_SIZE-8' in new
