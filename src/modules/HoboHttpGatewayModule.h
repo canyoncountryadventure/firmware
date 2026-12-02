@@ -170,8 +170,8 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     enum class MathesonPhase : uint8_t { Idle, Hobo, Done };
     // A small persistent table is intentionally used instead of an unbounded
     // command queue: it keeps the gateway's RAM and LoRa duty cycle bounded.
-    enum class ConfiguredPollMode : uint8_t { Read = 0, Water = 1, Both = 2 };
-    enum class ConfiguredPollPhase : uint8_t { Idle, Water, Read, Done };
+    enum class ConfiguredPollMode : uint8_t { Read = 0, Water = 1, Both = 2, Mx2001 = 3, Mx2501 = 4, AllHobo = 5, AllSensors = 6 };
+    enum class ConfiguredPollPhase : uint8_t { Idle, Water, Read, Done, Ph };
     struct ConfiguredPoll {
         uint32_t node = 0;
         uint32_t lastPollMs = 0;
@@ -180,6 +180,7 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
         bool hasReply = false;
         uint8_t result = 0; // 0 never, 1 requested, 2 reply queued, 3 timeout/unavailable, 4 coalesced
         uint8_t successMask = 0;
+        uint8_t finishedMask = 0;
         uint16_t intervalMinutes = 0;
         uint8_t attempts = 0;
         ConfiguredPollMode mode = ConfiguredPollMode::Read;
@@ -319,6 +320,7 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     bool enqueueWaterDistance(const meshtastic_MeshPacket &mp);
     bool enqueueWaterQuality(const meshtastic_MeshPacket &mp);
     bool enqueueMX2501(const meshtastic_MeshPacket &mp);
+    bool queuePhDm(const meshtastic_MeshPacket &mp,const char *reply);
     bool enqueueEnvironment(const meshtastic_MeshPacket &mp);
     bool enqueueDevice(const meshtastic_MeshPacket &mp);
     void fillCommon(UploadJob &job, const meshtastic_MeshPacket &mp);
