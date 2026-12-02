@@ -7,7 +7,7 @@ Pack Creek and Mill Creek automatic PH1 and validated manual pH replies use the 
 **Target:** Heltec WiFi LoRa 32 V4 OLED, ESP32-S3. Based on verified V16 R1, preserving the signed OTA loader, 15-minute heartbeat, TLS/queue protections, DS1/DQ1, PH1 and legacy MX2001 ingest. V17 is a release candidate until CI and field tests complete.
 
 <!-- V17_RELEASE_LINKS_START -->
-Downloads pending successful CI.
+[Download V17 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v17/downloads/Heltec-Gateway-v17/Heltec-Gateway-v17-12-01-26-r5.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v17/downloads/Heltec-Gateway-v17/Heltec-Gateway-v17-12-01-26-r5.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v17/downloads/Heltec-Gateway-v17/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/46780926016)
 <!-- V17_RELEASE_LINKS_END -->
 
 ## Scheduled mode compatibility
