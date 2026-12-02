@@ -1,3 +1,25 @@
+# Heltec Gateway V17 — targeted HOBO scheduled polling
+
+**Target:** Heltec WiFi LoRa 32 V4 OLED, ESP32-S3. Based on verified V16 R1, preserving the signed OTA loader, 15-minute heartbeat, TLS/queue protections, DS1/DQ1, PH1 and legacy MX2001 ingest. V17 is a release candidate until CI and field tests complete.
+
+<!-- V17_RELEASE_LINKS_START -->
+Downloads pending successful CI.
+<!-- V17_RELEASE_LINKS_END -->
+
+## Scheduled mode compatibility
+
+Existing persistent mode IDs 0=READ, 1=WATER READ, 2=BOTH (legacy READ plus WATER READ) remain unchanged. New modes: 3=READ MX2001; 4=READ MX2501; 5=both HOBOs; 6=all sensors. Combined modes send sequential targeted requests instead of one ambiguous READ ALL, allowing independent validation and bounded failure handling. The gateway tracks requested/successful sensor bits: 1=level or legacy HOBO, 2=ultrasonic, 4=pH. Poll completion records partial failure, rather than dropping other sensors after one fails. Targeted requests allow 125 seconds for BLE handover; no new automatic pH rescue watch. Manual DM reply parser accepts the exact MX2501 response, validates ranges and MAC, queues separately to Cloudflare, labels source=heltec_dm and uses sequence zero as a placeholder (DM has no record sequence). Existing MX2001 temperature remains dashboard default. No Neon pH storage change.
+
+Pack Creek supports all modes; Mill Creek supports HOBO-only modes and must reject ultrasonic modes. Cottonwood's existing water-only selection remains. Other legacy stations retain READ. Duplicate overlapping sensor selections are rejected. Cloudflare validators and admin UI still need matching updates; do not activate new mode IDs on the existing live worker/gateway. Mill Creek actual pH MAC must be registered, not inferred. V16 remains rollback; keep existing schedule until both sensor and gateway firmware are verified.
+
+## Field acceptance
+
+Verify exact source/CI/hash, flash or explicitly approve signed OTA, confirm boot and heartbeat. Test each targeted command separately, both combined modes, a missing pH logger, two sequential successful sensor replies, correct queue destinations, duplicate rejection and legacy stations. Confirm desired versus actual poll slots and per-sensor result masks. Do not change unrelated recovery or timing settings. This release does not claim physical verification.
+
+[Rollback V16](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v16).
+
+## Prior release notes
+
 # Heltec Gateway V16 — MX2501 PH1 ingest
 
 **Heltec WiFi LoRa 32 V4 OLED / ESP32-S3. Based on verified V15 R2.** V16 adds validated PH1 automatic pH, water temperature and electrode mV packets to the existing bounded Cloudflare companion queue. MX2001, DS1, DQ1, legacy Vercel upload, DM scheduling, TLS safeguards, heartbeat/config identity and OTA loader remain unchanged. No change to RAK firmware.
