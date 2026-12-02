@@ -1,3 +1,37 @@
+# Meshtastic field firmware — current published releases
+
+**Release index verified December 1, 2026.** Select the correct hardware and purpose. RAK water-distance V11 and RAK HOBO-only V7 are distinct applications. The source branches contain full installation, commands, recovery behavior and field acceptance notes. This index links immutable publication commits, not mutable generic filenames.
+
+| Firmware | Intended hardware and scope | Release evidence |
+|---|---|---|
+| [RAK Water Distance + HOBO V11](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v11) | RAK4631/RAK19007; ultrasonic + two assigned HOBO loggers | CI passed; corrected build bench-tested and initially deployed at Pack Creek · [CI](https://github.com/canyoncountryadventure/firmware/actions/runs/46739911346) |
+| [RAK HOBO Safe V7 R2](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Safe-v7) | RAK4631/RAK19007; HOBO only, one assigned logger | CI passed; specific release field acceptance pending · [CI](https://github.com/canyoncountryadventure/firmware/actions/runs/46741770827) |
+| [Seeed HOBO Safe V8](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v8) | Seeed XIAO nRF52840 + Wio-SX1262; HOBO only, two assigned loggers, V7 configuration journal | CI and app-only verification passed; field and power-cut acceptance pending · [CI](https://github.com/canyoncountryadventure/firmware/actions/runs/46780675980) |
+| [Heltec Gateway V17 R5](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v17) | Heltec V4 OLED ESP32-S3; gateway, signed OTA, targeted polls, Neon pH | CI passed; verified OTA boot at Moab Dec 1 · [CI](https://github.com/canyoncountryadventure/firmware/actions/runs/46780926016) |
+
+## Direct downloads
+
+| Release | Application file | Update/companion ZIP | Integrity |
+|---|---|---|---|
+| RAK Water Distance + HOBO V11 | [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/39f7a533c403869c464fa0174ece8e09ea06b6f5/downloads/RAK-HOBO-v11/field-rak-water-hobo-v11-12-01-26-e8ee933-unified.uf2) | [Nordic BLE OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/39f7a533c403869c464fa0174ece8e09ea06b6f5/downloads/RAK-HOBO-v11/field-rak-water-hobo-v11-12-01-26-e8ee933-unified-OTA.zip) | [SHA-256 sums](https://raw.githubusercontent.com/canyoncountryadventure/firmware/39f7a533c403869c464fa0174ece8e09ea06b6f5/downloads/RAK-HOBO-v11/SHA256SUMS.txt) |
+| RAK HOBO Safe V7 R2 | [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/RAK-HOBO-Safe-v7-2026-12-01.uf2) | [Nordic BLE OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/RAK-HOBO-Safe-v7-2026-12-01-OTA.zip) | [Build manifest / SHA-256](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/RAK-HOBO-Safe-v7-2026-12-01-BUILD.txt) |
+| Seeed HOBO Safe V8 | [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/Seeed-HOBO-Safe-v8.uf2) | [Nordic BLE OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/Seeed-HOBO-Safe-v8-OTA.zip) | [Build manifest / SHA-256](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/Seeed-HOBO-Safe-v8-BUILD.txt) |
+| Heltec Gateway V17 R5 | [Signed OTA BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/a5f5ba3cc12e60ed01c815b8daf5bd3942065fd5/downloads/Heltec-Gateway-v17/Heltec-Gateway-v17-12-01-26-r5.bin) | [Companion ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/a5f5ba3cc12e60ed01c815b8daf5bd3942065fd5/downloads/Heltec-Gateway-v17/Heltec-Gateway-v17-12-01-26-r5.zip) | [Build manifest / SHA-256](https://raw.githubusercontent.com/canyoncountryadventure/firmware/a5f5ba3cc12e60ed01c815b8daf5bd3942065fd5/downloads/Heltec-Gateway-v17/BUILD.txt) |
+
+Use the unopened Nordic ZIP for BLE DFU on the matching nRF52840 radio, or the USB application UF2. Heltec uses the application BIN for signed OTA, not a Nordic ZIP. Verify the manifest and SHA-256, record radio settings and logger MACs, and retain rollback files. No factory erase. Scout drone flasher images are separate and must be built/verified for the exact target; no new matching Scout builds are claimed here.
+
+## Current station compatibility
+
+- Pack Creek: RAK V11 corrected source e8ee933; MX2001 stage/temperature, SEN0313 ultrasonic, MX2501 pH. Existing V10 adaptive and rolling averaging retained.
+- Mill Creek: Seeed V8 is the latest published candidate for MX2001 + MX2501 without ultrasonic. V7 non-destructive storage recovery inherited; actual Mill Creek dual-logger installation, physical power-cut test and BLE bootloader finalization still unverified.
+- Moab gateway: Heltec V17 R5, verified boot December 1 at 19:02 MST. Cloudflare admin supports targeted polling; Pack/Mill pH routes to Neon. Both watershed tables have pH, separate MX2501 temperature and electrode mV. Combined scheduled polls still require field validation.
+- Other HOBO-only RAK deployments: V7 R2, one logger at a time; not a dual-slot release. Do not assume it contains Seeed's V7/V8 journal.
+- CI success verifies build/test/package gates, not long-duration field stability. A firmware upgrade cannot reconstruct already-erased settings. See each branch README for exact limitations.
+
+## Historical branch documentation
+
+The material below is retained for historical reference and rollback only. It is not the latest release index.
+
 # Meshtastic Field Firmware Catalog — Current HOBO V5.1
 
 This is the download catalog for the current HOBO BLE-recovery release. It separates the ordinary field-node install files from the separate RAK4631 drone Scout files so they cannot be confused.
