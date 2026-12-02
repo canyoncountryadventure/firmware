@@ -19,7 +19,11 @@ namespace
 {
 static constexpr uint32_t BOOT_SETTLE_MS = 30000UL;
 static constexpr uint32_t SUPERVISOR_INTERVAL_MS = 30000UL;
+#if defined(SEEED_AIR_V9)
+static constexpr char FIRMWARE_LABEL[] = "SEEED HOBO SAFE V9";
+#else
 static constexpr char FIRMWARE_LABEL[] = "SEEED HOBO SAFE V8";
+#endif
 
 uint32_t commandRecoveryCount = 0;
 uint32_t resetReasonAtBoot = 0;
@@ -100,6 +104,9 @@ ProcessMessage HOBOSelfRecoveryModule::handleReceived(const meshtastic_MeshPacke
                       "HELP 1/2 HOBO: READ LOGGER LOCK UNLOCK AUTO STATUS HEALTH BLE | BLE DIAG | HOBO RESTART | AUTO STATUS | BLE RESET AUTO 120");
         sendTextReply(mp.from, mp.channel,
                       "HELP 2/2 SYSTEM: BLE RESET STATUS | POWER BATTERY STATS DIAG CLEAR DIAG NODES UPTIME VERSION WATCHDOG PING WAKE RECOVER REBOOT DFU");
+#if defined(SEEED_AIR_V9)
+        sendTextReply(mp.from, mp.channel, "AIR: AIR READ | AIR STATUS | AIR AUTO | AIR AUTO ON/OFF | AIR AUTO 60 | AIR HELP");
+#endif
         return ProcessMessage::CONTINUE;
     }
 

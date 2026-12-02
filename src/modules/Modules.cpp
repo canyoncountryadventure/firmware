@@ -6,6 +6,9 @@
 #include "modules/StatusLEDModule.h"
 #if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT)
 #include "modules/SeeedRemoteDfuModule.h"
+#if defined(SEEED_AIR_V9)
+#include "modules/SeeedAirModule.h"
+#endif
 #endif
 #if !MESHTASTIC_EXCLUDE_REPLYBOT
 #include "ReplyBotModule.h"
@@ -128,6 +131,9 @@ void setupModules()
     statusLEDModule = new StatusLEDModule();
 #if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT)
     new SeeedRemoteDfuModule();
+#if defined(SEEED_AIR_V9)
+    new SeeedAirModule();
+#endif
 #endif
 #if !MESHTASTIC_EXCLUDE_REPLYBOT
     new ReplyBotModule();

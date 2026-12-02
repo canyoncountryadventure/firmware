@@ -175,8 +175,8 @@ static const uint8_t SCK = PIN_SPI_SCK;
  */
 // GPS L76K
 
-// Default GPS L76K
-#if defined(SEEED_XIAO_NRF_KIT_DEFAULT) || defined(SEEED_XIAO_NRF_WIO_BTB)
+// V9 moves GPS UART off D6/D7.
+#if !defined(SEEED_AIR_V9) && (defined(SEEED_XIAO_NRF_KIT_DEFAULT) || defined(SEEED_XIAO_NRF_WIO_BTB))
 #define GPS_L76K
 #define GPS_TX_PIN D6 // This is data from the MCU
 #define GPS_RX_PIN D7 // This is data from the GNSS module
@@ -215,7 +215,10 @@ static const uint8_t SCK = PIN_SPI_SCK;
 #define I2C_NO_RESCAN           // I2C is a bit finicky, don't scan too much
 #define WIRE_INTERFACES_COUNT 1 // changed to 1 for now, as LSM6DS3TR has issues.
 
-#if defined(XIAO_BLE_LEGACY_PINOUT)
+#if defined(SEEED_AIR_V9)
+#define PIN_WIRE_SDA D6
+#define PIN_WIRE_SCL D7
+#elif defined(XIAO_BLE_LEGACY_PINOUT)
 // Used for I2C by DIY xiao_ble variant
 #define PIN_WIRE_SDA D4
 #define PIN_WIRE_SCL D5

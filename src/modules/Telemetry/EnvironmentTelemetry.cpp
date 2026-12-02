@@ -178,7 +178,8 @@ void EnvironmentTelemetryModule::i2cScanFinished(ScanI2C *i2cScanner)
 #if __has_include(<DFRobot_RainfallSensor.h>)
     addSensor<DFRobotGravitySensor>(i2cScanner, ScanI2C::DeviceType::DFROBOT_RAIN);
 #endif
-#if __has_include(<Adafruit_AHTX0.h>)
+#if __has_include(<Adafruit_AHTX0.h>) && !defined(SEEED_AIR_V9)
+    // AIR owns the AHT device in V9; do not sample it twice.
     addSensor<AHT10Sensor>(i2cScanner, ScanI2C::DeviceType::AHT10);
 #endif
 #if __has_include(<Adafruit_BMP085.h>)

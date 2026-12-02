@@ -1,16 +1,45 @@
-# Seeed HOBO Safe V8 — dual HOBO monitoring with V7 persistence
+# Seeed HOBO Safe V9 — dual HOBO + AHT air temperature/humidity
 
-**Target:** Seeed XIAO nRF52840 + Wio-SX1262 (`seeed_xiao_nrf52840_kit`). HOBO only, no ultrasonic sensor. **Published; CI, compilation and app-only package verification passed.** V8 remains a field-test candidate; no physical deployment or power-cut acceptance has been confirmed. It retains V7 non-destructive configuration recovery, CRC journals, and existing four-model decoder. V7 built successfully; publication failed because its verifier did not allow the Nordic manifest's harmless `dfu_version` metadata. V8 permits that field but still requires an application-only package and byte/address checks.
+**Target:** Seeed XIAO nRF52840 + Wio-SX1262 (`seeed_xiao_nrf52840_kit`), derived from V8. New build candidate; do not flash until CI and app-only checks pass. Retains V8 dual HOBO, V7 CRC preference journaling, BLE recovery and direct DFU.
 
-## Downloads — published application-only V8
+## V9 downloads (after successful CI)
 
-- [V8 application USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/Seeed-HOBO-Safe-v8.uf2)
-- [V8 Nordic BLE OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/Seeed-HOBO-Safe-v8-OTA.zip)
-- [Build manifest, exact source and SHA-256](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/Seeed-HOBO-Safe-v8-BUILD.txt)
-- [Passing CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/46780675980)
-- [V7 recovery design](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v7)
+- [V9 USB application UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v9.uf2)
+- [V9 BLE OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v9-OTA.zip)
+- [V9 SHA-256 and source manifest](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v9-BUILD.txt)
+- [V9 CI status](https://github.com/canyoncountryadventure/firmware/actions?query=branch%3ASeeed-HOBO-Safe-v9)
+- [V8 rollback/reference](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v8)
 
-Source revision: `a3555e28c27b66cf157b6c4d3d71d866d9804e37`. UF2: 1,516,544 bytes; OTA ZIP: 759,285 bytes. Pinned publication links verified in GitHub; manifest reports `PREFS_JOURNAL=V7`, `DUAL_HOBO=V8`, `APP_ONLY_DFU_AND_UF2_VERIFIED=1`. Compare SHA-256 locally before flashing. Export mesh identity, channel settings and logger lock first; USB app-only UF2 is preferable if BLE finalization hangs. Do not erase flash. The bootloader is separate from this application; the operator-tested direct DFU procedure is documented below.
+A 404 means not published. Compare the manifest SHA-256 before flashing. Application-only; bootloader 2.6.1 is a separate one-time upgrade. No factory erase.
+
+## Air sensor wiring (large side pins)
+
+| Sensor | Seeed |
+|---|---|
+| GND | GND |
+| 3V3 | 3V3 |
+| SDA | D6 |
+| SCL | D7 |
+
+Use 3.3 V logic and short wires. D4/D5 are LoRa pins; do not connect there. GPS UART moves to NFC pads: disconnect any GPS wired to D6/D7. V9 supports calibrated AHT20/AHT21-compatible address 0x38 seven-byte CRC frames. Exact pictured part is unverified; six-byte-only AHT10 and other chip types are not supported by this driver. No sensor required for HOBO operation. Invalid, absent or busy sensor yields no fabricated readings. Use a shaded ventilated enclosure; do not submerge.
+
+## Air DM commands
+
+| DM | Behavior |
+|---|---|
+| AIR READ | Fresh air temperature C/F and humidity reply |
+| AIR STATUS | Interval, last valid sample and age, transmit/error counts |
+| AIR AUTO | Current interval |
+| AIR AUTO ON | Enable at 60 min |
+| AIR AUTO OFF | Disable automatic air; manual still available |
+| AIR AUTO 5–1440 | Interval in minutes, e.g. AIR AUTO 15 |
+| AIR HELP | Reference |
+
+Case-insensitive, addressed to this node only. Default hourly; settings saved through V7 CRC journal. Invalid saved settings fail closed. Independent from HOBO scheduler. One manual read at a time. Automatic packets use Meshtastic TELEMETRY_APP environment metrics, C and percent RH, without stage/distance; primary channel and airtime checks. Retry after congestion or failure. Manual replies are text, not extra automatic broadcasts. Native AHT registration disabled for V9 to prevent duplicate reads. Gateway/dashboard humidity retention may need a separate change.
+
+## Acceptance
+
+Verify VERSION = SEEED HOBO SAFE V9, both HOBO locks and READ/AUTO STATUS, AIR READ, AIR STATUS, automatic telemetry and accurate air readings; test AIR AUTO OFF, AIR AUTO 5 and reboot retention, then restore desired interval. Confirm normal HOBO operation without sensor attached. V9 has not been physically validated.
 
 ## Verified BLE OTA procedure — Seeed only
 
@@ -21,7 +50,7 @@ Source revision: `a3555e28c27b66cf157b6c4d3d71d866d9804e37`. UF2: 1,516,544 byte
 - Export radio configuration and confirm the board ID in `INFO_UF2.TXT` by double-pressing reset.
 - For the confirmed XIAO Sense board with S140 7.3.0, use the official [bootloader 2.6.1 no-SoftDevice UF2](https://github.com/meshtastic/nRF52_Bootloader/releases/download/2.6.1/update-xiao_nrf52840_ble_sense_bootloader-2.6.1_nosd.uf2). Check the [official release](https://github.com/meshtastic/nRF52_Bootloader/releases/tag/2.6.1) for other board variants; do not cross-flash.
 - Copy the bootloader UF2 to the mounted drive, allow restart, then double-press reset and confirm `INFO_UF2.TXT` reports 2.6.1 and S140 7.3.0. The TXT file is generated by the bootloader; it is not a flash file. The Factory-Erase family line does not mean an erase occurred.
-- Install the custom V8 application UF2 if needed. Do not use factory-erase files. Bootloader and application upgrades are separate; normal application-only updates retain the installed bootloader.
+- Install the custom V9 application UF2 if needed. Do not use factory-erase files. Bootloader and application upgrades are separate; normal application-only updates retain the installed bootloader.
 
 ### Preferred nRF OTA method
 
@@ -29,14 +58,14 @@ Source revision: `a3555e28c27b66cf157b6c4d3d71d866d9804e37`. UF2: 1,516,544 byte
 2. From another mesh radio, send the target a direct message containing exactly `DFU`.
 3. Allow the target to enter its BLE bootloader; close the Meshtastic app to avoid competing connections.
 4. Open nRF Device Firmware Update and select the advertising device **`XIAO_DFU`**, not the normal Meshtastic radio name.
-5. Select the custom [Seeed V8 OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v8-OTA.zip), and compare its SHA-256 against the [current download manifest](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v8-BUILD.txt). Disable high MTU if the uploader exposes that setting.
-6. Start the upload and allow it to finish and the radio to restart. Reconnect in Meshtastic; send `VERSION` and verify SEEED HOBO SAFE V8, original identity/region/channels/keys, and both HOBO locks. A stock Meshtastic version string alone does not identify the custom build. Do not substitute an official stock application package.
+5. Select the custom [Seeed V9 OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v9-OTA.zip), and compare its SHA-256 against the [current download manifest](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v9-BUILD.txt). Disable high MTU if the uploader exposes that setting.
+6. Start the upload and allow it to finish and the radio to restart. Reconnect in Meshtastic; send `VERSION` and verify SEEED HOBO SAFE V9, original identity/region/channels/keys, and both HOBO locks. A stock Meshtastic version string alone does not identify the custom build. Do not substitute an official stock application package.
 
 **Validation limits:** One successful operator-reported BLE OTA upload using the direct DFU procedure is confirmed; repeated OTA cycles, retention of all settings after the update, and long-term field/power-cut reliability are not yet verified. The normal-app-to-DFU transition remains suspect; use the direct bootloader procedure rather than treating the application Bluetooth disconnect timeout as a bootloader fix. USB application-only UF2 remains the fallback. This procedure applies to Seeed XIAO only, not RAK or Heltec.
 
 ## Mill Creek setup
 
-1. Confirm original mesh identity, region, channels, keys, and `VERSION` = SEEED HOBO SAFE V8.
+1. Confirm original mesh identity, region, channels, keys, and `VERSION` = SEEED HOBO SAFE V9.
 2. Isolate MX2001 from MX2501 until `LOGGER` shows the correct primary, then send `LOCK`. Confirm `READ` and valid STATUS.
 3. Send `LOCK MX2501 AA:BB:CC:DD:EE:FF` with the actual pH logger MAC. The secondary is journaled independently; the original lock is preserved.
 4. Verify `LOGGER` and `AUTO STATUS` show both slots and their independent pointers/counts. `READ MX2001`, `READ MX2501`, `READ ALL` (two replies); plain `READ` selects primary in dual mode, legacy behavior otherwise. `UNLOCK MX2501` while primary active removes only the pH lock, then `UNLOCK` may remove primary. No `WATER READ` on Mill Creek.
