@@ -2,5 +2,5 @@ TARGET=Heltec-Gateway-v4
 HARDWARE=Heltec WiFi LoRa 32 V4 OLED
 ENV=heltec-v4
 PLATFORM=esp32s3
-COMMIT=be1a2bcd0ff0c5fef850550c04e491e03b34b4db
-19a1b254b554594d78950640bfec50794cbe85f881bad19535e9b1b4e6924ee2  Heltec-Gateway-v4.zip
+COMMIT=92d98c94b7c728267e864b31dd98fda8f30db025
+8fddc79a1271177c2dc3b0646e6c1ef62604a75d990a7de1a7a07d5bded3c14c  Heltec-Gateway-v4.zip
