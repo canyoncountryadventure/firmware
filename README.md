@@ -1,12 +1,20 @@
 # Seeed HOBO Safe V7 — persistent-configuration recovery
 
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
+
+Configuration-recovery source/reference. Application compiled, but V7 publication failed package metadata verification; the three old V7 download targets do not exist. Use the published original V8 application and its manifest for the documented successor.
+
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
 **Target:** Seeed XIAO nRF52840 + Wio-SX1262, Meshtastic `seeed_xiao_nrf52840_kit`. Based on V6 R2. **Release candidate; field acceptance pending.** All four HOBO models and existing BLE recovery behavior are retained. No distance sensor changes. No change to RAK or Heltec.
 
 ## Downloads (only after successful V7 CI)
 
-- [V7 application-only USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v7.uf2)
-- [V7 application-only Nordic BLE OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v7-OTA.zip)
-- [Build manifest, exact source and SHA-256](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v7-BUILD.txt)
+- V7 application-only USB UF2 — unpublished (no download)
+- V7 application-only Nordic BLE OTA ZIP — unpublished (no download)
+- Build manifest, exact source and SHA-256 — unpublished (no download)
 - [V7 build status](https://github.com/canyoncountryadventure/firmware/actions?query=branch%3ASeeed-HOBO-Safe-v7)
 - [V6 rollback/reference](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v6)
 
