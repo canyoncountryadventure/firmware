@@ -30,6 +30,17 @@ const watches=[[1949224949,0],[1949224949,1],[1695962694,0],[1683604927,1],[2004
 const dm={schema:1,global_enabled:true,minimum_missing_minutes:60,clock_synchronized:true,watches,configured_polls:slots,schedule_revision:1,schedule_dirty:true,schedule_conflict:false,schedule_storage_error:false};
 assert.equal((await worker.fetch(req({...compact,auto_dm_state:dm}),env)).status,200);
 assert(calls.some(x=>x.sql.includes('SET slots_json=?')&&x.args[1]===1));
+const stores=()=>calls.filter(x=>x.sql.includes('INSERT INTO mesh_gateway_dm_state')).length;
+const before=stores();
+const relative={...dm,schema:2,minimum_missing_minutes:null,trigger:'missed_tx',clock_aligned:false,clock_synchronized:false};
+assert.equal((await worker.fetch(req({...compact,auto_dm_state:relative}),env)).status,200);
+assert.equal(stores(),before+1);
+assert.equal(JSON.parse(calls.filter(x=>x.sql.includes('INSERT INTO mesh_gateway_dm_state')).at(-1).args[2]).trigger,'missed_tx');
+for(const bad of [{...relative,clock_aligned:true},{...relative,trigger:'hourly'},{...relative,minimum_missing_minutes:60},{...relative,schema:3}]) {
+  const count=stores();
+  assert.equal((await worker.fetch(req({...compact,auto_dm_state:bad}),env)).status,200);
+  assert.equal(stores(),count);
+}
 const trace={schema:1,boot:65,active:0,baseline:[52000,40000,41000,1900000],completed:[0,0,0,0,0,0,0],failed:[0,0,0,0,0,0,0],first_failure:null,last_failure:null,records:[]};
 response=await worker.fetch(req({...compact,reset_diagnostic:'HELTEC V4 DIAG | Boots:65',tls_memory:trace,trace_key:'0123456789abcdef:0:2'}),env);
 assert.equal(response.status,200);assert.equal((await response.json()).trace_accepted,true);

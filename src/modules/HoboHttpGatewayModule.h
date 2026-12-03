@@ -38,7 +38,7 @@
 #include "mesh/MeshModule.h"
 #include "mesh/TypedQueue.h"
 #include "AutoFallbackPolicy.h"
-#include "HourlyRescueBatch.h"
+#include "MissedTransmissionRescue.h"
 #include "CcaV14Schedule.h"
 #include "CcaV14Diag.h"
 #include "CcaWaterQuality.h"
@@ -253,7 +253,7 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     bool recentDm(uint32_t node, bool water, uint32_t now) const;
     void recordRecentDm(uint32_t node, bool water, uint32_t now);
     cca_auto_fallback::Policy autoFallback;
-    cca_auto_fallback::HourlyRescueBatch hourlyRescue;
+    cca_auto_fallback::MissedTransmissionRescue missingAutoRescue;
     uint32_t autoFallbackQueued = 0;
     uint32_t autoFallbackReplies = 0;
     uint32_t configuredPollRequests = 0;

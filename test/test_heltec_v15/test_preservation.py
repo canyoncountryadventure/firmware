@@ -15,8 +15,11 @@ for name in ("wantPacket","isDuplicate","fillCommon","enqueueMX2001","enqueueWat
     assert block(old,sig)==block(new,sig),name
 snapshot=block(new,"HoboHttpGatewayModule::autoDmSnapshotJson(")
 snapshot="\n".join(line for line in snapshot.split("\n") if 'success_mask' not in line and 'requested_mask' not in line)
-assert snapshot==block(old,"HoboHttpGatewayModule::autoDmSnapshotJson(")
+# V19 changes the timing contract and schema; preserve all sensor/slot fields.
+def without_timing_header(value):
+    return "\n".join(line for line in value.split("\n") if '\\"schema\\"' not in line and 'minimum_missing_minutes' not in line)
+assert without_timing_header(snapshot)==without_timing_header(block(old,"HoboHttpGatewayModule::autoDmSnapshotJson("))
 assert 'enqueueWaterQuality(mp)' in new
 assert 'job.cloudOnly=true;' in new
 assert 'UPLOAD_QUEUE_SIZE-8' in new
-print("PASS: unchanged legacy decoders, dedupe, allowlist, auto-DM snapshot and routing")
+print("PASS: unchanged legacy decoders, dedupe, allowlist, auto-DM sensor/slot fields and routing")

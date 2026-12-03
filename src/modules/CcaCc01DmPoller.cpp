@@ -508,7 +508,7 @@ void HoboHttpGatewayModule::pollConfiguredStations()
 void HoboHttpGatewayModule::noteAutomaticSensor(uint32_t node, cca_auto_fallback::Kind kind)
 {
     if (!autoFallback.receivedAuto(node, kind, millis())) return;
-    hourlyRescue.cancel(node, kind, autoFallback);
+    missingAutoRescue.cancel(node, kind, autoFallback);
     // A recovered automatic packet cancels an unsent fallback for exactly
     // this sensor, but never disables a different sensor on the same node.
     ConfiguredPoll &fallback = configuredPolls[AUTO_FALLBACK_POLL_SLOT];
@@ -523,16 +523,12 @@ void HoboHttpGatewayModule::pollMissingAutomatic()
 {
     const uint32_t now = millis();
 
-    // Only a trustworthy real-world clock may open an automatic DM batch.
-    // UTC top-of-hour is also Mountain local top-of-hour, including DST.
-    // If time hasn't synchronized, do not fall back to uptime-relative DMs.
-    const uint32_t utcNow = getValidTime(RTCQualityFromNet);
-    hourlyRescue.observe(utcNow, now, autoFallback);
+    missingAutoRescue.observe(now, autoFallback);
 
-    // The boundary snapshot is retained while other LoRa jobs finish.
+    // Overdue sensors wait here while another LoRa job finishes.
     // Sensor jobs are dispatched ONE AT A TIME; up to three retries per job.
     if (configuredPolls[AUTO_FALLBACK_POLL_SLOT].node) return;
-    const int index = hourlyRescue.takeNext(autoFallback, now);
+    const int index = missingAutoRescue.takeNext(autoFallback, now);
     if (index < 0) return;
 
     const auto &watch = autoFallback.watches[static_cast<size_t>(index)];
@@ -544,11 +540,10 @@ void HoboHttpGatewayModule::pollMissingAutomatic()
     rescue.oneShot = true;
     autoFallback.attemptedAt(static_cast<size_t>(index), now);
     ++autoFallbackQueued;
-    LOG_INFO("CCA V9 hourly missing-AUTO rescue node=0x%08lx kind=%u age=%lu sec UTC=%lu",
+    LOG_INFO("CCA V19 missed-TX rescue node=0x%08lx kind=%u age=%lu sec",
              static_cast<unsigned long>(watch.node),
              static_cast<unsigned>(watch.kind),
-             static_cast<unsigned long>((now - watch.lastAutoMs) / 1000UL),
-             static_cast<unsigned long>(utcNow));
+             static_cast<unsigned long>((now - watch.lastAutoMs) / 1000UL));
     setIntervalFromNow(0);
 }
 
@@ -948,12 +943,12 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
     // operator-requested trust model; no stored sender allowlist is used.
 
     // V9 presets enable five stations; others must be enabled via direct DM.
-    // Only real AUTO sensor packets reset the one-hour stale-sensor gate.
+    // Only real AUTO sensor packets reset the saved-interval deadline.
     if (text.startsWith("AUTO DM ")) {
         String request = text.substring(8);
         request.trim();
         if (request == "STATUS") {
-            String reply = "AUTO DM clock-aligned. Enabled:";
+            String reply = "AUTO DM missed-TX. Enabled:";
             uint32_t enabledStations = 0;
             for (size_t i = 0; i < autoFallback.watches.size(); ++i) {
                 const uint32_t node = autoFallback.watches[i].node;
@@ -971,7 +966,7 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
         }
         if (request == "OFF") {
             autoFallback.pauseAll();
-            hourlyRescue.clearPending();
+            missingAutoRescue.clearPending();
             ConfiguredPoll &rescue = configuredPolls[AUTO_FALLBACK_POLL_SLOT];
             rescue = ConfiguredPoll{};
             if (configuredPollActive == AUTO_FALLBACK_POLL_SLOT) configuredPollActive = -1;
@@ -999,10 +994,8 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
             sendCc01Text(sender, "AUTO DM: unknown sensor station or invalid node");
             return;
         }
-        // Any station change cancels its old clock-aligned pending DM.
-        // Newly enabled streams must miss AUTO for one full hour before
-        // they become eligible at their next selected wall-clock boundary.
-        hourlyRescue.cancelNode(node, autoFallback);
+        // A changed interval starts a fresh expected-transmission deadline.
+        missingAutoRescue.cancelNode(node, autoFallback);
         if (disable) {
             autoFallback.setNodeEnabled(node, false);
         } else {
@@ -1019,7 +1012,7 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
         persistCc01Settings();
         const String reply = String("AUTO DM !") + String(node, HEX) +
                              (disable ? " OFF; auto only." :
-                              " ON after 60m missing AUTO; " + String(minutes) + "m clock slots.");
+                              " ON; poll after " + String(minutes) + "m without AUTO, no clock slots.");
         sendCc01Text(sender, reply.c_str());
         return;
     }

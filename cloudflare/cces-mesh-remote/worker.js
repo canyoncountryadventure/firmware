@@ -193,7 +193,9 @@ export default {
         if(dm&&typeof dm==="object"){
           const allowed=new Set([1949224949,1695962694,1683604927,2004386937,2425602407,3044869407,1577197109,647393146,2650172798,4241345683]);
           const cadence=new Set([15,30,45,60,360,720,1440]);
-          const valid=dm.schema===1&&typeof dm.global_enabled==="boolean"&&Number(dm.minimum_missing_minutes)===60&&
+          const timingValid=(dm.schema===1&&Number(dm.minimum_missing_minutes)===60)||
+            (dm.schema===2&&dm.minimum_missing_minutes===null&&dm.trigger==="missed_tx"&&dm.clock_aligned===false);
+          const valid=timingValid&&typeof dm.global_enabled==="boolean"&&
             typeof dm.clock_synchronized==="boolean"&&Array.isArray(dm.watches)&&dm.watches.length===11&&
             Array.isArray(dm.configured_polls)&&dm.configured_polls.length<=4&&
             dm.watches.every(w=>allowed.has(w.node)&&Number.isInteger(w.kind)&&w.kind>=0&&w.kind<=2&&

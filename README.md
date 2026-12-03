@@ -1,47 +1,69 @@
-# Heltec Gateway V18 — Cloudflare watershed uploads
+# Heltec Gateway V19 — poll when a transmission is missed
 
-Hardware: **Heltec WiFi LoRa 32 V4 OLED / ESP32-S3**, PlatformIO `heltec-v4`. Based on verified V17 R5 and its publication documentation, commit `4149af4f53a3d02b64385a57580331953fdfedd8`.
+Hardware: **Heltec WiFi LoRa 32 V4 OLED / ESP32-S3**, PlatformIO `heltec-v4`. Based on V18's Cloudflare upload firmware. V19 changes the Auto DM trigger to elapsed time since each sensor's last valid automatic reading.
 
-**Installed on the Moab gateway by signed application-only OTA.** The authenticated gateway reported `applied=heltec-v18-r1-20261201`, OTA phase 4 and a verified boot on December 1, 2026 at 11:35 PM MST. Cloudflare recorded `verified-boot` and disabled OTA at configuration revision 37. The December 2 morning checks showed continuous uptime, successful HTTP 201 uploads, zero queued telemetry and no TLS allocation failures. Both ultrasonic sensors continued reporting. No manual flash is needed for this completed endpoint migration.
+## Downloads and installation status
 
-The retained `HELTEC-GATEWAY-V14` firmware string is the compatibility protocol identifier. Use the applied OTA label, verified release manifest and subsequent telemetry to identify this V18 installation. These observations do not constitute a hardware readback of the entire flash image. The 72-hour observation period remains in progress.
+**V19 is not installed on the Moab gateway.** The workflow publishes the application BIN, companion ZIP, source commit and SHA-256 only after the firmware build and compatibility checks pass. Until publication completes, use the build page to check progress; no V19 download is available yet.
 
-<!-- V18_RELEASE_LINKS_START -->
-[Download V18 application BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/11b32382ef4ba482e7916efb5829e76b1d0d23eb/downloads/Heltec-Gateway-v18/Heltec-Gateway-v18-12-01-26-r1.bin) · [Companion ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/11b32382ef4ba482e7916efb5829e76b1d0d23eb/downloads/Heltec-Gateway-v18/Heltec-Gateway-v18-12-01-26-r1.zip) · [BUILD.txt (SHA-256 and exact source)](https://raw.githubusercontent.com/canyoncountryadventure/firmware/11b32382ef4ba482e7916efb5829e76b1d0d23eb/downloads/Heltec-Gateway-v18/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/46818128293)
-<!-- V18_RELEASE_LINKS_END -->
+<!-- V19_RELEASE_LINKS_START -->
+[V19 build status](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_cca_heltec_gateway_v19.yml?query=branch%3AHeltec-Gateway-v19)
+<!-- V19_RELEASE_LINKS_END -->
 
-## Endpoint change
+## Auto DM timing
 
-Primary uploads use `https://cces-watersheds.raspy-lake-a7f4.workers.dev/api/ingest`, authenticated by the existing ingest key supplied from the GitHub repository secret. Ordinary watershed telemetry and Pack/Mill MX2001, DS1 and MX2501 pH target native Cloudflare D1 storage. Each measurement retains its packet identity, timestamps, route, raw payload and separate sensor temperature. Emergency KV backup requires the Worker backup binding.
+The saved **per-station Auto DM interval** is the expected automatic reporting interval and the interval between rescue jobs while AUTO remains missing. Set it to match the field station's reporting interval. This setting does not reconfigure the field station.
 
-Sensors 1 and 2 keep their independent `cces-mesh-remote /v10/ingest` route. Remote control, signed OTA, diagnostics and health use their existing Cloudflare endpoint. Radio identity, PKI, channels, Wi-Fi, calibration, allowlist and polling settings are inherited without changes.
+| Event | Behavior |
+| --- | --- |
+| Valid AUTO reading at 6:17, saved interval 30 minutes | Sensor is due at 6:47. If the next AUTO reading has not arrived, queue its rescue immediately. |
+| Valid AUTO resumes | Cancel pending rescue and retries for that sensor; restart its deadline from the new reading. |
+| Companion sensor on the same station reports | Its own deadline resets. The missing sensor remains eligible. |
+| Battery or other nonsensor telemetry arrives | Does not postpone a watched sensor's deadline. |
+| No valid reply to a rescue | Keep the existing bounded attempts, then allow a new rescue job after the saved interval. |
+| Gateway boots or a station is enabled/rearmed | Allow one complete saved interval before declaring a missed transmission. |
+| Time synchronization or Wi-Fi unavailable | Local monotonic timers continue; captured readings wait in the upload queues. |
+| Radio is handling another request | Queue overdue sensors and service them one at a time, with existing spacing and retry limits. |
 
-## Preserved features
+There are **no top-of-hour slots, clock boundaries or additional one-hour minimum**. A 15-minute setting becomes eligible after 15 minutes; a six-hour setting after six hours. Timer rollover is covered by host tests. Timing is evaluated on gateway service passes; radio delivery and BLE acquisition remain separate from the scheduling decision.
 
-All seven V17 polling modes, four schedule slots, independent sensor result masks, 125-second targeted reply budget, hourly missing-AUTO fallback, hourly rescue, manual replies, watchdog, network recovery, bounded independent upload queues, TLS safeguards, signed revision reconciliation, DQ1 and PH1 validation, source labels, 15-minute heartbeat and OTA rollback remain inherited. Compatibility identity stays `HELTEC-GATEWAY-V14`; the applied OTA label identifies V18.
+## Commands
 
-| ID | Mode | Commands | Scope |
-| --- | --- | --- | --- |
-| 0 | Standard HOBO | READ | Existing HOBO stations |
-| 1 | Ultrasonic | WATER READ | Pack, South Cottonwood |
-| 2 | Legacy both | WATER READ, READ | Pack |
-| 3 | MX2001 | READ MX2001 | Pack, Mill |
-| 4 | MX2501 | READ MX2501 | Pack, Mill |
-| 5 | All HOBOs | READ MX2001, READ MX2501 | Pack, Mill |
-| 6 | All sensors | WATER READ, READ MX2001, READ MX2501 | Pack |
+Send these DMs to the Heltec from an existing authorized mesh path:
 
-V18 adds no pH missing-AUTO rescue watch. Mill Creek has no ultrasonic. Its pH MAC and dual-logger field operation still require physical acceptance; do not guess a MAC or enable unverified combined polling. Pack Creek's pH MAC lock remains D6:72:72:0F:FD:05.
+```text
+AUTO DM STATUS
+DM STATUS MILL
+AUTO DM MILL 30MIN
+AUTO DM PACK 1HR
+AUTO DM MATHESON 6HR
+AUTO DM MILL OFF
+AUTO DM OFF
+POLL MILL READ
+POLL PACK BOTH
+SCHED STATUS
+```
 
-## Build and installation
+Auto DM intervals remain `15MIN`, `30MIN`, `45MIN`, `1HR`, `6HR`, `12HR` and `24HR`. Existing station names and node numbers remain accepted. A changed interval rearms that station and cancels its pending rescue. `POLL` remains a one-time request. The four `SCHED` slots remain independent recurring polling controls.
 
-The V18 workflow runs inherited compatibility checks, builds `heltec-v4`, and publishes only the tested current branch. Dated application BIN and companion ZIP files include `BUILD.txt` with exact source, CI run and SHA-256. Use the **application BIN** through the existing signed OTA loader. The ZIP is a companion archive. Never factory erase or overwrite NVS, partitions, identity or bootloader.
+## Sensors and retained features
 
-Before OTA, reconcile source data, enable the writer with the existing key, configure backup and preserve alert state/provider delivery. After OTA, verify the applied V18 label, cleared authorization, HTTP 201, draining queue and newly received D1 data. Check MX2001 stage/temperature, separate MX2501 pH/temperature/mV, route/source labels, sensor 1/2 continuity, scheduling and heartbeat. Build or boot success alone does not complete acceptance.
+The existing 11 watches remain: Pack ultrasonic and MX2001, South Cottonwood ultrasonic, Mill Creek MX2001, Matheson MX2001, and temperature watches for Cottonwood Relay, Hidden Valley, Fishlake Hightop, Seed Relay 1, Thousand Lake Mountain and Mini Me. Existing enabled/OFF selections and saved intervals are retained. MX2501 pH still has no Auto DM rescue watch; its automatic telemetry, manual reads and explicit scheduled modes remain supported.
+
+All seven V17/V18 polling modes, separate sensor results, targeted reply budgets, manual replies, Cloudflare uploads, TLS protections, watchdog/network recovery, signed configuration, signed application OTA and rollback remain inherited. Compatibility identity remains `HELTEC-GATEWAY-V14`; identify this release through its applied V19 OTA label and build manifest. No field-node firmware changes are required for this gateway scheduling change.
+
+## Status receiver compatibility
+
+V19 reports Auto DM snapshot **schema 2** with `trigger: "missed_tx"`, `clock_aligned: false` and `minimum_missing_minutes: null`. The per-watch `interval_minutes` contains the effective timeout. The accompanying remote Worker validator accepts both existing schema 1 and schema 2. Deploy that small compatibility change before installing V19 so Cloudflare can retain the new runtime snapshots.
+
+## Build, verify and update
+
+The V19 workflow builds `heltec-v4`, runs deadline/rollover/recovery tests and inherited gateway compatibility checks, and publishes dated application BIN/ZIP files plus `BUILD.txt`. Use the application BIN through the existing signed OTA loader. Preserve NVS, identity, PKI, Wi-Fi, channels, calibration and the bootloader; do not factory erase.
+
+After installation, verify the applied V19 label, configuration/health HTTP success, stored schema-2 snapshot, sensor continuity and a rescue at the saved elapsed deadline. Host tests and build success verify code behavior, not physical LoRa delivery or a completed field acceptance test.
 
 ## Rollback
 
-[Exact V17 R5 BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/a5f5ba3cc12e60ed01c815b8daf5bd3942065fd5/downloads/Heltec-Gateway-v17/Heltec-Gateway-v17-12-01-26-r5.bin) · [V17 BUILD.txt and checksum](https://raw.githubusercontent.com/canyoncountryadventure/firmware/a5f5ba3cc12e60ed01c815b8daf5bd3942065fd5/downloads/Heltec-Gateway-v17/BUILD.txt).
+[Verified V18 application BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/11b32382ef4ba482e7916efb5829e76b1d0d23eb/downloads/Heltec-Gateway-v18/Heltec-Gateway-v18-12-01-26-r1.bin) · [V18 companion ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/11b32382ef4ba482e7916efb5829e76b1d0d23eb/downloads/Heltec-Gateway-v18/Heltec-Gateway-v18-12-01-26-r1.zip) · [V18 checksums/source](https://raw.githubusercontent.com/canyoncountryadventure/firmware/11b32382ef4ba482e7916efb5829e76b1d0d23eb/downloads/Heltec-Gateway-v18/BUILD.txt).
 
-Coordinate writer and alert ownership before returning to the Vercel endpoint, then reconcile Cloudflare-only readings. Retain both databases and old endpoints during observation; never discard new data.
-
-[Branded watershed workspace](https://watersheds.canyoncountryecological.com/) · [V17 full documentation](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v17).
+V18 uses the same Cloudflare ingest endpoint but restores the previous clock-aligned Auto DM behavior. The updated Worker continues accepting V18 snapshots.

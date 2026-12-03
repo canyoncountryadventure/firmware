@@ -268,7 +268,7 @@ HoboHttpGatewayModule::HoboHttpGatewayModule()
             autoFallback.setNodeEnabled(node, true);
             autoFallback.armNode(node, millis());
         }
-        hourlyRescue.clearPending();
+        missingAutoRescue.clearPending();
         for (auto &poll : configuredPolls) poll = ConfiguredPoll{};
         configuredPollActive = -1;
         Preferences clean;
@@ -1025,9 +1025,9 @@ String HoboHttpGatewayModule::autoDmSnapshotJson() const
     // No dynamic modification of station policies or recurring DM schedules.
     String json;
     json.reserve(2600);
-    json += "{\"schema\":1,\"global_enabled\":"; 
+    json += "{\"schema\":2,\"global_enabled\":";
     json += autoFallback.enabled ? "true" : "false";
-    json += ",\"minimum_missing_minutes\":60,\"clock_synchronized\":";
+    json += ",\"minimum_missing_minutes\":null,\"trigger\":\"missed_tx\",\"clock_aligned\":false,\"clock_synchronized\":";
     json += getValidTime(RTCQualityFromNet) ? "true" : "false";
     json += ",\"watches\":[";
     const uint32_t now = millis();
@@ -1155,19 +1155,15 @@ String HoboHttpGatewayModule::statusJson()
         body += ",\"mode\":" + String(static_cast<uint8_t>(configuredPolls[i].mode)) + "}";
     }
     body += ']';
-    body += "},\"auto_fallback\":{\"missing_minutes\":60,\"default_minutes\":60,\"enabled\":" +
+    body += "},\"auto_fallback\":{\"missing_minutes\":null,\"default_minutes\":60,\"enabled\":" +
         String(autoFallback.enabled ? "true" : "false");
     body += ",\"paused_mask\":" + String(autoFallback.pausedMask);
     const uint32_t utcClock = getValidTime(RTCQualityFromNet);
-    body += ",\"clock_aligned\":true";
-    body += ",\"min_missing_auto_minutes\":60";
+    body += ",\"clock_aligned\":false";
+    body += ",\"min_missing_auto_minutes\":null,\"trigger\":\"missed_tx\"";
     body += ",\"clock_synchronized\":" + String(utcClock ? "true" : "false");
     body += ",\"utc_epoch_seconds\":" + (utcClock ? String(utcClock) : String("null"));
-    body += ",\"minutes_until_next_hour\":" +
-        (utcClock ? String((3600UL - utcClock % 3600UL) / 60UL) : String("null"));
-    body += ",\"hourly_pending_mask\":" + String(hourlyRescue.pendingMask());
-    body += ",\"last_boundary_utc_hour\":" +
-        (hourlyRescue.hasValidBoundary() ? String(hourlyRescue.lastUtcHour()) : String("null"));
+    body += ",\"pending_mask\":" + String(missingAutoRescue.pendingMask());
     body += ",\"queued\":" + String(autoFallbackQueued);
     body += ",\"replies\":" + String(autoFallbackReplies);
     body += ",\"watched\":[";
@@ -1178,7 +1174,7 @@ String HoboHttpGatewayModule::statusJson()
         body += ",\"enabled\":" + String(autoFallback.isEnabled(i) ? "true" : "false");
         body += ",\"threshold_minutes\":" + String(autoFallback.intervalMinutes(i));
         body += ",\"effective_min_missing_minutes\":" +
-            String(60);
+            String(autoFallback.intervalMinutes(i));
         body += ",\"default_minutes\":" + String(cca_auto_fallback::Policy::thresholdMs(w.node) / 60000UL);
         body += ",\"custom_interval\":" + String(autoFallback.intervalOverridesMinutes[i] ? "true" : "false");
         body += ",\"last_auto_ms\":" + String(w.lastAutoMs);
@@ -1209,15 +1205,13 @@ int32_t HoboHttpGatewayModule::runOnce()
             if (values[i].enabled) {
                 autoFallback.enabled = true;
                 autoFallback.armNode(values[i].node, millis());
-            } else hourlyRescue.cancelNode(values[i].node, autoFallback);
+            } else missingAutoRescue.cancelNode(values[i].node, autoFallback);
             changed = true;
         }
         if (changed) persistCc01Settings();
         lastRemoteDmRevision = remoteRevision;
     }
-    // V9: opt-in rescue only after 60 minutes without AUTO by default.
-    // No unconditional Cottonwood or Matheson polling. LoRa still works
-    // without Wi-Fi; captured DM replies queue for later upload.
+    // Rescue each overdue sensor independently; captured replies queue offline.
     serviceGatewayDiag();
     serviceScheduledConfig();
     pollMissingAutomatic();

@@ -1,5 +1,5 @@
 #pragma once
-// V9 clock-aligned per-sensor missing-AUTO watchdog, independent of Wi-Fi/Neon.
+// Per-sensor missed-transmission watchdog, independent of Wi-Fi and RTC.
 // No dynamic allocation, timestamps stored in wrapping uint32_t millis.
 #include <array>
 #include <cstddef>
@@ -20,7 +20,7 @@ struct Watch {
 
 class Policy {
 public:
-    static constexpr uint32_t MISSING_AUTO_MS = 60UL * 60UL * 1000UL;
+    static constexpr uint32_t DEFAULT_INTERVAL_MS = 60UL * 60UL * 1000UL;
     // One stream per independent data source. MX2001 READ contains BOTH
     // water level and temperature, so it has a single combined watchdog.
     static constexpr size_t WATCH_COUNT = 11;
@@ -31,8 +31,7 @@ public:
     // Compact enough for the existing ESP32 Preferences namespace (11 bits).
     bool enabled = false;
     uint16_t pausedMask = 0xFFFFU; // actual boot presets applied once in gateway constructor
-    // 0 = use the one-hour missing-auto default. Each station has
-    // one interval shared by all its watched sensor streams.
+    // The saved interval is both the expected AUTO interval and rescue cadence.
     std::array<uint16_t, WATCH_COUNT> intervalOverridesMinutes = {};
 
     std::array<Watch, WATCH_COUNT> watches = {{
@@ -51,10 +50,9 @@ public:
 
     static constexpr uint16_t ALL_MASK = (1U << WATCH_COUNT) - 1U;
 
-    // One-hour default; explicit cadence overrides do not shorten the one-hour missing-AUTO prerequisite.
     // Does not alter the field node's own automatic reporting interval.
     static constexpr uint32_t thresholdMs(uint32_t /*node*/) {
-        return MISSING_AUTO_MS;
+        return DEFAULT_INTERVAL_MS;
     }
 
     static constexpr bool validIntervalMinutes(uint16_t minutes) {
@@ -157,13 +155,8 @@ public:
     bool due(size_t index, uint32_t now) const {
         if (!isEnabled(index)) return false;
         const auto &watch = watches[index];
-        // A radio must be missing a valid AUTO sensor packet for a FULL hour
-        // before ANY automatic DM rescue, regardless of its configured cadence.
-        if (now < MISSING_AUTO_MS ||
-            static_cast<uint32_t>(now - watch.lastAutoMs) < MISSING_AUTO_MS) return false;
-        // Then limit repeat rescue to the chosen 15m/30m/45m/1h/6h/12h/24h
-        // cadence. The clock-aligned batch scheduler decides the actual minute.
         const uint32_t repeatMs = static_cast<uint32_t>(intervalMinutes(index)) * 60000UL;
+        if (static_cast<uint32_t>(now - watch.lastAutoMs) < repeatMs) return false;
         return !watch.attempted ||
                static_cast<uint32_t>(now - watch.lastAttemptMs) >= repeatMs;
     }
