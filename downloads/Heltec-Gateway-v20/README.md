@@ -4,7 +4,7 @@
 
 ## Downloads
 <!-- V20_RELEASE_LINKS_START -->
-Pending successful build and regression tests. [CI runs](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_cca_heltec_gateway_v20.yml) · [Release directory](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v20/downloads/Heltec-Gateway-v20)
+[Download V20 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v20/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-02-26-r1.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v20/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-02-26-r1.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v20/downloads/Heltec-Gateway-v20/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/47030754359)
 <!-- V20_RELEASE_LINKS_END -->
 
 ## Wiring
