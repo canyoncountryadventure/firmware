@@ -1,5 +1,13 @@
 # RAK Water Distance + HOBO V10
 
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
+
+Published rolling WATER READ aggregation release, based on adaptive V9. Superseded for dual-HOBO needs by V11; rolling-read field acceptance remains separate from successful packaging.
+
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
 **RAK4631 / RAK19007. V10 adds rolling DM aggregation to the V9 scheduler base. Field validation pending.** Flash only verified V10 CI artifacts. V7–V9 remain unchanged.
 
 ## V10 rolling WATER READ
@@ -13,8 +21,8 @@
 - Validate reboot, partial/full buffer, AUTO clearing, stale or rejected bursts, flood, raw diagnostics, gateway ingest and HOBO reference in the field.
 
 ## V10 downloads (after green CI and publication)
-- [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-Water-Distance-HOBO-v10/downloads/RAK-HOBO-v10/field-rak-water-hobo-v10-unified.uf2)
-- [BLE DFU OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-Water-Distance-HOBO-v10/downloads/RAK-HOBO-v10/field-rak-water-hobo-v10-unified-OTA.zip)
+- [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/1ed3a5bec168b334bfc715261b242000a51d1bf6/downloads/RAK-HOBO-v10/field-rak-water-hobo-v10-unified.uf2)
+- [BLE DFU OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/1ed3a5bec168b334bfc715261b242000a51d1bf6/downloads/RAK-HOBO-v10/field-rak-water-hobo-v10-unified-OTA.zip)
 - [Dated files and SHA256](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v10/downloads/RAK-HOBO-v10)
 - [V10 CI](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_rak_water_v10.yml?query=branch%3ARAK-Water-Distance-HOBO-v10)
 - [Verified V9 rollback](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v9)
@@ -33,8 +41,8 @@ The correction refreshes the clock after sampling and reinitialization, uses wra
 **Flash gate:** the generic download filenames may still point to the original V9 until this correction's CI build and publication succeed. Do not flash them as corrected until the dated artifact matches the scheduler-fix commit and the build is green. Use the application-only UF2 or OTA ZIP; retain calibration and configuration. Verify VERSION/source SHA, WATER CAL STATUS, ADAPT STATUS, QC STATUS and subsequent scheduled reports. At Pack Creek, check that valid hourly SEN0313 reports are no longer followed by empty invalid packets; confirm at least two normal report cycles and that genuine invalid readings remain visible. No database or gateway changes are required for the firmware correction itself.
 
 ## V9 rollback downloads (historical)
-- [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-Water-Distance-HOBO-v9/downloads/RAK-HOBO-v9/field-rak-water-hobo-v9-unified.uf2)
-- [BLE DFU OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-Water-Distance-HOBO-v9/downloads/RAK-HOBO-v9/field-rak-water-hobo-v9-unified-OTA.zip)
+- [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/5d87ec9a7da5628590d37c2ec28105aca4fe1429/downloads/RAK-HOBO-v9/field-rak-water-hobo-v9-unified.uf2)
+- [BLE DFU OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/5d87ec9a7da5628590d37c2ec28105aca4fe1429/downloads/RAK-HOBO-v9/field-rak-water-hobo-v9-unified-OTA.zip)
 - [Checksums and dated files](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v9/downloads/RAK-HOBO-v9)
 - [Build and tests](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_rak_water_v9.yml)
 - [V8 rollback, complete wiring and original command reference](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v8) | [V7 original sensor rollback](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v7)
