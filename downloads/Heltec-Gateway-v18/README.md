@@ -1,5 +1,13 @@
 # Heltec Gateway V18 — Cloudflare watershed uploads
 
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
+
+Historical Cloudflare endpoint migration release. Superseded by V19/V20. V18 still uses the older clock-aligned rescue policy; select V19/V20 for elapsed missed-transmission polling.
+
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
 Hardware: **Heltec WiFi LoRa 32 V4 OLED / ESP32-S3**, PlatformIO `heltec-v4`. Based on verified V17 R5 and its publication documentation, commit `4149af4f53a3d02b64385a57580331953fdfedd8`.
 
 **Installed on the Moab gateway by signed application-only OTA.** The authenticated gateway reported `applied=heltec-v18-r1-20261201`, OTA phase 4 and a verified boot on December 1, 2026 at 11:35 PM MST. Cloudflare recorded `verified-boot` and disabled OTA at configuration revision 37. The December 2 morning checks showed continuous uptime, successful HTTP 201 uploads, zero queued telemetry and no TLS allocation failures. Both ultrasonic sensors continued reporting. No manual flash is needed for this completed endpoint migration.
