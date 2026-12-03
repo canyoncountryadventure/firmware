@@ -1,69 +1,32 @@
-# Heltec Gateway V19 — poll when a transmission is missed
+# Heltec Gateway V20 — wired air quality (PMS5003 + AHT20)
 
-Hardware: **Heltec WiFi LoRa 32 V4 OLED / ESP32-S3**, PlatformIO `heltec-v4`. Based on V18's Cloudflare upload firmware. V19 changes the Auto DM trigger to elapsed time since each sensor's last valid automatic reading.
+**Status: candidate source; CI publication required, no physical acceptance yet.** Based on installed V19 missed-transmission rescue. OLED Heltec WiFi LoRa 32 V4 only; not TFT. No changes to V19 Auto DM/watch slots, OTA loader, network, or field radio firmware. AQ automatic cloud upload defaults OFF until receiver support is verified.
 
-## Downloads and installation status
+## Downloads
+<!-- V20_RELEASE_LINKS_START -->
+Pending successful build and regression tests. [CI runs](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_cca_heltec_gateway_v20.yml) · [Release directory](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v20/downloads/Heltec-Gateway-v20)
+<!-- V20_RELEASE_LINKS_END -->
 
-**V19 R1 is installed on the Moab gateway by signed application-only OTA.** The firmware compile and all gateway compatibility checks passed in [build 47017073000](https://github.com/canyoncountryadventure/firmware/actions/runs/47017073000). The links below contain the verified application BIN, companion ZIP, source commit and SHA-256.
+## Wiring
+| Sensor | Heltec OLED V4 |
+|---|---|
+| PMS5003 pin 1 VCC | 5 V USB supply |
+| PMS5003 pin 2 ground | GND |
+| PMS5003 pin 4 RX | GPIO6 (gateway TX) |
+| PMS5003 pin 5 TX | GPIO47 (gateway RX) |
+| AHT20 VCC/GND | 3.3 V/GND |
+| AHT20 SDA/SCL | GPIO17/GPIO18 (existing OLED I2C bus) |
 
-<!-- V19_RELEASE_LINKS_START -->
-[Download V19 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v19/downloads/Heltec-Gateway-v19/Heltec-Gateway-v19-12-02-26-r1.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v19/downloads/Heltec-Gateway-v19/Heltec-Gateway-v19-12-02-26-r1.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v19/downloads/Heltec-Gateway-v19/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/47017073000)
-<!-- V19_RELEASE_LINKS_END -->
-
-## Auto DM timing
-
-The saved **per-station Auto DM interval** is the expected automatic reporting interval and the interval between rescue jobs while AUTO remains missing. Set it to match the field station's reporting interval. This setting does not reconfigure the field station.
-
-| Event | Behavior |
-| --- | --- |
-| Valid AUTO reading at 6:17, saved interval 30 minutes | Sensor is due at 6:47. If the next AUTO reading has not arrived, queue its rescue immediately. |
-| Valid AUTO resumes | Cancel pending rescue and retries for that sensor; restart its deadline from the new reading. |
-| Companion sensor on the same station reports | Its own deadline resets. The missing sensor remains eligible. |
-| Battery or other nonsensor telemetry arrives | Does not postpone a watched sensor's deadline. |
-| No valid reply to a rescue | Keep the existing bounded attempts, then allow a new rescue job after the saved interval. |
-| Gateway boots or a station is enabled/rearmed | Allow one complete saved interval before declaring a missed transmission. |
-| Time synchronization or Wi-Fi unavailable | Local monotonic timers continue; captured readings wait in the upload queues. |
-| Radio is handling another request | Queue overdue sensors and service them one at a time, with existing spacing and retry limits. |
-
-There are **no top-of-hour slots, clock boundaries or additional one-hour minimum**. A 15-minute setting becomes eligible after 15 minutes; a six-hour setting after six hours. Timer rollover is covered by host tests. Timing is evaluated on gateway service passes; radio delivery and BLE acquisition remain separate from the scheduling decision.
+Do not connect PMS5003 TX to GPIO4 (existing secondary I2C). Insulate unused wires. UART 9600 8N1 on Serial2; leave stock serial module disabled; GPS retains Serial1. PMS stays continuously powered. AHT20 address 0x38. Check supply and connector orientation before power.
 
 ## Commands
+- `AQ READ`, `AQ STATUS`, `AQ DIAG`: cached fresh sensor values or unavailable, valid PM frame count, UART state and interval.
+- `AQ AUTO 1` through `AQ AUTO 60`: persist upload cadence in minutes, only enable after compatible backend is deployed.
+- `AQ AUTO OFF`: disable AQ cloud uploads without disabling other gateway traffic.
 
-Send these DMs to the Heltec from an existing authorized mesh path:
+The PMS decoder checks frame header, length, checksum and error byte, reports atmospheric PM1/2.5/10 in µg/m³ and six cumulative counts per 0.1 L. Discards first 30s. AHT20 CRC and calibration/busy checks; invalid/stale sensors omitted. PM snapshot is not an hourly mean or official AQI. No blocking fan warmup; UART service bounded per pass. Existing OLED Wire bus is not reconfigured. AQ upload skipped when queue busy; no optional AQ retry delaying legacy jobs. I2C transaction latency and actual radio responsiveness require bench testing; no watchdog changes.
 
-```text
-AUTO DM STATUS
-DM STATUS MILL
-AUTO DM MILL 30MIN
-AUTO DM PACK 1HR
-AUTO DM MATHESON 6HR
-AUTO DM MILL OFF
-AUTO DM OFF
-POLL MILL READ
-POLL PACK BOTH
-SCHED STATUS
-```
+## Acceptance / OTA
+Use published application BIN only via existing signed OTA flow; do not factory erase. Stage only after all inherited and new CI checks pass. Verify applied V20 version, existing telemetry, watches, schedule, Wi-Fi and OTA state. After fan stabilizes send AQ READ; verify temperature/humidity and PM against known conditions. Verify no changes to OLED and no sensor-disconnect-induced gateway failure. AQ cloud integration requires receiver/schema/UI acceptance before enabling AUTO. No dashboard release claimed here.
 
-Auto DM intervals remain `15MIN`, `30MIN`, `45MIN`, `1HR`, `6HR`, `12HR` and `24HR`. Existing station names and node numbers remain accepted. A changed interval rearms that station and cancels its pending rescue. `POLL` remains a one-time request. The four `SCHED` slots remain independent recurring polling controls.
-
-## Sensors and retained features
-
-The existing 11 watches remain: Pack ultrasonic and MX2001, South Cottonwood ultrasonic, Mill Creek MX2001, Matheson MX2001, and temperature watches for Cottonwood Relay, Hidden Valley, Fishlake Hightop, Seed Relay 1, Thousand Lake Mountain and Mini Me. Existing enabled/OFF selections and saved intervals are retained. MX2501 pH still has no Auto DM rescue watch; its automatic telemetry, manual reads and explicit scheduled modes remain supported.
-
-All seven V17/V18 polling modes, separate sensor results, targeted reply budgets, manual replies, Cloudflare uploads, TLS protections, watchdog/network recovery, signed configuration, signed application OTA and rollback remain inherited. Compatibility identity remains `HELTEC-GATEWAY-V14`; identify this release through its applied V19 OTA label and build manifest. No field-node firmware changes are required for this gateway scheduling change.
-
-## Status receiver compatibility
-
-V19 reports Auto DM snapshot **schema 2** with `trigger: "missed_tx"`, `clock_aligned: false` and `minimum_missing_minutes: null`. The per-watch `interval_minutes` contains the effective timeout. The accompanying remote Worker validator accepts both existing schema 1 and schema 2. That compatibility update and the dashboard's reported-policy explanation were deployed on December 2, 2026. The existing V18 gateway subsequently posted a successful heartbeat and snapshot with an empty upload queue. V19 installation was confirmed on December 2, 2026 at **7:38:02 PM MST** (December 3, 02:38:02 UTC). The authenticated gateway reported `applied=heltec-v19-r1-20261202`, phase 3, zero attempts, loader ready and a schema-2 `missed_tx` snapshot with `clock_aligned: false`. Cloudflare recorded `verified-boot` and disabled OTA in config revision 39. All 11 watch enable/interval settings and the four recurring slots matched the pre-install snapshot. A fresh Fishlake Hightop environmental upload arrived at 7:40:14 PM MST after the new boot. This confirms installation and renewed telemetry; a live missed-transmission rescue and long-duration stability still require observation.
-
-## Build, verify and update
-
-The V19 workflow builds `heltec-v4`, runs deadline/rollover/recovery tests and inherited gateway compatibility checks, and publishes dated application BIN/ZIP files plus `BUILD.txt`. Use the application BIN through the existing signed OTA loader. Preserve NVS, identity, PKI, Wi-Fi, channels, calibration and the bootloader; do not factory erase.
-
-After installation, verify the applied V19 label, configuration/health HTTP success, stored schema-2 snapshot, sensor continuity and a rescue at the saved elapsed deadline. Host tests and build success verify code behavior, not physical LoRa delivery or a completed field acceptance test.
-
-## Rollback
-
-[Verified V18 application BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/11b32382ef4ba482e7916efb5829e76b1d0d23eb/downloads/Heltec-Gateway-v18/Heltec-Gateway-v18-12-01-26-r1.bin) · [V18 companion ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/11b32382ef4ba482e7916efb5829e76b1d0d23eb/downloads/Heltec-Gateway-v18/Heltec-Gateway-v18-12-01-26-r1.zip) · [V18 checksums/source](https://raw.githubusercontent.com/canyoncountryadventure/firmware/11b32382ef4ba482e7916efb5829e76b1d0d23eb/downloads/Heltec-Gateway-v18/BUILD.txt).
-
-V18 uses the same Cloudflare ingest endpoint but restores the previous clock-aligned Auto DM behavior. The updated Worker continues accepting V18 snapshots.
+Rollback: [V19 release and checksums](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v19/downloads/Heltec-Gateway-v19). Keep V19 branch unchanged.

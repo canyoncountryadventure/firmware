@@ -15,6 +15,11 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <Preferences.h>
+#if defined(HELTEC_V4_OLED)
+#include <Wire.h>
+#include <HardwareSerial.h>
+#include <esp_system.h>
+#endif
 
 #include <cstdio>
 #include <cstring>
@@ -115,7 +120,7 @@ bool gatewayControlPrefix(const meshtastic_MeshPacket *packet)
         return true;
     static constexpr const char *PREFIXES[] = {
         "DM ", "AUTO ", "AUTO DM ", "FALLBACK ", "POLL ", "PAUSE ", "RESUME ",
-        "SCHED ", "DIAG ", "CRASHLOG "};
+        "SCHED ", "DIAG ", "CRASHLOG ", "AQ "};
     const uint8_t *text = packet->decoded.payload.bytes;
     static constexpr const char *EXACT[]={"HELP","STATUS","NET","MEM","SYNC","DIAG","CRASHLOG","SCHED"};
     for(const char *cmd:EXACT) {
@@ -787,6 +792,8 @@ String HoboHttpGatewayModule::serializeJob(const UploadJob &job) const
         body += "\"type\":\"water_quality\"";
     else if (job.type == JobType::MX2501)
         body += "\"type\":\"mx2501\"";
+    else if (job.type == JobType::AIR_QUALITY)
+        body += "\"type\":\"air_quality\"";
     else
         body += "\"type\":\"telemetry\"";
 
@@ -841,6 +848,19 @@ String HoboHttpGatewayModule::serializeJob(const UploadJob &job) const
             body += ",\"source\":\"heltec_dm\"";
         if (job.sensorTimestamp)
             body += ",\"sensor_timestamp\":" + String(job.sensorTimestamp);
+    } else if (job.type == JobType::AIR_QUALITY) {
+        body += "\"source\":\"heltec_wired\"";
+        if(job.aqMask&1) {
+            body += ",\"pm1_ug_m3\":" + String(job.aqPm.pm1);
+            body += ",\"pm25_ug_m3\":" + String(job.aqPm.pm25);
+            body += ",\"pm10_ug_m3\":" + String(job.aqPm.pm10);
+            const char *keys[]={",\"particles_03_per_01l\":",",\"particles_05_per_01l\":",",\"particles_10_per_01l\":",",\"particles_25_per_01l\":",",\"particles_50_per_01l\":",",\"particles_100_per_01l\":"};
+            for(unsigned i=0;i<6;++i)body += String(keys[i])+String(job.aqPm.counts[i]);
+        }
+        if(job.aqMask&2) {
+            body += ",\"temperature_c\":" + String(job.aqTemp,2);
+            body += ",\"relative_humidity\":" + String(job.aqHumidity,2);
+        }
     } else if (job.type == JobType::MX2501) {
         const auto &v=job.phReading;
         char mac[18];
@@ -1185,6 +1205,96 @@ String HoboHttpGatewayModule::statusJson()
     return body;
 }
 
+#if defined(HELTEC_V4_OLED)
+void HoboHttpGatewayModule::serviceAirQuality()
+{
+    const uint32_t now=millis();
+    if(!aqStarted){
+        aqStarted=true;aqBootMs=now;aqNextAht=now+1000;aqLastReport=now;
+        Preferences prefs;
+        if(prefs.begin("cca-aq20",true)){aqInterval=prefs.getUChar("minutes",0);prefs.end();}
+        if(aqInterval>60)aqInterval=0;
+        // GPS owns Serial1; stock SerialModule can own Serial2. Do not steal it.
+        if(!moduleConfig.serial.enabled){
+            Serial2.setRxBufferSize(512);
+            Serial2.begin(9600,SERIAL_8N1,47,6);
+            aqUart=true;
+        }
+    }
+    // Bounded UART work, no waiting for bytes. Ignore initial fan stabilization.
+    if(aqUart&&!moduleConfig.serial.enabled){
+        for(unsigned i=0;i<256&&Serial2.available()>0;++i){
+            cca_aq::PM p;
+            if(aqParser.feed(uint8_t(Serial2.read()),p)&&uint32_t(now-aqBootMs)>=30000){
+                aqLast=p;aqPmMs=now;aqPmValid=true;++aqFrames;
+            }
+        }
+    }else aqPmValid=false;
+    // Use the already initialized OLED Wire bus, never reinitialize it.
+    if(int32_t(now-aqNextAht)>=0){
+        if(!aqPending){
+            Wire.beginTransmission(0x38);
+            Wire.write(uint8_t(0xAC));Wire.write(uint8_t(0x33));Wire.write(uint8_t(0x00));
+            aqPending=Wire.endTransmission()==0;
+            aqNextAht=now+(aqPending?100:10000);
+        }else{
+            aqPending=false;aqNextAht=now+10000;
+            uint8_t b[7]={};
+            if(Wire.requestFrom(uint8_t(0x38),uint8_t(7))==7){
+                for(unsigned i=0;i<7;++i)b[i]=uint8_t(Wire.read());
+                if(cca_aq::decodeAht(b,aqTemp,aqHumidity)){aqAhtValid=true;aqAhtMs=now;}
+            }
+            while(Wire.available())Wire.read();
+        }
+    }
+    if(aqInterval&&uint32_t(now-aqLastReport)>=uint32_t(aqInterval)*60000UL){
+        aqLastReport=now;
+        queueAirQuality();
+    }
+}
+bool HoboHttpGatewayModule::queueAirQuality(){
+    const uint32_t now=millis();
+    uint8_t mask=(aqPmValid&&uint32_t(now-aqPmMs)<15000?1:0)|(aqAhtValid&&uint32_t(now-aqAhtMs)<30000?2:0);
+    if(!mask||uploadQueue.numUsed()!=0)return false;
+    UploadJob job={};
+    job.type=JobType::AIR_QUALITY;job.from=nodeDB?nodeDB->getNodeNum():0;
+    job.timestamp=getTime();if(!job.timestamp||!job.from)return false;
+    job.packetId=esp_random();if(!job.packetId)job.packetId=1;
+    job.aqPm=aqLast;job.aqTemp=aqTemp;job.aqHumidity=aqHumidity;job.aqMask=mask;
+    job.cloudOnly=false;
+    return uploadQueue.enqueue(job,0);
+}
+bool HoboHttpGatewayModule::handleAirQualityDm(const String &text,uint32_t sender,uint8_t channel){
+    if(!text.startsWith("AQ "))return false;
+    const uint32_t now=millis();
+    const bool pm=aqPmValid&&uint32_t(now-aqPmMs)<15000;
+    const bool aht=aqAhtValid&&uint32_t(now-aqAhtMs)<30000;
+    char out[180]={};
+    if(text=="AQ READ"||text=="AQ STATUS"||text=="AQ DIAG"){
+        char p[64]={},a[64]={};
+        if(pm)snprintf(p,sizeof(p),"PM1/2.5/10 %u/%u/%u ug/m3",aqLast.pm1,aqLast.pm25,aqLast.pm10);
+        else snprintf(p,sizeof(p),"PM unavailable");
+        if(aht)snprintf(a,sizeof(a),"T %.2f C RH %.1f%%",double(aqTemp),double(aqHumidity));
+        else snprintf(a,sizeof(a),"AHT unavailable");
+        snprintf(out,sizeof(out),"AQ V20 %s; %s; frames %lu; AUTO %u min; UART %s",p,a,(unsigned long)aqFrames,aqInterval,aqUart?"on":"blocked");
+    }else if(text.startsWith("AQ AUTO ")){
+        String arg=text.substring(8);uint8_t m=0;bool valid=arg=="OFF";
+        if(!valid&&arg.length()<=2&&arg.length()>0){
+            valid=true;for(unsigned i=0;i<arg.length();++i)if(arg[i]<'0'||arg[i]>'9')valid=false;
+            long v=arg.toInt();if(v<1||v>60)valid=false;else m=uint8_t(v);
+        }
+        Preferences prefs;
+        if(!valid)snprintf(out,sizeof(out),"AQ AUTO 1-60 or OFF");
+        else if(prefs.begin("cca-aq20",false)){
+            bool saved=prefs.putUChar("minutes",m)==1;prefs.end();
+            if(saved){aqInterval=m;aqLastReport=now;}
+            snprintf(out,sizeof(out),saved?"AQ AUTO %u min (0=off)":"AQ settings save failed",m);
+        }else snprintf(out,sizeof(out),"AQ settings unavailable");
+    }else snprintf(out,sizeof(out),"AQ READ | AQ STATUS | AQ DIAG | AQ AUTO 1-60 | AQ AUTO OFF");
+    sendGatewayReply(sender,channel,out);return true;
+}
+#endif
+
 int32_t HoboHttpGatewayModule::runOnce()
 {
     ++healthLoopCycles;
@@ -1216,6 +1326,9 @@ int32_t HoboHttpGatewayModule::runOnce()
     serviceScheduledConfig();
     pollMissingAutomatic();
     pollConfiguredStations();
+#if defined(HELTEC_V4_OLED)
+    serviceAirQuality();
+#endif
 
     if (strlen(HOBO_HTTP_GATEWAY_INGEST_KEY) == 0)
         return 60000;
@@ -1245,6 +1358,7 @@ int32_t HoboHttpGatewayModule::runOnce()
 
     if (upload(job))
         return 25;
+    if(job.type==JobType::AIR_QUALITY) return 25; // optional sensor must not delay legacy jobs
 
     if (!legacyJob) {
         if ((job.type == JobType::WATER_QUALITY || job.type == JobType::MX2501) && (lastHttpStatus==400 || lastHttpStatus==403 || lastHttpStatus==404 || lastHttpStatus==422))

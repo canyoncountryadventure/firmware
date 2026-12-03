@@ -43,6 +43,7 @@
 #include "CcaV14Diag.h"
 #include "CcaWaterQuality.h"
 #include "CcaPH1.h"
+#include "CcaAirQuality.h"
 
 #include <cstdint>
 
@@ -85,6 +86,7 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
         WATER_DISTANCE = 5,
         WATER_QUALITY = 6,
         MX2501 = 7,
+        AIR_QUALITY = 8,
     };
 
     struct UploadJob {
@@ -143,6 +145,7 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
         };
         struct { uint8_t qualitySize; uint8_t qualityBytes[cca_water_quality::MAX_BYTES]; };
         cca_ph1::Reading phReading;
+        struct { cca_aq::PM aqPm; float aqTemp, aqHumidity; uint8_t aqMask; };
         };
 
         char stationName[40];
@@ -298,6 +301,17 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     uint32_t healthLoopCycles = 0;
     uint32_t healthPostAttempts = 0;
 
+#if defined(HELTEC_V4_OLED)
+    cca_aq::Parser aqParser;
+    cca_aq::PM aqLast={};
+    bool aqStarted=false,aqUart=false,aqPmValid=false,aqAhtValid=false,aqPending=false;
+    uint32_t aqBootMs=0,aqPmMs=0,aqAhtMs=0,aqNextAht=0,aqLastReport=0,aqFrames=0;
+    uint8_t aqInterval=0;
+    float aqTemp=0,aqHumidity=0;
+    void serviceAirQuality();
+    bool queueAirQuality();
+    bool handleAirQualityDm(const String &text,uint32_t sender,uint8_t channel);
+#endif
     void pollCc01();
     void pollMatheson();
     void pollConfiguredStations();
