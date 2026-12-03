@@ -1,5 +1,13 @@
 # RAK-HOBO-Safe-v5 — Field BLE Recovery V5.1 (2026-11-05)
 
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
+
+Version-specific historical or specialist reference. Keep its original hardware, logger, wiring and acceptance scope; do not substitute another family's firmware. See [RAK-HOBO-Safe-v7](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Safe-v7) for the later family documentation.
+
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
 **Target:** RAK4631 WisBlock (`rak4631`)  
 **Meshtastic baseline:** 2.7.26; derived non-destructively from RAK-HOBO-Safe-v4.  
 **HOBO models:** MX2001, MX2201, MX2203.
@@ -79,10 +87,10 @@ LOGGER
 
 | Package | Goes on | Use |
 |---|---|---|
-| [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/RAK-HOBO-Safe-v5-2026-11-05.uf2) | This field RAK4631 | USB bootloader installation or recovery |
-| [Nordic OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/RAK-HOBO-Safe-v5-2026-11-05-OTA.zip) | This field RAK4631 | Phone BLE update; select the unopened ZIP in Nordic nRF Connect |
-| [Dated Drone Scout UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/Remote-Drone-Flashing-v2/downloads/Drone-RAK-HOBO-Safe-v5-2026-11-05.uf2) | Separate drone RAK4631 | Autonomous BLE update of a nearby RAK HOBO Safe V5.1 target |
-| [Target build manifest](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/RAK-HOBO-Safe-v5-2026-11-05-BUILD.txt) and [Scout manifest](https://raw.githubusercontent.com/canyoncountryadventure/firmware/Remote-Drone-Flashing-v2/downloads/Drone-RAK-HOBO-Safe-v5-2026-11-05.uf2.txt) | Bench checklist | The target commit and OTA SHA-256 must match |
+| [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3085b7a181f3b8730a66f20ce2217fc4df0ecca4/downloads/RAK-HOBO-Safe-v5-2026-11-05.uf2) | This field RAK4631 | USB bootloader installation or recovery |
+| [Nordic OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3085b7a181f3b8730a66f20ce2217fc4df0ecca4/downloads/RAK-HOBO-Safe-v5-2026-11-05-OTA.zip) | This field RAK4631 | Phone BLE update; select the unopened ZIP in Nordic nRF Connect |
+| [Dated Drone Scout UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/636b8243ffb2e3c70a0bd7d1cb2309f6fbd29352/downloads/Drone-RAK-HOBO-Safe-v5-2026-11-05.uf2) | Separate drone RAK4631 | Autonomous BLE update of a nearby RAK HOBO Safe V5.1 target |
+| [Target build manifest](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3085b7a181f3b8730a66f20ce2217fc4df0ecca4/downloads/RAK-HOBO-Safe-v5-2026-11-05-BUILD.txt) and [Scout manifest](https://raw.githubusercontent.com/canyoncountryadventure/firmware/636b8243ffb2e3c70a0bd7d1cb2309f6fbd29352/downloads/Drone-RAK-HOBO-Safe-v5-2026-11-05.uf2.txt) | Bench checklist | The target commit and OTA SHA-256 must match |
 
 The Scout UF2 does **not** go on this field station. It is a dedicated RAK4631 BLE flasher with the exact dated OTA application embedded inside it. Load it on the Scout, put the Scout near the field node, then direct-message the target `DFU`.
 
