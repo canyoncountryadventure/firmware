@@ -1,7 +1,7 @@
 TARGET=RAK-Soil-Moisture-HOBO-v4
 ENV=rak4631
-COMMIT=20a98ef21148c43a334eb5c75d720a1c9f888691
+COMMIT=e6d6c9fcb34bc1240c463f26c580abf81a128c67
 HOBO_STATUS_POLL=30sec
 DRONE_IMAGE=Build separately on Remote-Drone-Flashing-v2
-be6bad084777cea5355c9d5414c3174a52706ce5788fdd737c6ce70ad78142bd  export/RAK-Soil-Moisture-HOBO-v4.uf2
-f353710b359c14630bb91ee0ad2014c3b318fa783e9ea976ba6da733080981b1  export/RAK-Soil-Moisture-HOBO-v4-OTA.zip
+4aafb9cdab326abfd300db83be60476e5e5cb53f501b3987be5e6131b01b5b30  export/RAK-Soil-Moisture-HOBO-v4.uf2
+65d882f091ce4c7fed4a24f8a78964aba91f159d16616dcd4f779ee60df5d3f5  export/RAK-Soil-Moisture-HOBO-v4-OTA.zip
