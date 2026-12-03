@@ -1,5 +1,13 @@
 # RAK HOBO MX2501 Lab V1 — experimental decoding (2026-12-01)
 
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
+
+Experimental MX2501 decoding lab branch. Do not select it as a deployed field release merely because it has a versioned branch.
+
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
 **Research branch based on RAK-HOBO-Safe-v5. Not flashable MX2501 firmware.** No production scanner, GATT, LoRa, logger lock, gateway, or database behavior has been changed. Existing MX2001/MX2201/MX2203 support is inherited unchanged.
 
 ## Findings
