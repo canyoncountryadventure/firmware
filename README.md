@@ -1,5 +1,13 @@
 # Heltec Gateway V14 — production candidate
 
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
+
+Version-specific historical or specialist reference. Keep its original hardware, logger, wiring and acceptance scope; do not substitute another family's firmware. See [Heltec-Gateway-v20](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v20) for the later family documentation.
+
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
 **Production candidate only. Do not approve OTA until compatibility tests, ESP32-S3 build, artifact checksums and backward-compatible Cloudflare deployment are verified. Field acceptance follows installation.** V13 R12 remains the field baseline. As of Nov 28 08:47 MST: boot 65, uptime 42,166 seconds, 6,093,564 PSRAM allocation calls, zero fallback/allocation failures, no new network repairs; ten accepted DM-sourced HOBO readings had reached Neon.
 
 [Known working R12 BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/18847a4b324325e8ccdaa0590a14f1e25813cf9a/downloads/Heltec-Gateway-v13/Heltec-Gateway-v13-11-27-26-r12.bin) · [R12 ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/18847a4b324325e8ccdaa0590a14f1e25813cf9a/downloads/Heltec-Gateway-v13/Heltec-Gateway-v13-11-27-26-r12.zip) · [R12 build hashes](https://github.com/canyoncountryadventure/firmware/blob/18847a4b324325e8ccdaa0590a14f1e25813cf9a/downloads/Heltec-Gateway-v13/BUILD.txt) · [V14 CI](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_cca_heltec_gateway_v14.yml)
@@ -9,7 +17,7 @@ R12 completed its twelve-hour preventive cycle: boot 65 ran 43,213 seconds and b
 ## V14 release files
 
 <!-- V14_RELEASE_LINKS_START -->
-[Download V14 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v14/downloads/Heltec-Gateway-v14/Heltec-Gateway-v14-11-28-26-r5.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v14/downloads/Heltec-Gateway-v14/Heltec-Gateway-v14-11-28-26-r5.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v14/downloads/Heltec-Gateway-v14/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/46163471398)
+[Download V14 application BIN](https://github.com/canyoncountryadventure/firmware/raw/51f112a6a44127a52220dcbfce1c87fd6a2125bb/downloads/Heltec-Gateway-v14/Heltec-Gateway-v14-11-28-26-r5.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/51f112a6a44127a52220dcbfce1c87fd6a2125bb/downloads/Heltec-Gateway-v14/Heltec-Gateway-v14-11-28-26-r5.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/51f112a6a44127a52220dcbfce1c87fd6a2125bb/downloads/Heltec-Gateway-v14/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/46163471398)
 <!-- V14_RELEASE_LINKS_END -->
 
 [Flashing, commands and acceptance guide](downloads/Heltec-Gateway-v14/README.md)
@@ -207,7 +215,7 @@ For an installation, verify the applied release ID in Cloudflare. Compare the bo
 
 [Gateway management](https://monitor.canyoncountryecological.com/#firmware) · [V12 release history](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v12/downloads/Heltec-Gateway-v12) · [V9 Clock before Cloudflare integration](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v9-hour-boundary)
 
-[application-bin]: https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v13/downloads/Heltec-Gateway-v13/Heltec-Gateway-v13-11-27-26-r12.bin
-[companion-zip]: https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v13/downloads/Heltec-Gateway-v13/Heltec-Gateway-v13-11-27-26-r12.zip
+[application-bin]: https://github.com/canyoncountryadventure/firmware/raw/583c31085ef34eadc972cddb6ae4d83bc662d760/downloads/Heltec-Gateway-v13/Heltec-Gateway-v13-11-27-26-r12.bin
+[companion-zip]: https://github.com/canyoncountryadventure/firmware/raw/583c31085ef34eadc972cddb6ae4d83bc662d760/downloads/Heltec-Gateway-v13/Heltec-Gateway-v13-11-27-26-r12.zip
 [build]: https://github.com/canyoncountryadventure/firmware/blob/Heltec-Gateway-v13/downloads/Heltec-Gateway-v13/BUILD.txt
 [workflow]: https://github.com/canyoncountryadventure/firmware/actions/workflows/build_cca_heltec_gateway_v13.yml?query=branch%3AHeltec-Gateway-v13
