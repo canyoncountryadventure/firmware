@@ -1,32 +1,90 @@
-# Heltec Gateway V20 — wired air quality (PMS5003 + AHT20)
+# Heltec Gateway V20 — PMS5003 + AHT20 wired air monitoring
 
-**Status: candidate source; CI publication required, no physical acceptance yet.** Based on installed V19 missed-transmission rescue. OLED Heltec WiFi LoRa 32 V4 only; not TFT. No changes to V19 Auto DM/watch slots, OTA loader, network, or field radio firmware. AQ automatic cloud upload defaults OFF until receiver support is verified.
+**Documentation updated December 2, 2026 (MST). Hardware: Heltec WiFi LoRa 32 V4 OLED / ESP32-S3, PlatformIO `heltec-v4`. Not the TFT board.**
 
-## Downloads
-<!-- V20_RELEASE_LINKS_START -->
-[Download V20 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v20/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-02-26-r1.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v20/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-02-26-r1.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v20/downloads/Heltec-Gateway-v20/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/47030754359)
-<!-- V20_RELEASE_LINKS_END -->
+**Published R1; manually flashed over local Wi-Fi at Moab.** The operator received `AQ V20` replies with valid AHT20 temperature/humidity and PMS5003 frames, including a clear particle response and subsequent decline. These observations confirm basic sensor operation, not calibration or a completed endurance test. Native Cloudflare ingestion and the private Moab dashboard were deployed December 2. The first automatic wired upload has not yet been confirmed in this documentation.
+
+[All versions and hardware selection](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md) · [V19 scheduling reference](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v19)
+
+## Exact release downloads
+
+| File | Purpose |
+| --- | --- |
+| [Heltec-Gateway-v20-12-02-26-r1.bin](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3dd70821611a27a32c5c8013d94bdcb4913b46b0/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-02-26-r1.bin) | Application image for the existing gateway OTA loader |
+| [Companion ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3dd70821611a27a32c5c8013d94bdcb4913b46b0/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-02-26-r1.zip) | Companion files; not a Nordic BLE DFU ZIP |
+| [BUILD.txt](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3dd70821611a27a32c5c8013d94bdcb4913b46b0/downloads/Heltec-Gateway-v20/BUILD.txt) | Exact source, build run and SHA-256 |
+| [Passing build 47030754359](https://github.com/canyoncountryadventure/firmware/actions/runs/47030754359) | Build/package evidence |
+
+Application: **2,269,632 bytes**, SHA-256 `3f52a95388dad5345e1cb61c3d5313f99f8e29131714ba975ecda4214c2f3d11`. Source: `da6635244c88c263d671fbb5771e80445378d1df`. Links are pinned to the publication commit.
+
+## What changed and what carries forward
+
+V20 adds local PMS5003 serial particulate readings and AHT20 I2C air temperature/relative humidity, AQ DMs and optional direct cloud uploads. It retains V19 elapsed-time missed-transmission polling, saved station enable/interval settings, four explicit recurring schedule slots, seven targeted polling modes, Cloudflare watershed uploads, independent sensor 1/2 routing, watchdog/network recovery, TLS safeguards and the existing OTA loader.
+
+The **saved per-station Auto DM interval** remains the expected reporting interval for rescue polling. A valid automatic sensor report restarts that sensor's timer. A missed deadline queues rescue on service passes, subject to radio spacing/other work. Battery telemetry does not restart sensor timers. No top-of-hour wait or extra one-hour minimum. MX2501 pH still has no automatic rescue watch. `AQ AUTO` controls the local wired upload cadence, independently of remote station Auto DM settings.
 
 ## Wiring
-| Sensor | Heltec OLED V4 |
-|---|---|
-| PMS5003 pin 1 VCC | 5 V USB supply |
-| PMS5003 pin 2 ground | GND |
-| PMS5003 pin 4 RX | GPIO6 (gateway TX) |
-| PMS5003 pin 5 TX | GPIO47 (gateway RX) |
-| AHT20 VCC/GND | 3.3 V/GND |
-| AHT20 SDA/SCL | GPIO17/GPIO18 (existing OLED I2C bus) |
 
-Do not connect PMS5003 TX to GPIO4 (existing secondary I2C). Insulate unused wires. UART 9600 8N1 on Serial2; leave stock serial module disabled; GPS retains Serial1. PMS stays continuously powered. AHT20 address 0x38. Check supply and connector orientation before power.
+| Sensor connection | Heltec OLED V4 connection |
+| --- | --- |
+| PMS5003 pin 1, VCC | 5 V USB supply |
+| PMS5003 pin 2, ground | GND |
+| PMS5003 pin 4, RX | GPIO6, gateway TX |
+| PMS5003 pin 5, TX | GPIO47, gateway RX |
+| AHT20 VCC / GND | 3.3 V / GND |
+| AHT20 SDA / SCL | GPIO17 / GPIO18, existing OLED I2C bus |
 
-## Commands
-- `AQ READ`, `AQ STATUS`, `AQ DIAG`: cached fresh sensor values or unavailable, valid PM frame count, UART state and interval.
-- `AQ AUTO 1` through `AQ AUTO 60`: persist upload cadence in minutes, only enable after compatible backend is deployed.
-- `AQ AUTO OFF`: disable AQ cloud uploads without disabling other gateway traffic.
+PMS5003 uses Serial2 at 9600 baud, 8N1; GPS retains Serial1. Leave the stock serial module disabled. GPIO4 is not the PMS receive connection. Insulate unused sensor wires and check connector orientation with power removed. AHT20 address is 0x38. PMS stays continuously powered; turning AQ uploads off does not stop its fan or sampling.
 
-The PMS decoder checks frame header, length, checksum and error byte, reports atmospheric PM1/2.5/10 in µg/m³ and six cumulative counts per 0.1 L. Discards first 30s. AHT20 CRC and calibration/busy checks; invalid/stale sensors omitted. PM snapshot is not an hourly mean or official AQI. No blocking fan warmup; UART service bounded per pass. Existing OLED Wire bus is not reconfigured. AQ upload skipped when queue busy; no optional AQ retry delaying legacy jobs. I2C transaction latency and actual radio responsiveness require bench testing; no watchdog changes.
+## DM commands — send to Heltec Hub
 
-## Acceptance / OTA
-Use published application BIN only via existing signed OTA flow; do not factory erase. Stage only after all inherited and new CI checks pass. Verify applied V20 version, existing telemetry, watches, schedule, Wi-Fi and OTA state. After fan stabilizes send AQ READ; verify temperature/humidity and PM against known conditions. Verify no changes to OLED and no sensor-disconnect-induced gateway failure. AQ cloud integration requires receiver/schema/UI acceptance before enabling AUTO. No dashboard release claimed here.
+| Command | Result |
+| --- | --- |
+| `AQ READ` | Cached fresh PM, temperature, humidity, frame count, upload interval and UART state |
+| `AQ STATUS` | Same summary as AQ READ |
+| `AQ DIAG` | Same summary; not a separate reset/health diagnostic |
+| `AQ AUTO 60` | Save an hourly cloud upload interval |
+| `AQ AUTO 5` | Save a five-minute upload interval |
+| `AQ AUTO 1` … `AQ AUTO 60` | Save 1–60 minutes; numeric minutes only |
+| `AQ AUTO OFF` | Stop AQ uploads; continue sensor sampling and other gateway traffic |
 
-Rollback: [V19 release and checksums](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v19/downloads/Heltec-Gateway-v19). Keep V19 branch unchanged.
+Default AQ upload interval is OFF. The saved setting survives normal reboot. **For the operator's requested hourly reporting, use `AQ AUTO 60`.** This is elapsed timing, not a promise of transmission on the clock hour. `AQ READ` is a radio text response; it does not itself insert a cloud observation.
+
+Inherited examples: `AUTO DM STATUS`, `DM STATUS MILL`, `AUTO DM PACK 1HR`, `AUTO DM MILL OFF`, `POLL MILL READ`, `POLL PACK BOTH`, `SCHED STATUS`. See V19 for accepted station aliases, interval tokens and scheduling limits.
+
+## Readings, units and timing
+
+- PMS frames are received continuously; the sensor determines its output cadence. The counter counts accepted frames after a 30-second startup stabilization period, not DMs or cloud uploads. Frame length, checksum and sensor error status are validated.
+- PM1 / PM2.5 / PM10 are atmospheric mass concentrations in **µg/m³** for nested particle-size fractions. They are not three independent size bins and should not be added together. Zero is a valid reported value; it is distinct from unavailable. These snapshots are not AQI or hourly averages.
+- AHT20 acquisition starts about every 10 seconds, followed by a nonblocking conversion wait of at least 100 ms. It reports air temperature and relative humidity. AQ DM temperature is currently **°C**; the **Moab website, chart and CSV temperature are °F**.
+- Freshness limits are 15 seconds for PM and 30 seconds for AHT. Invalid or stale instruments are omitted/unavailable. One valid instrument can upload without the other.
+- AQ is optional, lower-priority traffic: a busy upload queue can skip a scheduled AQ report. This is not a lossless sensor logger; hourly uploads are snapshots, not an average of every frame.
+
+## Cloudflare and Moab display
+
+Native ingest accepts `type: air_quality` from Moab node **2740603892 / !a35a4bf4**, with payload source `heltec_wired`. Fields are `temperature_c`, `relative_humidity`, `pm1_ug_m3`, `pm25_ug_m3`, `pm10_ug_m3`; six cumulative particle counts per 0.1 L can also be retained. Partial instrument groups and genuine zeros are preserved. Temperature remains Celsius in storage and is converted for display/export.
+
+Moab shows wired AHT20 temperature in °F, humidity in %, and all three PM concentrations in µg/m³, with observation times, selectable charts, recent measurements and CSV. The current temperature does not fall back to the old HOBO. HOBO history remains separately labeled and chart lines do not join the two instruments. Moab stays private. Backend/display validation passed 29 relevant tests; live assets, privacy and production health were checked. Device-to-cloud AQ acceptance still requires the first real automatic upload.
+
+## Local Wi-Fi update from Windows / VS Code
+
+Use this application-only method on the existing configured Heltec with its CCA loader. Substitute its current LAN IP if it differs.
+
+```powershell
+py -m pip install --upgrade meshtastic
+Set-Location C:\HeltecUpdate
+Invoke-WebRequest -Uri "https://raw.githubusercontent.com/canyoncountryadventure/firmware/3dd70821611a27a32c5c8013d94bdcb4913b46b0/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-02-26-r1.bin" -OutFile ".\Heltec-Gateway-v20-12-02-26-r1.bin"
+$aqFirmwareHash = (Get-FileHash ".\Heltec-Gateway-v20-12-02-26-r1.bin" -Algorithm SHA256).Hash
+if ($aqFirmwareHash -ne "3f52a95388dad5345e1cb61c3d5313f99f8e29131714ba975ecda4214c2f3d11") { throw "Firmware checksum mismatch" }
+py -m meshtastic --host 192.168.1.147 --ota-update ".\Heltec-Gateway-v20-12-02-26-r1.bin"
+```
+
+Create `C:\HeltecUpdate` first if it does not exist. The CLI starts the hash-approved loader over TCP4403 and transfers through the gateway's custom OTA flow on TCP3232. This is **not Arduino espota.py**. Pause competing cloud OTA attempts during the local transfer. Use the application BIN; preserve NVS, identity/PKI, Wi-Fi, channels, calibration, partition layout and the independent CCA_PULL_1 loader. Never factory erase to perform this update.
+
+The retained `HELTEC-GATEWAY-V14` string is a compatibility identity. The cloud `applied=` field records the last signed cloud deployment and can remain V19 after a manual local Wi-Fi flash. Identify this manual V20 installation through its verified downloaded file and `AQ V20` reply; the old applied label alone is not proof of a failed update.
+
+## Acceptance and rollback
+
+Check existing station telemetry, saved watches/slots, DM responsiveness, Wi-Fi, OLED, uptime and reset reasons, then `AQ READ` and hourly upload receipt. PM response and valid AHT values have been observed; long-duration stability, reference calibration, sensor-disconnect behavior and sustained device-to-cloud AQ reporting remain unverified. An app disconnect or startup graphic alone is not sufficient to classify a reset; compare gateway uptime and reset diagnostics.
+
+[Exact V19 rollback BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/aa910202d4471aa591d7acab89eaaaa9e8eef73f/downloads/Heltec-Gateway-v19/Heltec-Gateway-v19-12-02-26-r1.bin) · [V19 checksums](https://raw.githubusercontent.com/canyoncountryadventure/firmware/aa910202d4471aa591d7acab89eaaaa9e8eef73f/downloads/Heltec-Gateway-v19/BUILD.txt). V19 retains the new missed-transmission scheduler but does not read the two wired AQ sensors. V18 additionally restores the older clock-aligned rescue behavior. Reconcile authorized OTA state before any planned rollback.
