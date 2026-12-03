@@ -1,20 +1,10 @@
-# Seeed HOBO Safe V8 R3 — dual HOBO monitoring with V7 persistence
+# Seeed HOBO Safe V8 — dual HOBO monitoring with V7 persistence
 
-## R3 correction — December 2, 2026
+**Target:** Seeed XIAO nRF52840 + Wio-SX1262 (`seeed_xiao_nrf52840_kit`). HOBO only, no ultrasonic sensor. **Published; CI, compilation and app-only package verification passed.** V8 has been deployed at Mill Creek, but reliable dual-logger operation and physical power-cut acceptance have not been confirmed. It retains V7 non-destructive configuration recovery, CRC journals, and existing four-model decoder. V7 built successfully; publication failed because its verifier did not allow the Nordic manifest's harmless `dfu_version` metadata. V8 permits that field but still requires an application-only package and byte/address checks.
 
-**Candidate; do not flash until R3 CI and app-only checks pass.** Mill Creek V8 had valid MX2001 readings, a saved MX2501 address, zero pH STATUS pointer/interval and targeted timeouts. Pack Creek's corrected RAK V11 (e8ee933) has real pH and stage packets. R3 ports its connectable/model advertisement checks, GATT setup and recovery guards, scanner lifecycle mutex and guarded handover. Existing active-target MAC selection remains intact; the original RAK MAC bug is not established in Seeed. STATUS notifications are accepted only during a STATUS request. The pH probe failure is now named in BLE DIAG. The 45-second visit, 120-second targeted request, 3-second read window, PH1 decoder, standard stage telemetry, V7 journal, bootloader and logger locks are retained. No ultrasonic or V9 air feature is imported. Physical dual-logger validation remains required; the precise Mill Creek cause is unproven.
+## Release status — original V8 restored
 
-### R3 downloads (available only after green CI and publication)
-
-- [R3 application USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v8-R3.uf2)
-- [R3 Nordic BLE OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v8-R3-OTA.zip)
-- [R3 manifest and SHA-256](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v8-R3-BUILD.txt)
-- [R3 CI runs](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_seeed_hobo_v8.yml)
-
-A 404 means not published. Check the manifest source commit against this branch. The original pinned V8 downloads below remain rollback artifacts. Use the direct `DFU` / `XIAO_DFU` procedure below with the R3 ZIP, or application-only UF2. Verify identity, region/channels and both locks after update; send `LOGGER`, `READ MX2001`, `READ MX2501` separately (allow two minutes per read), `READ ALL`, `AUTO STATUS`, and `BLE DIAG`. Verify against HOBOconnect, both automatic streams, missing-secondary behavior and reboot retention. Do not unlock the working primary. Mill Creek assigned MX2001 F3:D3:B4:A2:51:EB and MX2501 F4:5E:4C:E3:AF:48 per operator screenshots. HOBO reporting follows logger STATUS interval, not an independent hourly DM setting.
-
-
-**Target:** Seeed XIAO nRF52840 + Wio-SX1262 (`seeed_xiao_nrf52840_kit`). HOBO only, no ultrasonic sensor. **Published; CI, compilation and app-only package verification passed.** V8 remains a field-test candidate; no physical deployment or power-cut acceptance has been confirmed. It retains V7 non-destructive configuration recovery, CRC journals, and existing four-model decoder. V7 built successfully; publication failed because its verifier did not allow the Nordic manifest's harmless `dfu_version` metadata. V8 permits that field but still requires an application-only package and byte/address checks.
+**December 2, 2026:** The experimental V8 R3 BLE changes were withdrawn after Mill Creek troubleshooting. Original V8 is restored as the recommended V8 release; use the pinned original artifacts below, not the `-R3` files. R3 is retained in history for audit only. Original V8 is not a proven fix for intermittent MX2501 acquisition: a manual pH reading succeeded at close range, but reliable dual-logger field operation has not been established. The cause (RF reception versus scanner behavior or another BLE issue) is unresolved. No radio is reflashed by this repository rollback. V9 is separate and unchanged.
 
 ## Downloads — published application-only V8
 
@@ -43,7 +33,7 @@ Source revision: `a3555e28c27b66cf157b6c4d3d71d866d9804e37`. UF2: 1,516,544 byte
 2. From another mesh radio, send the target a direct message containing exactly `DFU`.
 3. Allow the target to enter its BLE bootloader; close the Meshtastic app to avoid competing connections.
 4. Open nRF Device Firmware Update and select the advertising device **`XIAO_DFU`**, not the normal Meshtastic radio name.
-5. Select the R3 OTA ZIP linked above (after green CI), and compare its SHA-256 against the R3 manifest. Disable high MTU if the uploader exposes that setting.
+5. Select the custom [Seeed V8 OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/Seeed-HOBO-Safe-v8-OTA.zip), and compare its SHA-256 against the [current download manifest](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/Seeed-HOBO-Safe-v8-BUILD.txt). Disable high MTU if the uploader exposes that setting.
 6. Start the upload and allow it to finish and the radio to restart. Reconnect in Meshtastic; send `VERSION` and verify SEEED HOBO SAFE V8, original identity/region/channels/keys, and both HOBO locks. A stock Meshtastic version string alone does not identify the custom build. Do not substitute an official stock application package.
 
 **Validation limits:** One successful operator-reported BLE OTA upload using the direct DFU procedure is confirmed; repeated OTA cycles, retention of all settings after the update, and long-term field/power-cut reliability are not yet verified. The normal-app-to-DFU transition remains suspect; use the direct bootloader procedure rather than treating the application Bluetooth disconnect timeout as a bootloader fix. USB application-only UF2 remains the fallback. This procedure applies to Seeed XIAO only, not RAK or Heltec.

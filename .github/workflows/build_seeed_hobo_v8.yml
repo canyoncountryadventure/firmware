@@ -55,20 +55,20 @@ jobs:
           test -n "$OTA" && test -f "$OTA"
           python3 test/test_seeed_v7/verify_package.py "$UF2" "$OTA"
           mkdir -p export
-          cp "$UF2" export/Seeed-HOBO-Safe-v8-R3.uf2
-          cp "$OTA" export/Seeed-HOBO-Safe-v8-R3-OTA.zip
+          cp "$UF2" export/Seeed-HOBO-Safe-v8.uf2
+          cp "$OTA" export/Seeed-HOBO-Safe-v8-OTA.zip
           {
             echo "TARGET=Seeed-HOBO-Safe-v8"
             echo "ENV=seeed_xiao_nrf52840_kit"
             echo "COMMIT=$GITHUB_SHA"
-            echo "MAC_CALLBACK_FIX=R3"
+            echo "MAC_CALLBACK_FIX=R2"
             echo "PREFS_JOURNAL=V7"
-            echo "DUAL_HOBO=V8_R3_RAK_V11_LIFECYCLE"
+            echo "DUAL_HOBO=V8"
             echo "APP_ONLY_DFU_AND_UF2_VERIFIED=1"
             echo "HOBO_STATUS_POLL=30sec (MX2501 short intervals use half interval)"
             echo "DRONE_IMAGE=Build separately on Remote-Drone-Flashing-v2"
-            sha256sum export/Seeed-HOBO-Safe-v8-R3.uf2 export/Seeed-HOBO-Safe-v8-R3-OTA.zip
-          } > export/Seeed-HOBO-Safe-v8-R3-BUILD.txt
+            sha256sum export/Seeed-HOBO-Safe-v8.uf2 export/Seeed-HOBO-Safe-v8-OTA.zip
+          } > export/Seeed-HOBO-Safe-v8-BUILD.txt
 
       - name: Upload V8 target artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -101,10 +101,10 @@ jobs:
             git fetch origin field-self-recovery
             git reset --hard origin/field-self-recovery
             mkdir -p downloads
-            cp ../export/Seeed-HOBO-Safe-v8-R3.uf2 downloads/
-            cp ../export/Seeed-HOBO-Safe-v8-R3-OTA.zip downloads/
-            cp ../export/Seeed-HOBO-Safe-v8-R3-BUILD.txt downloads/
-            git add downloads/Seeed-HOBO-Safe-v8-R3.uf2 downloads/Seeed-HOBO-Safe-v8-R3-OTA.zip downloads/Seeed-HOBO-Safe-v8-R3-BUILD.txt
+            cp ../export/Seeed-HOBO-Safe-v8.uf2 downloads/
+            cp ../export/Seeed-HOBO-Safe-v8-OTA.zip downloads/
+            cp ../export/Seeed-HOBO-Safe-v8-BUILD.txt downloads/
+            git add downloads/Seeed-HOBO-Safe-v8.uf2 downloads/Seeed-HOBO-Safe-v8-OTA.zip downloads/Seeed-HOBO-Safe-v8-BUILD.txt
             if git diff --cached --quiet; then exit 0; fi
             git commit -m "Publish Seeed-HOBO-Safe-v8 target"
             if git push origin HEAD:field-self-recovery; then exit 0; fi
