@@ -1,8 +1,8 @@
 TARGET=Seeed-HOBO-Safe-v6
 ENV=seeed_xiao_nrf52840_kit
-COMMIT=53d261285ce20702d999a1bb8ef41f947deab6c3
+COMMIT=a785d39b4cb7c4442eba9dbd036574d193593088
 MAC_CALLBACK_FIX=R2
 HOBO_STATUS_POLL=30sec (MX2501 short intervals use half interval)
 DRONE_IMAGE=Build separately on Remote-Drone-Flashing-v2
-47aba6dfa2ad6820ba7b788aa0043e9c4e856498a28724033d8019e337c7621f  export/Seeed-HOBO-Safe-v6-2026-12-01.uf2
-254313c52d8c35ee4652b3c0bcf7e358e9ddded03555be4988accc12d7bdd97d  export/Seeed-HOBO-Safe-v6-2026-12-01-OTA.zip
+afce47e37f8e794ff1e97e0a4a84dfa512c7a2e2bef8ef78713dd69e84ae3853  export/Seeed-HOBO-Safe-v6-2026-12-01.uf2
+2abe9456098e4728deff55ac3ec7eeef2b1a1e0546b077561196e8186c6d0a25  export/Seeed-HOBO-Safe-v6-2026-12-01-OTA.zip
