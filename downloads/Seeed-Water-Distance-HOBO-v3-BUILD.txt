@@ -1,7 +1,7 @@
 TARGET=Seeed-Water-Distance-HOBO-v3
 ENV=seeed_xiao_nrf52840_kit
-COMMIT=0c9bf288f00d0f657fb57936df92f195172c2185
+COMMIT=1d63a5a37e6bacb2158a4cdf528ac07e6fe15122
 HOBO_STATUS_POLL=30sec
 DRONE_IMAGE=Build separately on Remote-Drone-Flashing-v2
-2a63efafc98072aa0bfe3ce5cfe8d790a365bde955c508d4aaca291197cce4b9  export/Seeed-Water-Distance-HOBO-v3.uf2
-d0f4654665252f0b4bd2f54836c820e2879cc65eb199415ece9e41aade1a898b  export/Seeed-Water-Distance-HOBO-v3-OTA.zip
+bf7fe2fde248adcc6b182f52261a5629297707622786322d5cfb347536c03c2e  export/Seeed-Water-Distance-HOBO-v3.uf2
+725475df378528ced4a958c6fe65900ba244a36f516a23f1ccdbd2a5cb806a15  export/Seeed-Water-Distance-HOBO-v3-OTA.zip
