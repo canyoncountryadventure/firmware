@@ -1,5 +1,13 @@
 # Heltec Gateway V10 | Cloudflare + Remote Management
 
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
+
+Version-specific historical or specialist reference. Keep its original hardware, logger, wiring and acceptance scope; do not substitute another family's firmware. See [Heltec-Gateway-v20](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v20) for the later family documentation.
+
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
 **Historical V10 gateway firmware • November 25, 2026 • Heltec WiFi LoRa 32 V4 / ESP32-S3**
 
 **Status:** V10 is the **previous** Heltec gateway generation. The actual gateway remotely upgraded to [V11 on November 26, 2026](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v11). V9 Clock is the **last firmware before Cloudflare and remote configuration**; V10 added the Cloudflare D1 pilot and the tested CCA remote-upgrade path. Do not confuse historical claims from early V10 experiments with the later confirmed V10/V11 field installations.
