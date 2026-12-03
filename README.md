@@ -1,5 +1,13 @@
 # CCA Heltec Sensor Gateway V6
 
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
+
+Version-specific historical or specialist reference. Keep its original hardware, logger, wiring and acceptance scope; do not substitute another family's firmware. See [Heltec-Gateway-v20](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v20) for the later family documentation.
+
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
 ## October 19, 2026: Independent WATER READ and READ retries
 
 Both commands now have **independent pending flags and 120-second retry timers**, with no retry-count limit. After initial `WATER READ`, `READ` begins when a complete water response arrives or the initial water request times out; missed water responses **keep retrying even after READ starts**. READ also keeps retrying until a complete MX2001 response is queued. Neither command can cancel the other. Invalid/unavailable replies and full upload queues never count as success. Outbound CC01 DMs are spaced at least three seconds apart. The 30-minute cycle re-arms successful types without resetting in-flight retries; automatic telemetry remains enabled. `/json/gateway` exposes `cc01.water_pending`, `cc01.hobo_pending`, `cc01.water_retries`, and `cc01.hobo_retries`; the firmware marker is `v6-cc01-dual-retry-2026-10-19`. **The dual-retry BIN is now built and published.**
@@ -25,9 +33,9 @@ Firmware V6 includes scheduled CC01 polling and the encrypted-DM receive fix. Th
 
 ## Verified V6 downloads and build provenance
 
-- [**Download Heltec V6 application BIN, October 19, 2026**](https://raw.githubusercontent.com/canyoncountryadventure/firmware/Heltec-Gateway-v6/downloads/Heltec-Gateway-v6/Heltec-Gateway-v6-10-19-26.bin)
-- [**Download Heltec V6 OTA/full-flash ZIP, October 19, 2026**](https://raw.githubusercontent.com/canyoncountryadventure/firmware/Heltec-Gateway-v6/downloads/Heltec-Gateway-v6/Heltec-Gateway-v6-10-19-26.zip)
-- [**Source commit and SHA-256 checksums**](https://raw.githubusercontent.com/canyoncountryadventure/firmware/Heltec-Gateway-v6/downloads/Heltec-Gateway-v6/BUILD.txt)
+- [**Download Heltec V6 application BIN, October 19, 2026**](https://raw.githubusercontent.com/canyoncountryadventure/firmware/bc8b1c01e08166f571e6d6948a03b85b583db37d/downloads/Heltec-Gateway-v6/Heltec-Gateway-v6-10-19-26.bin)
+- [**Download Heltec V6 OTA/full-flash ZIP, October 19, 2026**](https://raw.githubusercontent.com/canyoncountryadventure/firmware/bc8b1c01e08166f571e6d6948a03b85b583db37d/downloads/Heltec-Gateway-v6/Heltec-Gateway-v6-10-19-26.zip)
+- [**Source commit and SHA-256 checksums**](https://raw.githubusercontent.com/canyoncountryadventure/firmware/bc8b1c01e08166f571e6d6948a03b85b583db37d/downloads/Heltec-Gateway-v6/BUILD.txt)
 - [**Build and regression-test logs**](https://github.com/canyoncountryadventure/firmware/actions/runs/39288107998)
 - [Rollback: Heltec V5 (automatic telemetry only)](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v5)
 - [RAK field firmware V6 (unchanged, separate UF2)](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v6)
