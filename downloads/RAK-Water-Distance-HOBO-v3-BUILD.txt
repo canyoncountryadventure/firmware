@@ -1,7 +1,7 @@
 TARGET=RAK-Water-Distance-HOBO-v3
 ENV=rak4631
-COMMIT=c8be4427c22cfd44ba1327f330c559e22db0e7fb
+COMMIT=50b11771050c985f4f17c69f4775605ef3542ba8
 HOBO_STATUS_POLL=30sec
 DRONE_IMAGE=Build separately on Remote-Drone-Flashing-v2
-a850d0b348179b0c58dc69175f60033864c176d8f4088d1048926447e50e0aec  export/RAK-Water-Distance-HOBO-v3.uf2
-82c9f0974b8459546d06ae271ff687a0b5901cc248eee4a941ce29e64a66dbe7  export/RAK-Water-Distance-HOBO-v3-OTA.zip
+e806ac9f75fad5c0cf250e9cd9764a4150b9a8abedcb320cc05f8bb6a720e11e  export/RAK-Water-Distance-HOBO-v3.uf2
+36ad6b7758df9d5d2eb93db0f4d1b3a93ed921ca621be8ced8da1b04c961202d  export/RAK-Water-Distance-HOBO-v3-OTA.zip
