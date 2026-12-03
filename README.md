@@ -6,7 +6,7 @@
 |---|---|---|
 | [RAK Water Distance + HOBO V11](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v11) | RAK4631/RAK19007; ultrasonic + two assigned HOBO loggers | CI passed; corrected build bench-tested and initially deployed at Pack Creek · [CI](https://github.com/canyoncountryadventure/firmware/actions/runs/46739911346) |
 | [RAK HOBO Safe V7 R2](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Safe-v7) | RAK4631/RAK19007; HOBO only, one assigned logger | CI passed; specific release field acceptance pending · [CI](https://github.com/canyoncountryadventure/firmware/actions/runs/46741770827) |
-| [Seeed HOBO Safe V8](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v8) | Seeed XIAO nRF52840 + Wio-SX1262; HOBO only, two assigned loggers, V7 configuration journal | CI and app-only verification passed; field and power-cut acceptance pending · [CI](https://github.com/canyoncountryadventure/firmware/actions/runs/46780675980) |
+| [Seeed HOBO Safe V8](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v8) | Seeed XIAO nRF52840 + Wio-SX1262; HOBO only, two assigned loggers, V7 configuration journal | Original V8 restored Dec 2; R3 withdrawn; CI/app-only verification passed; reliable dual-logger and power-cut acceptance pending · [CI](https://github.com/canyoncountryadventure/firmware/actions/runs/46780675980) |
 | [Heltec Gateway V17 R5](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v17) | Heltec V4 OLED ESP32-S3; gateway, signed OTA, targeted polls, Neon pH | CI passed; verified OTA boot at Moab Dec 1 · [CI](https://github.com/canyoncountryadventure/firmware/actions/runs/46780926016) |
 
 ## Direct downloads
@@ -23,7 +23,7 @@ Use the unopened Nordic ZIP for BLE DFU on the matching nRF52840 radio, or the U
 ## Current station compatibility
 
 - Pack Creek: RAK V11 corrected source e8ee933; MX2001 stage/temperature, SEN0313 ultrasonic, MX2501 pH. Existing V10 adaptive and rolling averaging retained.
-- Mill Creek: Seeed V8 is the latest published candidate for MX2001 + MX2501 without ultrasonic. V7 non-destructive storage recovery inherited; actual Mill Creek dual-logger installation, physical power-cut test and BLE bootloader finalization still unverified.
+- Mill Creek: Original Seeed V8 (MX2001 + MX2501, no ultrasonic) is restored; R3 is withdrawn and its experimental files must not be used. The pinned V8 downloads above are unchanged. V7 configuration recovery is retained; intermittent pH acquisition remains unresolved. The Seeed-only direct `DFU` / `XIAO_DFU` OTA procedure and bootloader 2.6.1 guidance are in the V8 branch README. Reliable dual-logger operation and physical power-cut validation remain pending.
 - Moab gateway: Heltec V17 R5, verified boot December 1 at 19:02 MST. Cloudflare admin supports targeted polling; Pack/Mill pH routes to Neon. Both watershed tables have pH, separate MX2501 temperature and electrode mV. Combined scheduled polls still require field validation.
 - Other HOBO-only RAK deployments: V7 R2, one logger at a time; not a dual-slot release. Do not assume it contains Seeed's V7/V8 journal.
 - CI success verifies build/test/package gates, not long-duration field stability. A firmware upgrade cannot reconstruct already-erased settings. See each branch README for exact limitations.
