@@ -1,5 +1,13 @@
 # RAK Water Distance + HOBO V8
 
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
+
+Published expanded ultrasonic family with DYP-A08 support. Distinct from frozen original-sensor V7; use this version's sensor-selection, wiring and calibration instructions. Later V9–V11 add other features; version number alone is not field acceptance.
+
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
 **RAK4631 + RAK19007 | Unified firmware | November 25, 2026**
 
 V8 combines Meshtastic, HOBO Bluetooth logger polling, and water-distance measurements in a **single RAK firmware image**. It supports the two original ultrasonic sensors plus the new **DYP-A08 UART Controlled** unit. It is designed for your new two-station DYP bench test, while the known-working [V7](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v7) remains untouched for the original deployed SEN0313 and MB7388 stations.
@@ -12,8 +20,8 @@ These links point to **ordinary files committed to the repository**, not expirin
 
 | What you need | Direct download |
 | --- | --- |
-| **RAK4631 USB firmware (UF2)** | **[Download V8 unified UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-Water-Distance-HOBO-v8/downloads/RAK-HOBO-v8/field-rak-water-hobo-v8-unified.uf2)** |
-| **RAK4631 Bluetooth update (OTA ZIP)** | **[Download V8 unified OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-Water-Distance-HOBO-v8/downloads/RAK-HOBO-v8/field-rak-water-hobo-v8-unified-OTA.zip)** |
+| **RAK4631 USB firmware (UF2)** | **[Download V8 unified UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/0b0d5961f646be4b4d31de6e8536eac9e6a26171/downloads/RAK-HOBO-v8/field-rak-water-hobo-v8-unified.uf2)** |
+| **RAK4631 Bluetooth update (OTA ZIP)** | **[Download V8 unified OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/0b0d5961f646be4b4d31de6e8536eac9e6a26171/downloads/RAK-HOBO-v8/field-rak-water-hobo-v8-unified-OTA.zip)** |
 | Checksums and dated copies | [Browse firmware downloads](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v8/downloads/RAK-HOBO-v8) |
 | Build logs and temporary ZIP package | [GitHub Actions](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_rak_water_v8.yml) |
 
