@@ -1,9 +1,17 @@
 # Heltec Gateway V15 — additive RAK V9 DQ1 telemetry support
 
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
+
+Version-specific historical or specialist reference. Keep its original hardware, logger, wiring and acceptance scope; do not substitute another family's firmware. See [Heltec-Gateway-v20](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v20) for the later family documentation.
+
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
 **Published V15 R2; initial OTA deployment verified November 30, 2026. Heltec WiFi LoRa 32 V4 OLED / ESP32-S3 / heltec-v4.** Based on published V14 R5 `51f112a6a44127a52220dcbfce1c87fd6a2125bb`. Long-term operational stability and DQ1 end-to-end validation remain pending. Verify hardware target, exact release and checksum before flashing.
 
 <!-- V15_RELEASE_LINKS_START -->
-[Download V15 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v15/downloads/Heltec-Gateway-v15/Heltec-Gateway-v15-11-30-26-r2.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v15/downloads/Heltec-Gateway-v15/Heltec-Gateway-v15-11-30-26-r2.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v15/downloads/Heltec-Gateway-v15/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/46453764112)
+[Download V15 application BIN](https://github.com/canyoncountryadventure/firmware/raw/4f329abec3437d36b39c301e3ba05573b5d94e1c/downloads/Heltec-Gateway-v15/Heltec-Gateway-v15-11-30-26-r2.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/4f329abec3437d36b39c301e3ba05573b5d94e1c/downloads/Heltec-Gateway-v15/Heltec-Gateway-v15-11-30-26-r2.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/4f329abec3437d36b39c301e3ba05573b5d94e1c/downloads/Heltec-Gateway-v15/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/46453764112)
 <!-- V15_RELEASE_LINKS_END -->
 
 ## Deployment status — November 30, 2026
@@ -20,19 +28,16 @@
 - New water_quality JSON job uses existing Cloudflare HTTPS endpoint and TLS retry gate, with eight cloud queue slots reserved for normal traffic at admission. Legacy upload priority and existing queue depth remain. Sensor data union overlays companion bytes to limit extra RAM; no new task, timer, queue, radio transmission or DM command.
 - DQ data is sent only to Cloudflare, never to legacy Vercel/Neon stage ingest. No synthetic stage or duplicate DS1 records. Individual raw distances, timestamps (null if RTC unavailable), spread, MAD, quality, state, missed count, sequence/offset and peak distance/time preserved. DQ does not carry calibration, rejected-burst retry count or exact event ID.
 - V14 config/health protocol identity intentionally unchanged so existing V14 Worker controls continue working. Exact V15 build identified by signed OTA release label, source and app build version. No changes to watchdog, Wi-Fi, PSRAM allocator, OTA, scheduled DM, missing AUTO, heartbeat or diagnostics.
-- [Complete V14 operations and incident history](../../README-V14.md) and [V14 release/rollback](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v14) retained. V13 R12 remains historical rollback baseline.
+- [Complete V14 operations and incident history](README-V14.md) and [V14 release/rollback](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v14) retained. V13 R12 remains historical rollback baseline.
 
 ## Deployment and verification checklist (future installs and pending backend work)
 
 1. Verify exact V15 CI and artifact hash. Preserve V14 R5 and currently installed image.
-2. Before enabling DQ, inspect the **live** Worker/schema and merge only the additive water_quality route from this branch; apply [v15-quality-schema.sql](../../cloudflare/cces-mesh-remote/v15-quality-schema.sql). Do not replace newer live Worker code with an old snapshot. The candidate Worker stores companion records separately with node/packet unique key; old ingest remains untouched. For legacy stations add explicit IDs to mesh_water_quality_nodes only; do not add them to mesh_stations just for DQ (would redirect DS1 away from Vercel). Cloud stations already registered can ingest DQ. No migration has been deployed as part of this firmware release.
+2. Before enabling DQ, inspect the **live** Worker/schema and merge only the additive water_quality route from this branch; apply [v15-quality-schema.sql](cloudflare/cces-mesh-remote/v15-quality-schema.sql). Do not replace newer live Worker code with an old snapshot. The candidate Worker stores companion records separately with node/packet unique key; old ingest remains untouched. For legacy stations add explicit IDs to mesh_water_quality_nodes only; do not add them to mesh_stations just for DQ (would redirect DS1 away from Vercel). Cloud stations already registered can ingest DQ. No migration has been deployed as part of this firmware release.
 3. For future installations, register verified V15 application with the existing signed OTA process only when explicitly approved. Verify boot, actual version, 15-min heartbeat, both existing ingestion routes, DIAG and auto-DM. The initial gateway OTA is already confirmed; long-duration monitoring and full operational checks remain open.
 4. On one RAK V9 bench node only, enable ADAPT EXTENDED ON after receiver validation. Compare DS1 and DQ1, duplicate packet IDs, malformed input, multi-chunk windows, UTC missing, flood/recovery and queue pressure. ADAPT EXTENDED OFF disables companion without affecting DS1.
 5. Dashboard hydrograph, QC display and flood notifications are a separate follow-up; this version does not claim those are live. Correlate by node/sequence plus receipt/time context, not sequence alone across reboot. Do not turn raw distances into stage without correct calibration. Companion is best effort; queue loss/reboot can lose data. Explicit alerts require backend logic and end-to-end testing.
 
 ## Downloads and rollback
 
-[Full V15 README](../../README.md). [V14 R5 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v14/downloads/Heltec-Gateway-v14/Heltec-Gateway-v14-11-28-26-r5.bin). App-only update; never erase bootloader, partitions, NVS or mesh configuration. No temperature compensation change.
-
-### Flashing
-Use existing signed OTA or established wired application-only procedure. Confirm the exact hardware target, BIN SHA-256 and source commit in BUILD.txt. Do not use factory BIN for normal OTA.
+[Flashing guide](downloads/Heltec-Gateway-v15/README.md). [V14 R5 application BIN](https://github.com/canyoncountryadventure/firmware/raw/51f112a6a44127a52220dcbfce1c87fd6a2125bb/downloads/Heltec-Gateway-v14/Heltec-Gateway-v14-11-28-26-r5.bin). App-only update; never erase bootloader, partitions, NVS or mesh configuration. No temperature compensation change.
