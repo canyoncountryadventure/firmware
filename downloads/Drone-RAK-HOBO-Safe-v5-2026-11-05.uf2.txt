@@ -8,7 +8,7 @@ Target OTA ZIP SHA-256: a140e1b4a1f63244d66ff0ddce652afda7a7a78a872bc8d58596aeb5
 Target catalog commit: 29e832d1f9f79941e21c79a6ee6686a7715a6b49
 Target OTA release date: 2026-11-05
 Drone source branch: Remote-Drone-Flashing-v2
-Drone source commit: 8927941d7f78c214e50e5a7646a1ade669855983
+Drone source commit: 912094464840b538bd96063cdf7109334597dbe5
 Verified: nRF52840 UF2 + exact LZ4 application + Nordic init packet
 Scout UF2 bytes: 1392640
 a9b52928ca1d2eae4c08fae4f33c4d5d2cc8e236b39fe4c28b38ad59c626868d  export/Drone-RAK-HOBO-Safe-v5-2026-11-05.uf2
