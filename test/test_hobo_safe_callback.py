@@ -10,6 +10,10 @@ rak='SetupGuard' in admission
 assert 'memcmp(report->peer_addr.addr, activeTarget(), 6)' in s
 assert 'memcmp(candidateAddrRaw, activeTarget(), 6)' in admission
 assert 'secondaryLocked' in s and 'activeSlot' in s
+assert 'if(!setupInProgress&&!recoveryPending&&!readRequestPending' in s
+assert 'if (!report->type.connectable)' in s
+assert 'if(setupInProgress || recoveryPending) return 500;' in s
+assert 'concurrency::LockGuard guard(&bleLifecycleLock)' in s
 assert 'if (connHandle != connectionHandle)' in s[s.index('void disconnectCallback(uint16_t connHandle, uint8_t reason)\n{'):]
 stub=r'''
 #include <cassert>
@@ -46,6 +50,7 @@ int main(){
  reset();secondaryLocked=true;activeSlot=1;lockedAddrRaw[0]=1;secondaryAddr[0]=4;candidateAddrRaw[0]=4;connectCallback(1);assert(connected&&Bluefruit.drops==0);
  reset();secondaryLocked=true;activeSlot=1;lockedAddrRaw[0]=1;secondaryAddr[0]=4;candidateAddrRaw[0]=1;connectCallback(1);assert(!connected&&!connecting&&Bluefruit.drops==1);
  reset();dualSwitchPending=true;connectCallback(1);assert(!connected&&Bluefruit.drops==1);
+ reset();recoveryPending=true;connectCallback(1);assert(!connected&&!connecting&&Bluefruit.drops==1&&!setupInProgress);
  // A late callback for another link cannot clear an already-adopted connection.
  reset();connected=true;connecting=false;connectionHandle=7;connectCallback(2);assert(connected&&connectionHandle==7&&Bluefruit.drops==1);connectCallback(7);assert(Bluefruit.drops==1&&connected);
 }
