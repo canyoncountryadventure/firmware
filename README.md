@@ -1,5 +1,13 @@
 # RAK Water Distance v1
 
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
+
+Version-specific historical or specialist reference. Keep its original hardware, logger, wiring and acceptance scope; do not substitute another family's firmware. No newer validated replacement is asserted by this documentation audit.
+
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
 Production water-level / stage firmware for **RAK4631 + RAK19007** Meshtastic field nodes.
 
 **Branch:** `RAK-Water-Distance-v1`
