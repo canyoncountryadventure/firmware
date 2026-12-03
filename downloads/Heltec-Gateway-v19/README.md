@@ -4,7 +4,7 @@ Hardware: **Heltec WiFi LoRa 32 V4 OLED / ESP32-S3**, PlatformIO `heltec-v4`. Ba
 
 ## Downloads and installation status
 
-**V19 is not installed on the Moab gateway.** The workflow publishes the application BIN, companion ZIP, source commit and SHA-256 only after the firmware build and compatibility checks pass. Until publication completes, use the build page to check progress; no V19 download is available yet.
+**V19 R1 is built and published; it is not installed on the Moab gateway.** The firmware compile and all gateway compatibility checks passed in [build 47017073000](https://github.com/canyoncountryadventure/firmware/actions/runs/47017073000). The links below contain the verified application BIN, companion ZIP, source commit and SHA-256.
 
 <!-- V19_RELEASE_LINKS_START -->
 [Download V19 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v19/downloads/Heltec-Gateway-v19/Heltec-Gateway-v19-12-02-26-r1.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v19/downloads/Heltec-Gateway-v19/Heltec-Gateway-v19-12-02-26-r1.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v19/downloads/Heltec-Gateway-v19/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/47017073000)
@@ -54,7 +54,7 @@ All seven V17/V18 polling modes, separate sensor results, targeted reply budgets
 
 ## Status receiver compatibility
 
-V19 reports Auto DM snapshot **schema 2** with `trigger: "missed_tx"`, `clock_aligned: false` and `minimum_missing_minutes: null`. The per-watch `interval_minutes` contains the effective timeout. The accompanying remote Worker validator accepts both existing schema 1 and schema 2. Deploy that small compatibility change before installing V19 so Cloudflare can retain the new runtime snapshots.
+V19 reports Auto DM snapshot **schema 2** with `trigger: "missed_tx"`, `clock_aligned: false` and `minimum_missing_minutes: null`. The per-watch `interval_minutes` contains the effective timeout. The accompanying remote Worker validator accepts both existing schema 1 and schema 2. That compatibility update and the dashboard's reported-policy explanation were deployed on December 2, 2026. The existing V18 gateway subsequently posted a successful heartbeat and snapshot with an empty upload queue. V19 installation and field acceptance remain pending.
 
 ## Build, verify and update
 

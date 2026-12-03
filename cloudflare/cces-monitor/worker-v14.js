@@ -130,7 +130,7 @@ body{background:#f5f7f8;color:#202c35;font-family:Arial,Helvetica,sans-serif}
  <div class="mesh-eyebrow">CCES · HELTEC GATEWAY</div><h1>Automatic DM controls</h1>
  <p class="dm-lead">Set Heltec's missing-AUTO rescue DM switches remotely. <strong>Heltec reported</strong> is the effective schedule actually observed on the radio; <strong>Cloudflare requested</strong> is the saved remote rule. These are separate until the gateway acknowledges the change.</p>
  <div id="dm-stats" aria-live="polite"><div>Loading auto-DM state…</div></div>
- <section class="dm-panel"><div class="mesh-heading"><div><h2>Watched stations</h2><p>Heltec waits a full 60 minutes without an automatic sensor packet before sending a rescue DM. The interval specifies repeated rescue attempts, not how often the RAK sends its own measurements.</p></div><button type="button" id="dm-refresh">Refresh</button></div>
+ <section class="dm-panel"><div class="mesh-heading"><div><h2>Watched stations</h2><p id="dm-timing">Loading the gateway’s reported polling policy…</p></div><button type="button" id="dm-refresh">Refresh</button></div>
   <div id="dm-message" role="status"></div>
   <div class="dm-table-wrap"><table><thead><tr><th>Node</th><th>Heltec reported</th><th>Cloudflare requested</th><th>Remote state</th><th>Repeat interval</th><th>Save</th></tr></thead><tbody id="dm-rows"></tbody></table></div>
  </section>
@@ -238,6 +238,9 @@ function dmTile(a,b){const x=el('div');x.append(el('small','',a),el('strong','',
 function renderDm(){
  const d=dmData;if(!d)return;
  const g=d.gateway||{},h=d.health||{},report=d.reported||null,snap=report?.snapshot||null;
+ const timing=$('#dm-timing');if(timing)timing.textContent=snap?.trigger==='missed_tx'?
+  'Last reported policy: poll as soon as a sensor misses its saved interval. Each valid automatic reading restarts that sensor’s timer. No clock-boundary wait. Set the interval to match the station’s reporting interval; it does not change the station itself.':
+  snap?'Last reported policy: wait at least 60 minutes without automatic sensor data, then poll in clock-aligned slots. The saved interval controls repeated rescue jobs.':'Awaiting a gateway report to confirm the polling policy.';
  const t=report?.reported_at?Date.parse(report.reported_at.replace(' ','T')+'Z'):0;
  const fresh=!!t&&Date.now()-t<30*60*1000,synced=fresh&&Number(report.config_version)>=Number(g.version);
  $('#dm-stats').replaceChildren(dmTile('Cloudflare config','Version '+(g.version??'—')),
