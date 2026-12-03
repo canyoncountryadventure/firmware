@@ -7,7 +7,7 @@ Hardware: **Heltec WiFi LoRa 32 V4 OLED / ESP32-S3**, PlatformIO `heltec-v4`. Ba
 **V19 is not installed on the Moab gateway.** The workflow publishes the application BIN, companion ZIP, source commit and SHA-256 only after the firmware build and compatibility checks pass. Until publication completes, use the build page to check progress; no V19 download is available yet.
 
 <!-- V19_RELEASE_LINKS_START -->
-[V19 build status](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_cca_heltec_gateway_v19.yml?query=branch%3AHeltec-Gateway-v19)
+[Download V19 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v19/downloads/Heltec-Gateway-v19/Heltec-Gateway-v19-12-02-26-r1.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v19/downloads/Heltec-Gateway-v19/Heltec-Gateway-v19-12-02-26-r1.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v19/downloads/Heltec-Gateway-v19/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/47017073000)
 <!-- V19_RELEASE_LINKS_END -->
 
 ## Auto DM timing
