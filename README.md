@@ -1,5 +1,13 @@
 # Remote Drone Flashing
 
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
+
+Version-specific historical or specialist reference. Keep its original hardware, logger, wiring and acceptance scope; do not substitute another family's firmware. No newer validated replacement is asserted by this documentation audit.
+
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
 Autonomous **RAK4631-to-RAK4631 firmware updating over BLE** for remote Meshtastic field stations.
 
 **Status: successful end-to-end autonomous flash.** The matched `2.7.26.b812974` target and Scout pair completed the DFU transfer, validation, activation, reboot and return to Meshtastic. After the flash path was working, the final fix was shortening the target's `VERSION` DM so every required field fits reliably inside one Meshtastic text payload.
