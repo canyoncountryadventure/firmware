@@ -1,12 +1,20 @@
 # Seeed HOBO Safe V9 — dual HOBO + AHT air temperature/humidity
 
-**Target:** Seeed XIAO nRF52840 + Wio-SX1262 (`seeed_xiao_nrf52840_kit`), derived from V8. New build candidate; do not flash until CI and app-only checks pass. Retains V8 dual HOBO, V7 CRC preference journaling, BLE recovery and direct DFU.
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
 
-## V9 downloads (after successful CI)
+Published application-only V9 for Chew can nodes; adds optional AHT20-compatible air temperature/humidity to the V8 dual-HOBO base. Physical acceptance pending. This AIR command family is different from Heltec V20 AQ commands.
 
-- [V9 USB application UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v9.uf2)
-- [V9 BLE OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v9-OTA.zip)
-- [V9 SHA-256 and source manifest](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v9-BUILD.txt)
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
+**Target:** Seeed XIAO nRF52840 + Wio-SX1262 (`seeed_xiao_nrf52840_kit`), derived from V8. Published V9 application-only UF2 and OTA ZIP; physical validation remains pending. Retains V8 dual HOBO, V7 CRC preference journaling, BLE recovery and direct DFU.
+
+## Published V9 downloads
+
+- [V9 USB application UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3085b7a181f3b8730a66f20ce2217fc4df0ecca4/downloads/Seeed-HOBO-Safe-v9.uf2)
+- [V9 BLE OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3085b7a181f3b8730a66f20ce2217fc4df0ecca4/downloads/Seeed-HOBO-Safe-v9-OTA.zip)
+- [V9 SHA-256 and source manifest](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3085b7a181f3b8730a66f20ce2217fc4df0ecca4/downloads/Seeed-HOBO-Safe-v9-BUILD.txt)
 - [V9 CI status](https://github.com/canyoncountryadventure/firmware/actions?query=branch%3ASeeed-HOBO-Safe-v9)
 - [V8 rollback/reference](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v8)
 
@@ -58,7 +66,7 @@ Verify VERSION = SEEED HOBO SAFE V9, both HOBO locks and READ/AUTO STATUS, AIR R
 2. From another mesh radio, send the target a direct message containing exactly `DFU`.
 3. Allow the target to enter its BLE bootloader; close the Meshtastic app to avoid competing connections.
 4. Open nRF Device Firmware Update and select the advertising device **`XIAO_DFU`**, not the normal Meshtastic radio name.
-5. Select the custom [Seeed V9 OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v9-OTA.zip), and compare its SHA-256 against the [current download manifest](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v9-BUILD.txt). Disable high MTU if the uploader exposes that setting.
+5. Select the custom [Seeed V9 OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3085b7a181f3b8730a66f20ce2217fc4df0ecca4/downloads/Seeed-HOBO-Safe-v9-OTA.zip), and compare its SHA-256 against the [current download manifest](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3085b7a181f3b8730a66f20ce2217fc4df0ecca4/downloads/Seeed-HOBO-Safe-v9-BUILD.txt). Disable high MTU if the uploader exposes that setting.
 6. Start the upload and allow it to finish and the radio to restart. Reconnect in Meshtastic; send `VERSION` and verify SEEED HOBO SAFE V9, original identity/region/channels/keys, and both HOBO locks. A stock Meshtastic version string alone does not identify the custom build. Do not substitute an official stock application package.
 
 **Validation limits:** One successful operator-reported BLE OTA upload using the direct DFU procedure is confirmed; repeated OTA cycles, retention of all settings after the update, and long-term field/power-cut reliability are not yet verified. The normal-app-to-DFU transition remains suspect; use the direct bootloader procedure rather than treating the application Bluetooth disconnect timeout as a bootloader fix. USB application-only UF2 remains the fallback. This procedure applies to Seeed XIAO only, not RAK or Heltec.
