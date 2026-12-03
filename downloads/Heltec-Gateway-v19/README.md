@@ -1,13 +1,21 @@
 # Heltec Gateway V19 — poll when a transmission is missed
 
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
+
+Previous Moab gateway; signed OTA installation was verified December 2 at 7:38 PM MST. Superseded by manually installed V20. Suitable documented rollback when wired AQ sensors are not needed; retains elapsed missed-transmission polling.
+
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
 Hardware: **Heltec WiFi LoRa 32 V4 OLED / ESP32-S3**, PlatformIO `heltec-v4`. Based on V18's Cloudflare upload firmware. V19 changes the Auto DM trigger to elapsed time since each sensor's last valid automatic reading.
 
 ## Downloads and installation status
 
-**V19 R1 is installed on the Moab gateway by signed application-only OTA.** The firmware compile and all gateway compatibility checks passed in [build 47017073000](https://github.com/canyoncountryadventure/firmware/actions/runs/47017073000). The links below contain the verified application BIN, companion ZIP, source commit and SHA-256.
+**V19 R1 was installed on the Moab gateway by signed application-only OTA; V20 subsequently replaced it through a manual local Wi-Fi update.** The firmware compile and all gateway compatibility checks passed in [build 47017073000](https://github.com/canyoncountryadventure/firmware/actions/runs/47017073000). The links below contain the verified application BIN, companion ZIP, source commit and SHA-256.
 
 <!-- V19_RELEASE_LINKS_START -->
-[Download V19 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v19/downloads/Heltec-Gateway-v19/Heltec-Gateway-v19-12-02-26-r1.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v19/downloads/Heltec-Gateway-v19/Heltec-Gateway-v19-12-02-26-r1.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v19/downloads/Heltec-Gateway-v19/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/47017073000)
+[Download V19 application BIN](https://github.com/canyoncountryadventure/firmware/raw/aa910202d4471aa591d7acab89eaaaa9e8eef73f/downloads/Heltec-Gateway-v19/Heltec-Gateway-v19-12-02-26-r1.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/aa910202d4471aa591d7acab89eaaaa9e8eef73f/downloads/Heltec-Gateway-v19/Heltec-Gateway-v19-12-02-26-r1.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/aa910202d4471aa591d7acab89eaaaa9e8eef73f/downloads/Heltec-Gateway-v19/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/47017073000)
 <!-- V19_RELEASE_LINKS_END -->
 
 ## Auto DM timing
