@@ -1,6 +1,18 @@
+# Seeed Water Distance + HOBO v2
+
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
+
+Version-specific historical or specialist reference. Keep its original hardware, logger, wiring and acceptance scope; do not substitute another family's firmware. No newer validated replacement is asserted by this documentation audit.
+
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
 > **Field-Recovery v2:** hardened SX1262 recovery, dual nRF52 watchdog channels, missed RX/TX IRQ polling, guarded AGC calibration, radio power-cycle recovery, flash-safe reboot, 12-hour burn-in reboot, and increased nRF52/BLE task stacks. Sensor behavior from Seeed-Water-Distance-HOBO-v1 is retained.
 
-# Seeed Water Distance + HOBO v2
+
+
+
 
 Production combined firmware for **Seeed XIAO nRF52840 + Wio-SX1262** field nodes that must do both:
 
