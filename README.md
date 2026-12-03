@@ -1,4 +1,13 @@
 # CCA Heltec Sensor Gateway V5
+
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
+
+Version-specific historical or specialist reference. Keep its original hardware, logger, wiring and acceptance scope; do not substitute another family's firmware. See [Heltec-Gateway-v20](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v20) for the later family documentation.
+
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
 **October 17, 2026 · Heltec WiFi LoRa 32 V4 OLED · ESP32-S3**
 
 This is the dedicated new V5 gateway branch, replacing V4 as the source for new CCA gateway firmware. The [old Heltec V4](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v4) remains untouched for rollback. Hardware remains **V4 OLED**, despite the *firmware* now being V5. Use PlatformIO environment `heltec-v4`, never the TFT environment for the OLED board.
@@ -7,9 +16,9 @@ This is the dedicated new V5 gateway branch, replacing V4 as the source for new 
 
 The following links refer to files **actually generated and committed** by the V5 workflow. Filename dates are part of the downloaded files, not merely labels.
 
-- [Heltec Gateway V5, October 17, 2026, ESP32-S3 firmware BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/Heltec-Gateway-v5/downloads/Heltec-Gateway-v5/Heltec-Gateway-v5-10-17-26.bin)
-- [Heltec Gateway V5, October 17, 2026, complete flash/OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/Heltec-Gateway-v5/downloads/Heltec-Gateway-v5/Heltec-Gateway-v5-10-17-26.zip)
-- [Build source and SHA-256 checksums](https://raw.githubusercontent.com/canyoncountryadventure/firmware/Heltec-Gateway-v5/downloads/Heltec-Gateway-v5/BUILD.txt)
+- [Heltec Gateway V5, October 17, 2026, ESP32-S3 firmware BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/f558d072ac6d6512fafa7e7b59a69ac1dc8438db/downloads/Heltec-Gateway-v5/Heltec-Gateway-v5-10-17-26.bin)
+- [Heltec Gateway V5, October 17, 2026, complete flash/OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/f558d072ac6d6512fafa7e7b59a69ac1dc8438db/downloads/Heltec-Gateway-v5/Heltec-Gateway-v5-10-17-26.zip)
+- [Build source and SHA-256 checksums](https://raw.githubusercontent.com/canyoncountryadventure/firmware/f558d072ac6d6512fafa7e7b59a69ac1dc8438db/downloads/Heltec-Gateway-v5/BUILD.txt)
 - [Successful GitHub Actions build](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_cca_heltec_gateway.yml?query=branch%3AHeltec-Gateway-v5)
 
 **Heltec ESP32-S3 uses BIN, not a RAK UF2.** The ZIP contains the companion flashing/OTA image set. Do not flash a RAK UF2 onto Heltec hardware or treat a RAK drone Scout image as a Heltec update. A successful CI build proves software compilation; validate BLE/logger/cloud telemetry on hardware.
