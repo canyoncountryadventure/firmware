@@ -1,7 +1,7 @@
 TARGET=Seeed-HOBO-Safe-v3
 ENV=seeed_xiao_nrf52840_kit
-COMMIT=103a1347bbc5b01c9afacb0325c8afa019d7ed52
+COMMIT=da125c6cf335a932f8d71febf9aea9f8f2db5db3
 HOBO_STATUS_POLL=30sec
 DRONE_IMAGE=Build separately on Remote-Drone-Flashing-v2
-26071d4ea5bf1260070d8887abc20eed3d84f0f89ecd27be4f4e4fe80807ccb2  export/Seeed-HOBO-Safe-v3.uf2
-55797f7bb5d38282f6dd50bc91fc2425692d36fa1b69888ea6d9579c5ad3eb55  export/Seeed-HOBO-Safe-v3-OTA.zip
+f0d2bf9a6bf578359c4350189f4acf3b2163a6b871f435c832043eecd86dd73d  export/Seeed-HOBO-Safe-v3.uf2
+fafd17647d8961db58396d4aa240d1123549aaa07b4cea06789fe190a644f293  export/Seeed-HOBO-Safe-v3-OTA.zip
