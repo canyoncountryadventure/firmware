@@ -1,5 +1,13 @@
 # CCES Heltec Gateway V12 | Reset Diagnosis and Auto-DM Reporting
 
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
+
+Version-specific historical or specialist reference. Keep its original hardware, logger, wiring and acceptance scope; do not substitute another family's firmware. See [Heltec-Gateway-v20](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v20) for the later family documentation.
+
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
 **Candidate firmware • November 26, 2026 • Heltec WiFi LoRa 32 V4 / ESP32-S3 / PlatformIO `heltec-v4`**
 
 V12 extends [field-booted V11](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v11) with two observability features. It is **not** installed by publishing this branch; an operator must separately approve an exact CI-verified release through Cloudflare.
