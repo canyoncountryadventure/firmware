@@ -1,5 +1,13 @@
 # Seeed-HOBO-Safe-v6 — four-model HOBO Safe release candidate
 
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
+
+Version-specific historical or specialist reference. Keep its original hardware, logger, wiring and acceptance scope; do not substitute another family's firmware. See [Seeed-HOBO-Safe-v8](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v8) for the later family documentation.
+
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
 **Target:** Seeed XIAO nRF52840 + Wio-SX1262 (Chew can) (`seeed_xiao_nrf52840_kit`). **Scope:** HOBO BLE logger firmware only. No ultrasonic/water-distance drivers or configuration added. Meshtastic baseline 2.7.26. Previous branches retained. Release candidate until hardware, automatic reporting and gateway acceptance are verified.
 
 ## December 1 MAC callback correction (R2)
@@ -23,9 +31,9 @@ These are the four models validated or targeted by this project's universal brid
 
 ## Downloads — verify the build manifest before flashing
 
-- [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v6-2026-12-01.uf2)
-- [Nordic BLE DFU OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v6-2026-12-01-OTA.zip)
-- [Build manifest and SHA-256](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/Seeed-HOBO-Safe-v6-2026-12-01-BUILD.txt)
+- [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3085b7a181f3b8730a66f20ce2217fc4df0ecca4/downloads/Seeed-HOBO-Safe-v6-2026-12-01.uf2)
+- [Nordic BLE DFU OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3085b7a181f3b8730a66f20ce2217fc4df0ecca4/downloads/Seeed-HOBO-Safe-v6-2026-12-01-OTA.zip)
+- [Build manifest and SHA-256](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3085b7a181f3b8730a66f20ce2217fc4df0ecca4/downloads/Seeed-HOBO-Safe-v6-2026-12-01-BUILD.txt)
 - [Build workflow](https://github.com/canyoncountryadventure/firmware/actions?query=branch%3ASeeed-HOBO-Safe-v6)
 - [Rollback and complete legacy recovery reference](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v5)
 
