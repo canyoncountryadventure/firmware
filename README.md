@@ -1,5 +1,13 @@
 # CCA Heltec Sensor Gateway V8.2
 
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
+
+Version-specific historical or specialist reference. Keep its original hardware, logger, wiring and acceptance scope; do not substitute another family's firmware. See [Heltec-Gateway-v20](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v20) for the later family documentation.
+
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
 **November 6, 2026 | Heltec WiFi LoRa 32 V4 OLED | ESP32-S3 | `heltec-v4`**
 
 ### V8.1: standard HOBO telemetry compatibility
@@ -77,9 +85,9 @@ Only flash the non-factory application BIN. Preserve node identity, NVS, Wi-Fi, 
 
 ## Verified V7 release downloads
 
-- [**Download dated V7 application BIN (Wi-Fi OTA)**](https://raw.githubusercontent.com/canyoncountryadventure/firmware/Heltec-Gateway-v7/downloads/Heltec-Gateway-v7/Heltec-Gateway-v7-10-26-26.bin)
-- [**Download dated V7 firmware ZIP**](https://raw.githubusercontent.com/canyoncountryadventure/firmware/Heltec-Gateway-v7/downloads/Heltec-Gateway-v7/Heltec-Gateway-v7-10-26-26.zip)
-- [**SHA-256 hashes, exact source commit and build log**](https://raw.githubusercontent.com/canyoncountryadventure/firmware/Heltec-Gateway-v7/downloads/Heltec-Gateway-v7/BUILD.txt)
+- [**Download dated V7 application BIN (Wi-Fi OTA)**](https://raw.githubusercontent.com/canyoncountryadventure/firmware/5c2ffa1623de73089200055b61d59726a14d1371/downloads/Heltec-Gateway-v7/Heltec-Gateway-v7-10-26-26.bin)
+- [**Download dated V7 firmware ZIP**](https://raw.githubusercontent.com/canyoncountryadventure/firmware/5c2ffa1623de73089200055b61d59726a14d1371/downloads/Heltec-Gateway-v7/Heltec-Gateway-v7-10-26-26.zip)
+- [**SHA-256 hashes, exact source commit and build log**](https://raw.githubusercontent.com/canyoncountryadventure/firmware/5c2ffa1623de73089200055b61d59726a14d1371/downloads/Heltec-Gateway-v7/BUILD.txt)
 - [**V7 build and full test run (passed)**](https://github.com/canyoncountryadventure/firmware/actions/runs/39797239447)
 - [**V7 recovery details and limitations**](https://github.com/canyoncountryadventure/firmware/blob/Heltec-Gateway-v7/downloads/Heltec-Gateway-v7/README.md)
 - [**V6 rollback branch (unchanged)**](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v6)
@@ -137,9 +145,9 @@ Firmware V6 includes scheduled CC01 polling and the encrypted-DM receive fix. Th
 
 ## Verified V6 downloads and build provenance
 
-- [**Download Heltec V6 application BIN, October 19, 2026**](https://raw.githubusercontent.com/canyoncountryadventure/firmware/Heltec-Gateway-v6/downloads/Heltec-Gateway-v6/Heltec-Gateway-v6-10-19-26.bin)
-- [**Download Heltec V6 OTA/full-flash ZIP, October 19, 2026**](https://raw.githubusercontent.com/canyoncountryadventure/firmware/Heltec-Gateway-v6/downloads/Heltec-Gateway-v6/Heltec-Gateway-v6-10-19-26.zip)
-- [**Source commit and SHA-256 checksums**](https://raw.githubusercontent.com/canyoncountryadventure/firmware/Heltec-Gateway-v6/downloads/Heltec-Gateway-v6/BUILD.txt)
+- [**Download Heltec V6 application BIN, October 19, 2026**](https://raw.githubusercontent.com/canyoncountryadventure/firmware/bc8b1c01e08166f571e6d6948a03b85b583db37d/downloads/Heltec-Gateway-v6/Heltec-Gateway-v6-10-19-26.bin)
+- [**Download Heltec V6 OTA/full-flash ZIP, October 19, 2026**](https://raw.githubusercontent.com/canyoncountryadventure/firmware/bc8b1c01e08166f571e6d6948a03b85b583db37d/downloads/Heltec-Gateway-v6/Heltec-Gateway-v6-10-19-26.zip)
+- [**Source commit and SHA-256 checksums**](https://raw.githubusercontent.com/canyoncountryadventure/firmware/bc8b1c01e08166f571e6d6948a03b85b583db37d/downloads/Heltec-Gateway-v6/BUILD.txt)
 - [**Build and regression-test logs**](https://github.com/canyoncountryadventure/firmware/actions/runs/39288107998)
 - [Rollback: Heltec V5 (automatic telemetry only)](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v5)
 - [RAK field firmware V6 (unchanged, separate UF2)](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v6)
