@@ -1,5 +1,13 @@
 # RAK-HOBO-Safe-v7 — four-model HOBO Safe release candidate
 
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
+
+Published corrected R2 HOBO-only RAK build; one assigned logger, not V11's dual-slot water-distance application. Confirm MAC_CALLBACK_FIX=R2 in its manifest. Physical acceptance of this exact build remains pending.
+
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
 **Target:** RAK4631 / RAK19007 (`rak4631`). **Scope:** HOBO BLE logger firmware only. No ultrasonic/water-distance drivers or configuration added. Meshtastic baseline 2.7.26. Previous branches retained. Published corrected R2; CI passed. Hardware acceptance of this specific HOBO-only build remains pending. Not the dual-logger water-distance V11 image.
 
 ## December 1 MAC callback correction (R2)
