@@ -1,5 +1,13 @@
 # RAK-HOBO-Safe-v6 — experimental four-model HOBO firmware
 
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
+
+Version-specific historical or specialist reference. Keep its original hardware, logger, wiring and acceptance scope; do not substitute another family's firmware. See [RAK-HOBO-Safe-v7](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Safe-v7) for the later family documentation.
+
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
 **Target:** RAK4631 (rak4631). **Status:** CI build published; first physical MX2501 manual read confirmed; automatic telemetry and broader field validation pending. Derived from RAK-HOBO-Safe-v5 (Meshtastic 2.7.26), with MX2501 research retained. Existing production branches and radios unchanged.
 
 ## Models and commands
@@ -19,9 +27,9 @@ Commands: VERSION (corrected V6 build reports RAK HOBO SAFE V6; verify manifest 
 
 Only use after the [V6 workflow](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_hobo_v6.yml) succeeds and the manifest matches the intended source commit.
 
-- [RAK4631 UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/RAK-HOBO-Safe-v6-2026-12-01.uf2)
-- [RAK4631 Nordic OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/RAK-HOBO-Safe-v6-2026-12-01-OTA.zip)
-- [Build manifest / SHA-256](https://raw.githubusercontent.com/canyoncountryadventure/firmware/field-self-recovery/downloads/RAK-HOBO-Safe-v6-2026-12-01-BUILD.txt)
+- [RAK4631 UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3085b7a181f3b8730a66f20ce2217fc4df0ecca4/downloads/RAK-HOBO-Safe-v6-2026-12-01.uf2)
+- [RAK4631 Nordic OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3085b7a181f3b8730a66f20ce2217fc4df0ecca4/downloads/RAK-HOBO-Safe-v6-2026-12-01-OTA.zip)
+- [Build manifest / SHA-256](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3085b7a181f3b8730a66f20ce2217fc4df0ecca4/downloads/RAK-HOBO-Safe-v6-2026-12-01-BUILD.txt)
 - [V5 rollback](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Safe-v5)
 
 404 means not yet published. App-only upgrade preserves settings; do not erase flash. No drone scout or Seeed binary in this build. Use intact Nordic ZIP for BLE DFU.
