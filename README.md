@@ -1,9 +1,17 @@
 # Heltec Gateway V16 — MX2501 PH1 ingest
 
+<!-- DOC_AUDIT_20261202_START -->
+## Release status and version selection — December 2, 2026
+
+Version-specific historical or specialist reference. Keep its original hardware, logger, wiring and acceptance scope; do not substitute another family's firmware. See [Heltec-Gateway-v20](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v20) for the later family documentation.
+
+[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
+<!-- DOC_AUDIT_20261202_END -->
+
 **Heltec WiFi LoRa 32 V4 OLED / ESP32-S3. Based on verified V15 R2.** V16 adds validated PH1 automatic pH, water temperature and electrode mV packets to the existing bounded Cloudflare companion queue. MX2001, DS1, DQ1, legacy Vercel upload, DM scheduling, TLS safeguards, heartbeat/config identity and OTA loader remain unchanged. No change to RAK firmware.
 
 <!-- V16_RELEASE_LINKS_START -->
-[Download V16 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v16/downloads/Heltec-Gateway-v16/Heltec-Gateway-v16-12-01-26-r1.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v16/downloads/Heltec-Gateway-v16/Heltec-Gateway-v16-12-01-26-r1.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v16/downloads/Heltec-Gateway-v16/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/46755450476)
+[Download V16 application BIN](https://github.com/canyoncountryadventure/firmware/raw/6dadd5de9b853327483bda41665e7780f6651127/downloads/Heltec-Gateway-v16/Heltec-Gateway-v16-12-01-26-r1.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/6dadd5de9b853327483bda41665e7780f6651127/downloads/Heltec-Gateway-v16/Heltec-Gateway-v16-12-01-26-r1.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/6dadd5de9b853327483bda41665e7780f6651127/downloads/Heltec-Gateway-v16/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/46755450476)
 <!-- V16_RELEASE_LINKS_END -->
 
 PH1 is exactly 23 bytes, PH/version 1, three float32 BE values (pH, C, mV), human-order six-byte MAC and sequence uint16 BE. Nonfinite/out-of-range values, malformed lengths, version and invalid MAC rejected. The new packet uses the existing dedupe and queue; eight slots reserved for ordinary telemetry. PH1 is not a stage or environmental temperature record, does not alter missing-AUTO tracking, and is never sent to the old legacy Vercel ingest. The worker must accept mx2501 separately before OTA. Stage/dashboard temperature remain MX2001. The pH logger temperature is retained separately. Dashboard rendering and Neon pH ingest are separate follow-ups. PH1 receipt is best effort, not historical replay. Gateway identity remains V14 in heartbeat; signed applied OTA label distinguishes V16.
@@ -16,7 +24,7 @@ Deploy only exact published application BIN with SHA-pinned URL and verified CI;
 **Published V15 R2; initial OTA deployment verified November 30, 2026. Heltec WiFi LoRa 32 V4 OLED / ESP32-S3 / heltec-v4.** Based on published V14 R5 `51f112a6a44127a52220dcbfce1c87fd6a2125bb`. Long-term operational stability and DQ1 end-to-end validation remain pending. Verify hardware target, exact release and checksum before flashing.
 
 <!-- V15_RELEASE_LINKS_START -->
-[Download V15 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v15/downloads/Heltec-Gateway-v15/Heltec-Gateway-v15-11-30-26-r2.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v15/downloads/Heltec-Gateway-v15/Heltec-Gateway-v15-11-30-26-r2.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v15/downloads/Heltec-Gateway-v15/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/46453764112)
+[Download V15 application BIN](https://github.com/canyoncountryadventure/firmware/raw/4f329abec3437d36b39c301e3ba05573b5d94e1c/downloads/Heltec-Gateway-v15/Heltec-Gateway-v15-11-30-26-r2.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/4f329abec3437d36b39c301e3ba05573b5d94e1c/downloads/Heltec-Gateway-v15/Heltec-Gateway-v15-11-30-26-r2.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/4f329abec3437d36b39c301e3ba05573b5d94e1c/downloads/Heltec-Gateway-v15/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/46453764112)
 <!-- V15_RELEASE_LINKS_END -->
 
 ## Deployment status — November 30, 2026
@@ -45,4 +53,4 @@ Deploy only exact published application BIN with SHA-pinned URL and verified CI;
 
 ## Downloads and rollback
 
-[Flashing guide](downloads/Heltec-Gateway-v15/README.md). [V14 R5 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v14/downloads/Heltec-Gateway-v14/Heltec-Gateway-v14-11-28-26-r5.bin). App-only update; never erase bootloader, partitions, NVS or mesh configuration. No temperature compensation change.
+[Flashing guide](downloads/Heltec-Gateway-v15/README.md). [V14 R5 application BIN](https://github.com/canyoncountryadventure/firmware/raw/51f112a6a44127a52220dcbfce1c87fd6a2125bb/downloads/Heltec-Gateway-v14/Heltec-Gateway-v14-11-28-26-r5.bin). App-only update; never erase bootloader, partitions, NVS or mesh configuration. No temperature compensation change.
