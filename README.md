@@ -1,3 +1,165 @@
+# Meshtastic field firmware — releases, downloads and operations
+
+**Updated December 2, 2026 (MST).** Choose hardware and sensor purpose first. This index distinguishes published packages, installation evidence and unfinished physical acceptance. A higher version number in another family is not an upgrade for your board.
+
+## Which version to use
+
+| Hardware / job | Version and status |
+| --- | --- |
+| Moab Heltec V4 OLED gateway, PMS5003 + AHT20 | [V20 R1](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v20): manually Wi-Fi flashed; real sensor replies observed; Cloudflare wired-sensor display deployed. First automatic AQ receipt and endurance validation pending. |
+| Same gateway without wired AQ; rollback retaining missed-transmission timing | [V19 R1](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v19): prior verified signed OTA installation; elapsed per-station rescue polling. |
+| Historical Cloudflare endpoint migration | [V18 R1](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v18): earlier clock-aligned rescue behavior. |
+| RAK4631/RAK19007, ultrasonic + two assigned HOBOs | [V11 corrected e8ee933](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v11): published, corrected build bench-tested and initially deployed at Pack Creek; retain its acceptance limits. |
+| Original SEN0313/A01NYUB and MB7388 two-sensor reference | [Frozen V7](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v7): established working reference; V6 archive downloads are not V7. No public V7 binary directory verified. |
+| RAK DYP-A08 / adaptive sampling | [V8 driver expansion](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v8) / [V9 adaptive/QC](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v9); [V10](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v10) adds rolling WATER READ. Use each station's confirmed setup. |
+| RAK4631 HOBO only, one assigned logger | [Safe V7 R2](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Safe-v7): published corrected single-logger build; exact-build physical acceptance pending. |
+| Chew can node: Seeed XIAO nRF52840 + Wio-SX1262, dual HOBO | [Original Safe V8](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v8): published configuration-journal build. R3 withdrawn; dual-logger reliability/power-cut acceptance pending. |
+| Same Chew can hardware with optional AHT20-compatible air sensor | [Safe V9](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v9): packages published, physical acceptance pending. Uses AIR commands, not Heltec AQ commands. |
+| Experimental pH decoding | [MX2501 Lab V1](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-MX2501-Lab-v1): laboratory reference, not a production recommendation. |
+| Soil, standalone distance or drone updater | Choose the exact family from the catalog below. A drone Scout image belongs on its separate flasher, not the station. |
+
+## Verified download entry points
+
+Links below use immutable publication commits. Download the manifest alongside the matching application; compare SHA-256 before installation.
+
+| Release | Application | Companion / OTA | Manifest |
+| --- | --- | --- | --- |
+| Heltec V20 R1 | [Dated BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3dd70821611a27a32c5c8013d94bdcb4913b46b0/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-02-26-r1.bin) | [Companion ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3dd70821611a27a32c5c8013d94bdcb4913b46b0/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-02-26-r1.zip) | [BUILD.txt](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3dd70821611a27a32c5c8013d94bdcb4913b46b0/downloads/Heltec-Gateway-v20/BUILD.txt) |
+| Heltec V19 R1 | [Dated BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/aa910202d4471aa591d7acab89eaaaa9e8eef73f/downloads/Heltec-Gateway-v19/Heltec-Gateway-v19-12-02-26-r1.bin) | [Companion ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/aa910202d4471aa591d7acab89eaaaa9e8eef73f/downloads/Heltec-Gateway-v19/Heltec-Gateway-v19-12-02-26-r1.zip) | [BUILD.txt](https://raw.githubusercontent.com/canyoncountryadventure/firmware/aa910202d4471aa591d7acab89eaaaa9e8eef73f/downloads/Heltec-Gateway-v19/BUILD.txt) |
+| RAK dual-HOBO water V11 corrected | [Dated UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/39f7a533c403869c464fa0174ece8e09ea06b6f5/downloads/RAK-HOBO-v11/field-rak-water-hobo-v11-12-01-26-e8ee933-unified.uf2) | [Nordic OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/39f7a533c403869c464fa0174ece8e09ea06b6f5/downloads/RAK-HOBO-v11/field-rak-water-hobo-v11-12-01-26-e8ee933-unified-OTA.zip) | [SHA256SUMS.txt](https://raw.githubusercontent.com/canyoncountryadventure/firmware/39f7a533c403869c464fa0174ece8e09ea06b6f5/downloads/RAK-HOBO-v11/SHA256SUMS.txt) |
+| RAK HOBO Safe V7 R2 | [Dated UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/RAK-HOBO-Safe-v7-2026-12-01.uf2) | [Nordic OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/RAK-HOBO-Safe-v7-2026-12-01-OTA.zip) | [BUILD.txt](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/RAK-HOBO-Safe-v7-2026-12-01-BUILD.txt) |
+| Seeed original V8 | [UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/Seeed-HOBO-Safe-v8.uf2) | [Nordic OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/Seeed-HOBO-Safe-v8-OTA.zip) | [BUILD.txt](https://raw.githubusercontent.com/canyoncountryadventure/firmware/70c6d1efcdfa5d069e6069581ad95a9bd47ce08a/downloads/Seeed-HOBO-Safe-v8-BUILD.txt) |
+| Seeed V9 AHT | [UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3085b7a181f3b8730a66f20ce2217fc4df0ecca4/downloads/Seeed-HOBO-Safe-v9.uf2) | [Nordic OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3085b7a181f3b8730a66f20ce2217fc4df0ecca4/downloads/Seeed-HOBO-Safe-v9-OTA.zip) | [BUILD.txt](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3085b7a181f3b8730a66f20ce2217fc4df0ecca4/downloads/Seeed-HOBO-Safe-v9-BUILD.txt) |
+
+Seeed V7's old UF2/ZIP/manifest targets were never published; they are no longer presented as usable download links. V8 is its published successor. This audit checked 147 distinct firmware-repository download references by GitHub directory metadata: 144 existed; three unpublished Seeed V7 references were removed. Existing file presence is not a new binary rehash or field test. Build manifests supply integrity values.
+
+## Heltec operations now in use
+
+Send `AQ AUTO 60` to Heltec Hub for **hourly wired-sensor uploads**. `AQ READ`, `AQ STATUS` and `AQ DIAG` return the same cached sensor summary; `AQ AUTO OFF` stops uploads, not sampling or the fan. The AHT20 is sampled about every 10 seconds; the PMS frame rate is sensor-controlled. Hourly reports are snapshots, not hourly averages.
+
+Moab current temperature uses the **wired AHT20 in °F**, with relative humidity in %, PM1/PM2.5/PM10 in µg/m³, charts, tables and CSV. HOBO temperature history remains separate. AQ DM temperature is currently °C. Moab remains private; manual AQ READ does not itself write the cloud record.
+
+V19/V20 Auto DM rescue uses each station's saved interval since its last valid automatic sensor report. No top-of-hour wait or additional 60-minute minimum. `AUTO DM PACK 1HR` sets the gateway's expected interval; it does not change the field logger. `AQ AUTO 60` is independent of those station rescue settings.
+
+The [V20 README](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v20) contains exact wiring, SHA-256, a complete Windows/VS Code Wi-Fi update command and rollback. Use the current Meshtastic CLI's `--ota-update` on the existing CCA loader; do not use Arduino espota.py or factory erase. A local Wi-Fi flash can leave the cloud's applied OTA label on V19. `HELTEC-GATEWAY-V14` remains a compatibility string; `AQ V20` and the verified artifact identify this manual installation.
+
+## Update formats and device boundaries
+
+| Device | Normal application update |
+| --- | --- |
+| Heltec V4 OLED | Matching application BIN through its existing CCA signed/local OTA flow. Companion ZIP is not Nordic DFU. Preserve the independent loader. |
+| RAK4631 | Matching application UF2 on USB bootloader, or intact Nordic application-only OTA ZIP for BLE DFU. |
+| Seeed Chew can node | Matching application UF2 or intact Nordic OTA ZIP. See V8's operator-tested DFU → XIAO_DFU procedure and board-ID-specific bootloader notes. |
+| Drone flasher | Matching separate Scout/flasher firmware and intended embedded target package. |
+
+Application updates do not implicitly upgrade the bootloader. Preserve identity/PKI, channels, logger MAC locks, calibration and saved configuration. Confirm the custom VERSION reply after an update. Do not substitute an official stock application merely because its Meshtastic baseline version is similar.
+
+## Complete version catalog
+
+Each branch README retains its version-specific commands, wiring and historical notes. The December 2 release-status block takes precedence over earlier claims such as “current release.” Previous deployment descriptions mentioning Vercel/Neon are historical; current watershed ingestion runs on Cloudflare.
+
+### Heltec gateways
+
+| Branch | Version-specific documentation |
+| --- | --- |
+| [Heltec-Gateway-v1](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v1) | CCA Heltec Sensor Gateway |
+| [Heltec-Gateway-v2](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v2) | CCA Heltec Sensor Gateway v2 |
+| [Heltec-Gateway-v4](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v4) | CCA Heltec Sensor Gateway v4 |
+| [Heltec-Gateway-v5](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v5) | CCA Heltec Sensor Gateway V5 |
+| [Heltec-Gateway-v6](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v6) | CCA Heltec Sensor Gateway V6 |
+| [Heltec-Gateway-v7](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v7) | CCA Heltec Sensor Gateway V7 |
+| [Heltec-Gateway-v8](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v8) | CCA Heltec Sensor Gateway V8.2 |
+| [Heltec-Gateway-v9-hour-boundary](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v9-hour-boundary) | CCA Heltec Gateway V9 Clock (historical label) |
+| [Heltec-Gateway-v9-opt-in](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v9-opt-in) | CCA Heltec Sensor Gateway V9 (historical label) |
+| [Heltec-Gateway-v10](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v10) | Heltec Gateway V10 — Cloudflare + Remote Management |
+| [Heltec-Gateway-v11](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v11) | CCES Heltec Gateway V11 |
+| [Heltec-Gateway-v12](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v12) | CCES Heltec Gateway V12 — Reset Diagnosis and Auto-DM Reporting |
+| [Heltec-Gateway-v13](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v13) | Heltec Gateway V13 |
+| [Heltec-Gateway-v14](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v14) | Heltec Gateway V14 — production candidate |
+| [Heltec-Gateway-v15](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v15) | Heltec Gateway V15 — additive RAK V9 DQ1 telemetry support |
+| [Heltec-Gateway-v16](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v16) | Heltec Gateway V16 — MX2501 PH1 ingest |
+| [Heltec-Gateway-v17](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v17) | Heltec Gateway V17 R5 — targeted HOBO polling and watershed pH |
+| [Heltec-Gateway-v18](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v18) | Heltec Gateway V18 — Cloudflare watershed uploads |
+| [Heltec-Gateway-v19](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v19) | Heltec Gateway V19 — poll when a transmission is missed |
+| [Heltec-Gateway-v20](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v20) | Heltec Gateway V20 — wired air quality (PMS5003 + AHT20) |
+
+### RAK HOBO-only and laboratory
+
+| Branch | Version-specific documentation |
+| --- | --- |
+| [RAK-HOBO-MX2501-Lab-v1](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-MX2501-Lab-v1) | RAK HOBO MX2501 Lab V1 — experimental decoding (2026-12-01) |
+| [RAK-HOBO-Safe-v1](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Safe-v1) | RAK HOBO Safe v1 |
+| [RAK-HOBO-Safe-v2](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Safe-v2) | RAK HOBO Safe v2 |
+| [RAK-HOBO-Safe-v3](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Safe-v3) | RAK HOBO Safe v3 |
+| [RAK-HOBO-Safe-v4](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Safe-v4) | RAK HOBO Safe v4 |
+| [RAK-HOBO-Safe-v5](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Safe-v5) | RAK-HOBO-Safe-v5 — Field BLE Recovery V5.1 (2026-11-05) |
+| [RAK-HOBO-Safe-v6](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Safe-v6) | RAK-HOBO-Safe-v6 — experimental four-model HOBO firmware |
+| [RAK-HOBO-Safe-v7](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Safe-v7) | RAK-HOBO-Safe-v7 — four-model HOBO Safe release candidate |
+
+### RAK water distance + HOBO
+
+| Branch | Version-specific documentation |
+| --- | --- |
+| [RAK-Water-Distance-HOBO-v1](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v1) | RAK Water Distance + HOBO v1 |
+| [RAK-Water-Distance-HOBO-v2](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v2) | RAK Water Distance + HOBO v2 |
+| [RAK-Water-Distance-HOBO-v3](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v3) | RAK Water Distance + HOBO v3 |
+| [RAK-Water-Distance-HOBO-v4](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v4) | RAK Water Distance + HOBO v4 |
+| [RAK-Water-Distance-HOBO-v5](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v5) | RAK Water Distance + HOBO V5 |
+| [RAK-Water-Distance-HOBO-v6](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v6) | CCA RAK Water Distance + HOBO V6 |
+| [RAK-Water-Distance-HOBO-v7](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v7) | RAK Water Distance + HOBO V7 — FINAL WORKING RELEASE FOR THE TWO ORIGINAL SENSORS |
+| [RAK-Water-Distance-HOBO-v8](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v8) | RAK Water Distance + HOBO V8 |
+| [RAK-Water-Distance-HOBO-v9](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v9) | RAK Water Distance + HOBO V9 |
+| [RAK-Water-Distance-HOBO-v10](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v10) | RAK Water Distance + HOBO V10 |
+| [RAK-Water-Distance-HOBO-v11](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v11) | RAK Water Distance + Dual HOBO V11 |
+
+### RAK soil and standalone distance
+
+| Branch | Version-specific documentation |
+| --- | --- |
+| [RAK-Soil-Moisture-HOBO-v1](https://github.com/canyoncountryadventure/firmware/tree/RAK-Soil-Moisture-HOBO-v1) | RAK Soil Moisture + HOBO v1 |
+| [RAK-Soil-Moisture-HOBO-v2](https://github.com/canyoncountryadventure/firmware/tree/RAK-Soil-Moisture-HOBO-v2) | RAK Soil Moisture + HOBO v2 |
+| [RAK-Soil-Moisture-HOBO-v3](https://github.com/canyoncountryadventure/firmware/tree/RAK-Soil-Moisture-HOBO-v3) | RAK Soil Moisture + HOBO v3 |
+| [RAK-Soil-Moisture-HOBO-v4](https://github.com/canyoncountryadventure/firmware/tree/RAK-Soil-Moisture-HOBO-v4) | RAK Soil Moisture + HOBO v4 |
+| [RAK-Water-Distance-v1](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-v1) | RAK Water Distance v1 |
+| [RAK-Water-Distance-v2](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-v2) | RAK Water Distance v2 |
+
+### Seeed HOBO
+
+| Branch | Version-specific documentation |
+| --- | --- |
+| [Seeed-HOBO-Safe-v1](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v1) | Seeed HOBO Safe v1 |
+| [Seeed-HOBO-Safe-v2](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v2) | Seeed HOBO Safe v2 |
+| [Seeed-HOBO-Safe-v3](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v3) | Seeed HOBO Safe v3 |
+| [Seeed-HOBO-Safe-v4](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v4) | Seeed HOBO Safe v4 |
+| [Seeed-HOBO-Safe-v5](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v5) | Seeed-HOBO-Safe-v5 — Field BLE Recovery V5.1 (2026-11-04) |
+| [Seeed-HOBO-Safe-v6](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v6) | Seeed-HOBO-Safe-v6 — four-model HOBO Safe release candidate |
+| [Seeed-HOBO-Safe-v7](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v7) | Seeed HOBO Safe V7 — persistent-configuration recovery |
+| [Seeed-HOBO-Safe-v8](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v8) | Seeed HOBO Safe V8 — dual HOBO monitoring with V7 persistence |
+| [Seeed-HOBO-Safe-v9](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v9) | Seeed HOBO Safe V9 — dual HOBO + AHT air temperature/humidity |
+
+### Seeed distance variants
+
+| Branch | Version-specific documentation |
+| --- | --- |
+| [Seeed-Water-Distance-HOBO-v1](https://github.com/canyoncountryadventure/firmware/tree/Seeed-Water-Distance-HOBO-v1) | Seeed Water Distance + HOBO v1 |
+| [Seeed-Water-Distance-HOBO-v2](https://github.com/canyoncountryadventure/firmware/tree/Seeed-Water-Distance-HOBO-v2) | Seeed Water Distance + HOBO v2 |
+| [Seeed-Water-Distance-HOBO-v3](https://github.com/canyoncountryadventure/firmware/tree/Seeed-Water-Distance-HOBO-v3) | Seeed Water Distance + HOBO v3 |
+| [Seeed-Water-Distance-HOBO-v4](https://github.com/canyoncountryadventure/firmware/tree/Seeed-Water-Distance-HOBO-v4) | Seeed Water Distance + HOBO v4 |
+| [Seeed-Water-Distance-v1](https://github.com/canyoncountryadventure/firmware/tree/Seeed-Water-Distance-v1) | Seeed Water Distance v1 |
+| [Seeed-Water-Distance-v2](https://github.com/canyoncountryadventure/firmware/tree/Seeed-Water-Distance-v2) | Seeed Water Distance v2 |
+
+### Drone flashing
+
+| Branch | Version-specific documentation |
+| --- | --- |
+| [Remote-Drone-Flashing](https://github.com/canyoncountryadventure/firmware/tree/Remote-Drone-Flashing) | Remote Drone Flashing |
+| [Remote-Drone-Flashing-v2](https://github.com/canyoncountryadventure/firmware/tree/Remote-Drone-Flashing-v2) | HOBO Drone Flashers — Current V5.1 |
+
+## Historical recovery documentation
+
+<details>
+<summary>Earlier index and field-self-recovery implementation notes (historical; not current release selection)</summary>
+
 # Meshtastic field firmware — current published releases
 
 **Release index verified December 1, 2026.** Select the correct hardware and purpose. RAK water-distance V11 and RAK HOBO-only V7 are distinct applications. The source branches contain full installation, commands, recovery behavior and field acceptance notes. This index links immutable publication commits, not mutable generic filenames.
@@ -113,3 +275,5 @@ The 30-second STATUS poll is an observation interval between the radio and logge
 GitHub Actions verifies compilation and packaging for both supported targets. Before unattended deployment, verify the intended logger MAC, `READ`, `LOGGER`, `STATUS`, `DIAG`, `VERSION`, and `DFU` behavior on the actual hardware.
 
 A successful CI build does not by itself prove physical BLE range, HOBO sensor behavior, LoRa delivery, power-system stability, or drone DFU operation. V4 Scout artifacts are therefore left explicitly unavailable until matching Scout images exist and are separately verified.
+
+</details>
