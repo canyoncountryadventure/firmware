@@ -3,6 +3,7 @@ on:
   push:
     branches: [RAK-Water-Distance-HOBO-v12]
     paths:
+      - "README.md"
       - "src/**"
       - "test/test_hobo_v5/**"
       - "test/test_hobo_v6/**"

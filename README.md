@@ -48,6 +48,10 @@ For SEN0313/MB7388 with a Pololu 2810, leave its physical slide switch **OFF** f
 
 Rolling back to V11 preserves V11 calibration and logger records, but **V11 ignores the V12 OFF setting and resumes its ultrasonic work**. Reinstalling V12 reads its retained control records again. Earlier V11 physical deployment evidence is documented in the inherited reference; it does not certify V12.
 
+## Retained radio and recovery controls
+
+Meshtastic RF parameters and normal routing remain user configured. The inherited V7/V8 sensor selection, Pololu wiring and BLE controls are documented in [the full legacy reference](README-V8.md). `REBOOT` is the watchdog-origin hardware reset; `SOFT REBOOT` and `RADIO RESET` reset the CPU without deliberate identity erasure. `DFU` enters the established Nordic update procedure. `LAST RESORT` is destructive and is not part of installing or configuring V12.
+
 ## Audit and validation
 
 The V12 audit covers saved OFF at boot before driver initialization; active-job cancellation; manual and automatic sampling entry points; retry and reinitialization suppression; stale cached replies and telemetry; ON recovery; failed/torn/corrupted writes; sequence rollover; command separation from HOBO; and preservation of corrected V11 dual-slot code, ultrasonic drivers and QC algorithms.
