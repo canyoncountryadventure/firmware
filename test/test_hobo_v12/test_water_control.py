@@ -208,6 +208,13 @@ int main(){
         M reboot;reboot.loadControl();assert(reboot.waterEnabled);
     }
     reset();M aliases;command(aliases," /water sensor off  ");assert(!aliases.waterEnabled);command(aliases,"water sensor on");assert(aliases.waterEnabled);
+    for(const char*off:{"water off","Water Off","wAtEr oFf","water sensor off","WaTeR SeNsOr OfF"}){
+        reset();M mixed;command(mixed,off);assert(!mixed.waterEnabled);
+        for(const char*on:{"water on","Water On","wAtEr oN","water sensor on","WaTeR SeNsOr On"}){
+            command(mixed,on);assert(mixed.waterEnabled);
+            command(mixed,off);assert(!mixed.waterEnabled);
+        }
+    }
     // Reject writes before initial settings are loaded, and ignore broadcast/other node commands.
     reset();M early;early.moduleInitialized=false;command(early,"WATER OFF");assert(early.waterEnabled&&FSCom.files.empty());
     meshtastic_MeshPacket other;other.to=999;const char text[]="WATER OFF";other.decoded.payload.size=sizeof(text)-1;

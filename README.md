@@ -4,17 +4,23 @@
 
 ## Firmware downloads
 
-Build and package verification are pending for this new version. Only use these files after this section records a passing build and exact dated filenames.
+**Build and release verification passed:** [GitHub Actions run 47702518813](https://github.com/canyoncountryadventure/firmware/actions/runs/47702518813). Exact compiled source: `987ae781060b51a5335315c3ef9142d97f2cc57b`. Dated packages published December 6, 2026; the immutable links below select this exact build.
 
-- [USB application-only UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-Water-Distance-HOBO-v12/downloads/RAK-HOBO-v12/field-rak-water-hobo-v12-unified.uf2)
-- [Nordic BLE DFU application-only OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-Water-Distance-HOBO-v12/downloads/RAK-HOBO-v12/field-rak-water-hobo-v12-unified-OTA.zip)
-- [SHA-256 checksums](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v12/downloads/RAK-HOBO-v12)
+| Package | Verified download | Size |
+| --- | --- | ---: |
+| USB application-only UF2 | [field-rak-water-hobo-v12-12-06-26-987ae78-unified.uf2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/a77d460b9f1ddf6f78b70374dc62a00e5b9b78db/downloads/RAK-HOBO-v12/field-rak-water-hobo-v12-12-06-26-987ae78-unified.uf2) | 1,547,776 bytes |
+| Nordic BLE DFU application-only OTA ZIP | [field-rak-water-hobo-v12-12-06-26-987ae78-unified-OTA.zip](https://raw.githubusercontent.com/canyoncountryadventure/firmware/a77d460b9f1ddf6f78b70374dc62a00e5b9b78db/downloads/RAK-HOBO-v12/field-rak-water-hobo-v12-12-06-26-987ae78-unified-OTA.zip) | 774,817 bytes |
+| SHA-256 manifest | [SHA256SUMS.txt](https://raw.githubusercontent.com/canyoncountryadventure/firmware/a77d460b9f1ddf6f78b70374dc62a00e5b9b78db/downloads/RAK-HOBO-v12/SHA256SUMS.txt) | 244 bytes |
+
+- UF2 SHA-256: `e190874cd24f125a3bf3bda34715474c29b9c6276e4dd648fad1c34d0e8952da`
+- OTA ZIP SHA-256: `41d96b1902d9dc9412419b5bf772d9f35b8fc264941a2ac59bbede9bd0257c4c`
+- Matching application payload: 773,768 bytes; nRF52840 application range `0x26000..0xe2f00`, Nordic S140 `0x00B6`, verified init CRC16 `C98B`.
 - [V12 build workflow](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_rak_water_v12.yml?query=branch%3ARAK-Water-Distance-HOBO-v12)
 - [Corrected V11 rollback and inherited operating reference](README-V11.md)
 
 ## Ultrasonic controls
 
-Send direct messages to the **station radio**:
+Send direct messages to the **station radio**. Commands are case-insensitive: `water off`, `Water Off` and `WATER OFF` are equivalent. The existing HOBO and recovery command matching is also case-insensitive:
 
 | Command | Behavior |
 | --- | --- |
@@ -32,7 +38,7 @@ For an MX2001 + MX2501 station without ultrasonic, flash V12, verify `VERSION`, 
 
 ## Power and restart behavior
 
-OFF lowers RAK19007 IO1/P0.17, ends the reserved sensor UART, clears volatile distance/QC/flood history and lets the distance task idle at 30-second intervals. It does not emit invalid distance packets to announce OFF. It preserves selected sensor, calibration and lock, sample count, reporting schedule, adaptive/QC settings, mesh identity and both HOBO assignments. Distance measurement/configuration commands other than the inspection commands above return an OFF message until enabled. ON clears stale history and queues a fresh scheduled burst; manually forced flood mode remains part of the saved configuration.
+OFF lowers RAK19007 IO1/P0.17, ends the reserved sensor UART, clears volatile distance/QC/flood history and lets the distance task idle at 30-second intervals. It does not emit invalid distance packets to announce OFF. Packets queued before OFF may still finish transmitting; disabled operation does not enqueue new distance packets. It preserves selected sensor, calibration and lock, sample count, reporting schedule, adaptive/QC settings, mesh identity and both HOBO assignments. Distance measurement/configuration commands other than the inspection commands above return an OFF message until enabled. ON clears stale history and queues a fresh scheduled burst; manually forced flood mode remains part of the saved configuration.
 
 The setting uses separate CRC-verified A/B records (`water_control_a.bin`, `water_control_b.bin`) rather than changing V11 calibration or HOBO file formats. Writes are verified before the runtime setting changes; a failed save returns an error. Repeating the current state avoids another flash write. Boot selects the newest valid record; if neither is valid or present, it defaults ON. Keep the normal application update method: a filesystem erase removes this setting along with other preferences.
 
