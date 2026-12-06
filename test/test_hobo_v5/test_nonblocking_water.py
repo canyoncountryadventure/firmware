@@ -24,7 +24,7 @@ assert "readDistance();" in source[source.index("void DistanceSensorModule::serv
 assert "readDistance();" not in source[source.index("ProcessMessage DistanceSensorModule::handleReceived"):source.index("int32_t DistanceSensorModule::runOnce")]
 assert "std::sort(sampleValues, sampleValues + sampleCount)" in source
 assert "finishCalibration(knownStage, requester, channel, median, low, high)" in source
-assert "sampleJob != SampleJob::NONE || activeDriver == nullptr" in source
+assert "!waterEnabled||sampleJob!=SampleJob::NONE||activeDriver==nullptr" in re.sub(r"\s+", "", source)
 assert "if (sampleBusy() && strncmp(command, \"CAL \", 4) == 0" in source
 assert "setDistanceSensorPower(true);" in source
 print("PASS: nonblocking 8s sensor warmup, single power window, deferred replies, safe calibration and AUTO probing")

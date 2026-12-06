@@ -1,159 +1,57 @@
-# RAK Water Distance + Dual HOBO V11
+# RAK Water Distance + Dual HOBO V12
 
-<!-- DOC_AUDIT_20261202_START -->
-## Release status and version selection — December 2, 2026
+**RAK4631 / RAK19007 · December 6, 2026.** Based on corrected V11 (e8ee933; audited branch head e20e3ad). V12 adds a persistent ultrasonic on/off switch. Use the same image for MX2001 + MX2501 stations with no ultrasonic, or for stations with ultrasonic installed. The default remains **ON** when no V12 control record exists, preserving existing stations' behavior.
 
-Published corrected dual-HOBO water-distance release, with Pack Creek bench/initial deployment evidence. Use the e8ee933 corrected package and matching checksum; retain physical validation limits below. Current watershed gateway/backend routing is Cloudflare; older inherited Neon text is historical.
+## Firmware downloads
 
-[Complete firmware version index](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md). Download links below were checked against GitHub file metadata; published links are pinned where the publication ref was available. Read the checksum/build manifest for the exact revision. Existing commands and deployment notes below apply to **this version**, and dated incident notes are historical. A build or published file does not establish field stability. Application updates and bootloader upgrades are separate; use the matching hardware's update method and preserve identity, keys and calibration.
-<!-- DOC_AUDIT_20261202_END -->
+Build and package verification are pending for this new version. Only use these files after this section records a passing build and exact dated filenames.
 
-**Published RAK4631 / RAK19007 water-distance + dual-HOBO release, corrected build e8ee933.** CI passed; operator confirmed corrected dual-logger bench operation and flashed Pack Creek at approximately 2:50 PM MST on December 1, 2026. Subsequent Pack Creek MX2001, SEN0313 and MX2501 observations reached the watershed database. This is initial field acceptance, not a long-duration reliability or accuracy guarantee. V10 ultrasonic module, drivers, calibration storage, QC, automatic aggregation, rolling DM averaging, flood logic and RF routing unchanged. Existing V10 single-HOBO lock remains the primary; secondary is opt-in. V11 adds time-shared BLE connections for MX2001 and MX2501, not simultaneous links.
+- [USB application-only UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-Water-Distance-HOBO-v12/downloads/RAK-HOBO-v12/field-rak-water-hobo-v12-unified.uf2)
+- [Nordic BLE DFU application-only OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-Water-Distance-HOBO-v12/downloads/RAK-HOBO-v12/field-rak-water-hobo-v12-unified-OTA.zip)
+- [SHA-256 checksums](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v12/downloads/RAK-HOBO-v12)
+- [V12 build workflow](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_rak_water_v12.yml?query=branch%3ARAK-Water-Distance-HOBO-v12)
+- [Corrected V11 rollback and inherited operating reference](README-V11.md)
 
-## V11 connection handover correction — December 1, 2026
+## Ultrasonic controls
 
-Initial physical dual-logger test saved both assignments and read MX2001, but the MX2501 pointer remained zero and targeted reads timed out. Source audit found the scanner selected the secondary address correctly while the connection callback still compared against the primary address. Corrected the callback to use the active slot's address and release rejected attempt state. The actual callback regression harness now checks acceptance of the secondary and rejection of the primary while the secondary is selected. Dual LOGGER/AUTO STATUS includes link:0/1; active identifies the selected slot, not proof of connection. The corrected artifact passed CI and the initial physical dual-logger test. Both lock files and ultrasonic logic are unchanged. The original 51fcb53 binary is superseded; do not use it. Missing-logger, repeated reboot and long-term field testing remain open.
+Send direct messages to the **station radio**:
 
-## Install and downloads — corrected December 1 build
+| Command | Behavior |
+| --- | --- |
+| `WATER OFF` | Save ultrasonic disabled; stop sampling, retries, reinitialization, distance telemetry and cached distance replies. Cancel any pending distance measurement. |
+| `WATER ON` | Save enabled; reinitialize the selected driver and start a fresh sampling window using retained settings. |
+| `WATER SENSOR OFF` / `WATER SENSOR ON` | Aliases for the commands above. |
+| `WATER STATUS` | While disabled, confirms OFF without attempting a reading. While enabled, retains the existing fresh status measurement. |
+| `WATER SENSOR` | Shows Water ON/OFF, saved sensor selection and active driver without sampling. |
+| `WATER CAL STATUS` | Inspect saved calibration while enabled or disabled. |
+| `READ MX2001` / `READ MX2501` / `READ ALL` | Existing HOBO reads, independent of the ultrasonic setting. |
 
-- [Application-only USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/39f7a533c403869c464fa0174ece8e09ea06b6f5/downloads/RAK-HOBO-v11/field-rak-water-hobo-v11-12-01-26-e8ee933-unified.uf2) — 1,543,680 bytes.
-- [Nordic BLE DFU OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/39f7a533c403869c464fa0174ece8e09ea06b6f5/downloads/RAK-HOBO-v11/field-rak-water-hobo-v11-12-01-26-e8ee933-unified-OTA.zip) — 772,769 bytes.
-- [SHA-256 checksums](https://raw.githubusercontent.com/canyoncountryadventure/firmware/39f7a533c403869c464fa0174ece8e09ea06b6f5/downloads/RAK-HOBO-v11/SHA256SUMS.txt) · [Passing CI](https://github.com/canyoncountryadventure/firmware/actions/runs/46739911346) · [V10 rollback](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v10).
-- [HOBO-only RAK Safe V7](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Safe-v7) is a separate single-logger build, not a substitute for V11.
+OFF survives normal reboot and application-only firmware updates. It does **not** disable HOBO Bluetooth, either logger assignment, automatic logger reporting, battery telemetry, mesh routing, watchdog or recovery. Bare `READ`, `LOGGER`, `STATUS`, `LOCK` and HOBO commands retain their existing meanings. `HOBO BLE OFF` is a separate command that disables HOBO polling, not ultrasonic sensing.
 
-Links above are pinned to the publication commit; the source revision is e8ee933383a41c52e84de8ae98ac7db573e4110d. Verify the downloaded SHA-256, export mesh settings and record sensor calibration before updating. Use the intact ZIP for BLE DFU or UF2 via USB bootloader; no factory erase. Verify VERSION, region, identity, channels, calibration and both logger locks after update. V11 does not contain the Seeed V7/V8 non-destructive preference journal.
+For an MX2001 + MX2501 station without ultrasonic, flash V12, verify `VERSION`, send `WATER OFF`, then `WATER SENSOR`. Confirm `READ MX2001`, `READ MX2501` and `LOGGER` show the intended two loggers. Confirm independent automatic logger reports after new records are written. If logger assignments already exist, retain them. Otherwise follow the V11 dual setup using the actual station logger MACs; do not copy Pack Creek addresses to another station.
 
-## Pack Creek dual HOBO setup
+## Power and restart behavior
 
-1. With the existing MX2001 connected, use LOGGER and confirm its identity. If not locked, send LOCK or LOCK MX2001 <MAC>, then verify connection and STATUS baseline.
-2. Send `LOCK MX2501 D6:72:72:0F:FD:05` for Pack Creek while the primary is connected and idle. Pack Creek MX2001 is F1:0D:9D:29:C3:2D; the MX2501 address is corroborated by received Neon observations. For other sites substitute the actual logger MAC (bench pH MAC F4:5E:4C:E3:AF:48 is not the field unit). A separate persistent secondary record is saved. Primary lock is unchanged.
-3. Send LOGGER or AUTO STATUS; check both independent pointers, intervals and TX counters. Send READ MX2001, READ MX2501, READ ALL (two replies). Bare READ continues to target MX2001 in dual mode. WATER READ continues to target the ultrasonic rolling average.
-4. Confirm both logger reports after reconnect and reboot. UNLOCK MX2501 while primary is active/idle disables secondary; primary remains assigned. Remove secondary before changing the primary lock. HOBO BLE OFF disables all HOBO polling and leaves ultrasonic operation intact.
+OFF lowers RAK19007 IO1/P0.17, ends the reserved sensor UART, clears volatile distance/QC/flood history and lets the distance task idle at 30-second intervals. It does not emit invalid distance packets to announce OFF. It preserves selected sensor, calibration and lock, sample count, reporting schedule, adaptive/QC settings, mesh identity and both HOBO assignments. Distance measurement/configuration commands other than the inspection commands above return an OFF message until enabled. ON clears stale history and queues a fresh scheduled burst; manually forced flood mode remains part of the saved configuration.
 
-Single central connection rotates between assigned addresses. Model-specific advertisement evidence and validated GATT response are required. Each slot keeps independent last-sent pointer and counter in RAM; reconnecting does not reset the slot baseline. First observation seeds baseline; only subsequent new pointers produce automatic telemetry. Short intervals use half-interval target checks, longer intervals 30 s; handover, missing logger and radio delays can skip historical records. Not a guarantee of every 20-second record. Visits aim for bounded 45 s recovery/handover; targeted reads may take up to two minutes. Missing sensor does not intentionally erase the other assignment. No automatic historical backfill. The V10 recovery/watchdog policy is retained, not the separate Safe V6 policy. Dual polling increases BLE activity; measure power consumption in field.
+The setting uses separate CRC-verified A/B records (`water_control_a.bin`, `water_control_b.bin`) rather than changing V11 calibration or HOBO file formats. Writes are verified before the runtime setting changes; a failed save returns an error. Repeating the current state avoids another flash write. Boot selects the newest valid record; if neither is valid or present, it defaults ON. Keep the normal application update method: a filesystem erase removes this setting along with other preferences.
 
-MX2001 MX2 packets unchanged; MX2501 PH1 carries pH, temperature C, electrode mV and MAC; both respect HUB routing. Heltec V17 now decodes PH1 and targeted pH DM replies; Pack Creek and Mill Creek pH use Neon moab_watersheds, while Cloudflare handles polling controls. The watershed dashboard has a separate pH card, chart and measurement/CSV columns. Do not infer pH from voltage or confuse MX2501 temperature with the primary stage logger. No MX2501 battery conversion. [MX2501 bench evidence](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-MX2501-Lab-v1).
+For SEN0313/MB7388 with a Pololu 2810, leave its physical slide switch **OFF** for firmware power control. For a DYP-A08 wired directly to regulated 3.3 V, software OFF stops polling but cannot disconnect the sensor's supply. Disconnect it or use appropriate external switching if physical power removal is needed. Battery savings have not been measured; this release removes unnecessary ultrasonic workload when disabled, not the energy required for dual-HOBO BLE polling or LoRa.
 
-## Validation gate
+## Install and verify
 
-V10 regression suite, native MX2501 codec and independent slot tests, app-only UF2/OTA verification. Physical tests remain required: dual discovery, two distinct pointers and counters, targeted READs, missing secondary and missing primary, reconnect, reboot, 20 s and field intervals, V10 WATER READ/ADAPT STATUS/QC STATUS and calibration, and gateway intake. Initial Pack Creek deployment is complete; further rollouts require site-specific validation. Existing ultrasonic RAM windows reset on reboot as in V10.
+1. Confirm hardware is RAK4631/RAK19007. Save mesh settings, logger identities and calibration before updating.
+2. Use the application-only UF2 through the USB bootloader, or the intact application-only OTA ZIP through the established Nordic BLE DFU procedure. Do not factory erase or flash a Scout/drone image to the station.
+3. Verify `VERSION` identifies **RAK WATER DISTANCE + HOBO V12** and the matching source SHA. Confirm identity, channels, region, logger assignments and calibration.
+4. For a station without ultrasonic, send `WATER OFF`, then `WATER SENSOR`, then both targeted HOBO reads. Verify OFF again following the next normal reboot and verify automatic logger reports.
+5. For ultrasonic-equipped stations, retain ON and verify scheduled reports, calibration, `WATER READ`, adaptive/QC status and both logger reports. Exercise OFF during a measurement, then ON, on bench hardware before unattended use.
 
----
+Rolling back to V11 preserves V11 calibration and logger records, but **V11 ignores the V12 OFF setting and resumes its ultrasonic work**. Reinstalling V12 reads its retained control records again. Earlier V11 physical deployment evidence is documented in the inherited reference; it does not certify V12.
 
-## Historical V10 documentation (not current V11 status)
+## Audit and validation
 
-**RAK4631 / RAK19007. V10 adds rolling DM aggregation to the V9 scheduler base. Field validation pending.** Flash only verified V10 CI artifacts. V7–V9 remain unchanged.
+The V12 audit covers saved OFF at boot before driver initialization; active-job cancellation; manual and automatic sampling entry points; retry and reinitialization suppression; stale cached replies and telemetry; ON recovery; failed/torn/corrupted writes; sequence rollover; command separation from HOBO; and preservation of corrected V11 dual-slot code, ultrasonic drivers and QC algorithms.
 
-## V10 rolling WATER READ
-- Scheduled bursts retain existing QC and AUTO aggregation (`AGG MEAN` or `AGG MEDIAN`).
-- Independent volatile 180-point ring retains accepted burst medians after AUTO clears its own window. In normal mode `WATER READ` returns the arithmetic mean of up to the report/sample ratio, within the configured report interval. Five-minute sampling and hourly reporting means up to 12. Fresh cached reads do not energize the sensor.
-- Empty/stale/failed cache: one fresh QC-checked burst, return its median and seed only the DM ring. Failure returns no invented stage. One to eleven available bursts yield a partial mean; twelve yield the full mean. A busy sensor may return busy; retry after the current job.
-- Flood/WATCH/recovery/INSTANT: newest recent accepted burst, not a long mean. Uncertainty bypasses cached data for fresh QC. Transitions, sensor reinitialization, recalibration, timing/QC changes and reboot discard history. A failed scheduled measurement blocks reuse until a good burst. Monotonic timestamps protect against clock rollover.
-- `WATER RAW` remains a fresh diagnostic; `WATER VERIFY`, `WATER TELEMETRY NOW`, bare HOBO `READ`, calibration and radio settings retain their prior behavior.
-- Heltec's existing text fields remain compatible. `Bursts:N Mean/Latest Age:Ns` or `Bursts:1 Fresh` appears in the DM; existing gateway does not store that suffix in the dashboard. Cached spread/MAD are maximum within-burst values.
-- Pack Creek: `SAMPLES 20`, `MODE ADAPTIVE` (only if needed), `ADAPT SAMPLE 5MIN`, `ADAPT REPORT 1HR`, `AGG MEAN`, `ADAPT STATUS`, `WATER READ`. Compare DM and AUTO separately since rolling and fixed windows need not align. Smoothing does not guarantee bias removal.
-- Validate reboot, partial/full buffer, AUTO clearing, stale or rejected bursts, flood, raw diagnostics, gateway ingest and HOBO reference in the field.
+`test/test_hobo_v12/test_water_control.py` executes production persistence, control, command routing and scheduler methods against fake storage, clock and hardware. It checks all five sampling modes and verifies the audited V11 logger/driver files remain byte-identical. Existing V5–V11 regression programs remain in the release workflow. Packaging verifies the nRF52840 family, application address range, V12/source markers, UF2 structure and matching Nordic OTA binary/init CRC, then publishes SHA-256 sums.
 
-## V10 downloads (after green CI and publication)
-- [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/1ed3a5bec168b334bfc715261b242000a51d1bf6/downloads/RAK-HOBO-v10/field-rak-water-hobo-v10-unified.uf2)
-- [BLE DFU OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/1ed3a5bec168b334bfc715261b242000a51d1bf6/downloads/RAK-HOBO-v10/field-rak-water-hobo-v10-unified-OTA.zip)
-- [Dated files and SHA256](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v10/downloads/RAK-HOBO-v10)
-- [V10 CI](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_rak_water_v10.yml?query=branch%3ARAK-Water-Distance-HOBO-v10)
-- [Verified V9 rollback](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v9)
-
-A 404 means not published. Inherited V9 binaries are not V10. App-only update preserves configuration. Confirm VERSION after flashing. No radio has been flashed by this source change.
-
-## Historical V9 documentation (not current gateway/backend status)
-**Published adaptive water monitoring firmware, RAK4631 / RAK19007. Initial DYP-A08 bench deployment November 30, 2026; field validation ongoing.** Only flash verified CI artifacts. V7 and V8 are unchanged. No temperature compensation changes.
-
-## V9 scheduler correction — November 30, 2026
-
-In-place V9 correction; no V10, no changes to calibration storage, sensor drivers, radio settings, aggregation or flood thresholds. Pack Creek and DYPA08 2 showed valid DS1/DQ1 reports immediately followed by invalid reports with zero buffered points and zero missed samples. The cause is an outdated scheduler clock after a completed sampling job publishes and updates the report timestamp. Unsigned subtraction could make a newly completed report look overdue.
-
-The correction refreshes the clock after sampling and reinitialization, uses wrap-safe deadline comparisons, and prevents transmission of an untouched or already-cleared window. A genuinely failed burst still increments the missed count and reports invalid; WATCH/FLOOD transitions retain their immediate-report behavior. Failed packet allocation retains the buffered window and retries after five seconds. The production scheduler regression harness exercises all five modes, stale clocks, empty buffers, actual failures, allocation retry, flood/watch, and 32-bit clock rollover.
-
-**Flash gate:** the generic download filenames may still point to the original V9 until this correction's CI build and publication succeed. Do not flash them as corrected until the dated artifact matches the scheduler-fix commit and the build is green. Use the application-only UF2 or OTA ZIP; retain calibration and configuration. Verify VERSION/source SHA, WATER CAL STATUS, ADAPT STATUS, QC STATUS and subsequent scheduled reports. At Pack Creek, check that valid hourly SEN0313 reports are no longer followed by empty invalid packets; confirm at least two normal report cycles and that genuine invalid readings remain visible. No database or gateway changes are required for the firmware correction itself.
-
-## V9 rollback downloads (historical)
-- [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/5d87ec9a7da5628590d37c2ec28105aca4fe1429/downloads/RAK-HOBO-v9/field-rak-water-hobo-v9-unified.uf2)
-- [BLE DFU OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/5d87ec9a7da5628590d37c2ec28105aca4fe1429/downloads/RAK-HOBO-v9/field-rak-water-hobo-v9-unified-OTA.zip)
-- [Checksums and dated files](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v9/downloads/RAK-HOBO-v9)
-- [Build and tests](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_rak_water_v9.yml)
-- [V8 rollback, complete wiring and original command reference](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v8) | [V7 original sensor rollback](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v7)
-
-404 means not published. Never use inherited V8 files as V9. Use app-only DFU/UF2; do not factory-reset. Verify VERSION after installation.
-
-## Initial deployment and operating status — November 30, 2026
-
-Both DYP-A08 test radios were flashed with V9. Operator-reported DM checks and initial telemetry confirmed adaptive mode on DYPA08 1 and instant mode on DYPA08 2. Both use 20 samples per burst and a 10-minute normal measurement/reporting schedule after the operator changed Sensor 1 to `600/600s`. Initial QC checks showed 8 and 9 passes respectively, zero rejects/retries and zero spread/MAD in the last burst. These are initial bench results, not proof of absolute accuracy, flood response or long-term stability. The counters were observed before completion of the comparison; they are not live values.
-
-[Heltec V15 R2 gateway](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v15) has been installed and verified by OTA; it supports DS1 and optional DQ1. The Cloudflare extended intake/schema and end-to-end receiver validation remain pending. Leave `ADAPT EXTENDED OFF` on deployed RAKs until those steps are complete.
-
-## Quick start
-
-Calibration, configured sensor, legacy interval and sample count remain in the V8 A/B record. New settings use separate CRC-verified A/B slots. Default mode INSTANT for migration compatibility; prior saved sample count, legacy interval and calibration are retained. QA/QC applies in every mode. No commands are required to continue the old schedule after a successful upgrade. To explicitly configure 20 samples and enable adaptive:
-```
-VERSION
-WATER SENSOR
-WATER CAL STATUS
-SAMPLES 20
-MODE ADAPTIVE
-ADAPT STATUS
-QC STATUS
-WATER READ
-WATER TELEMETRY NOW
-```
-SEN0313 and MB7388 retain Pololu IO1/8-second settle; DYP-A08 controlled UART uses direct 3.3V, crossed TX/RX, 9600 baud, 0x00 trigger. Existing HOBO, BLE, HUB, watchdog, radio routing and sensor drivers unchanged. [Full legacy reference](README-V8.md) includes flashing/wiring, calibration and all original commands. Bare READ is HOBO; use WATER READ for distance. Meshtastic RF parameters remain user configured.
-
-## Modes
-| Command | Sample interval | Routine report |
-|---|---|---|
-| MODE INSTANT | WATER INTERVAL | Every burst |
-| MODE MEDIAN15 | 5 min | 15 min |
-| MODE MEDIAN30 | 10 min | 30 min |
-| MODE MEDIAN60 | 15 min | 60 min |
-| MODE ADAPTIVE | 15 min | 60 min |
-| AGG MEAN / AGG MEDIAN | unchanged | Normal aggregation method |
-
-Use ADAPTIVE for stream monitoring where event response matters; use fixed MEDIAN modes when an unchanging buffered schedule is required, and INSTANT for one report per accepted burst or controlled comparison tests. Quality control is active in every mode. The names of the fixed MEDIAN modes describe their default schedules; `AGG MEAN` / `AGG MEDIAN` select the normal aggregation method.
-
-Adaptive flood 5 min sample / 5 min report; recovery 5 min sample / 15 min report; 30 min quiet hold. Triggers 50 mm consecutive rise, 100 mm cumulative rise within 30 min or configured absolute stage. Shorter distance means rising water. Confirm suspect changes; failed suspected flood enters WATCH and samples faster, sends invalid telemetry. Clear within 20 mm of pre-event distance or configured calibrated stage. Renewed rise/high water returns to FLOOD. Baseline needed for rate triggers. Manual FLOOD ON / FLOOD AUTO. 15-min detection can miss rapid events, adjust before storms.
-
-## Quality control
-3–20 fresh samples, twice count max attempts per burst. Median, spread and MAD. Retry after 5 sec if spread >50 mm, MAD >10 mm, insufficient samples, or >50 mm jump from accepted automatic baseline. Maximum three bursts; confirmed clean coherent rise or agreeing repeat accepted. Calibration stricter (spread <=20 mm). Failed verification invalid, no fabricated stage. Spread 21–50 mm questionable. QC STATUS exposes counts and last burst spread/MAD. Normal composites need >=50% expected accepted bursts except transitions. Manual reads do not enter the AUTO window; V10 fresh fallback seeds only independent DM history. Flood thresholds are provisional; field validation mandatory.
-
-## Read-only statistics
-
-- `QC STATUS`: accepted/pass, rejected and retry counters, latest burst spread and median absolute deviation (MAD), limits, sample count and jump threshold. A jump above the threshold triggers verification, not automatic rejection. Zero spread/MAD demonstrates repeatability, not absolute accuracy.
-- `BUFFER STATUS`: accepted buffered measurements, aggregate statistics and event peak; an empty window or no recorded event is not a zero water level.
-- `ADAPT STATUS`: mode, state and sampling/reporting intervals in seconds (first sample, then report); adaptive settings may be displayed while INSTANT is active.
-- `FLOOD STATUS`: flood state and configured triggers. Rate-based flood/recovery scheduling applies in ADAPTIVE mode.
-
-## Commands (DM, optional WATER prefix)
-| Command | Meaning |
-|---|---|
-| MODE / ADAPT STATUS / FLOOD STATUS | Mode, state, intervals |
-| ADAPT SAMPLE 15MIN / ADAPT REPORT 1HR | Normal timing |
-| FLOOD SAMPLE 5MIN / FLOOD REPORT 5MIN | Event timing |
-| RECOVERY SAMPLE 5MIN / RECOVERY REPORT 15MIN / RECOVERY HOLD 30MIN | Recovery |
-| QC SPREAD 50MM / QC MAD 10MM / QC JUMP 50MM | QA limits |
-| FLOOD TRIGGER 50MM / FLOOD SUSTAINED 100MM / FLOOD QUIET 20MM | Stage change / recovery |
-| FLOOD HIGH 2FT / FLOOD HIGH OFF | Absolute stage, calibrated |
-| FLOOD CLEAR 0.95FT / FLOOD CLEAR AUTO | Clear elevation |
-| FLOOD ON / FLOOD AUTO | Force / automatic |
-| QC STATUS / BUFFER STATUS | Quality, buffer and peak |
-| AGG MEAN / AGG MEDIAN | Normal aggregation |
-| ADAPT EXTENDED ON / OFF | Optional companion protocol; OFF by default |
-| ADAPT DEFAULTS | Defaults, preserve mode/calibration |
-| ADAPT HELP | Command reference |
-
-Sample >=60s, report exact multiple of sample and <=3h. Every intermediate interval pair must also be valid. From the default adaptive 900/3600 seconds, send `ADAPT SAMPLE 10MIN`, then `ADAPT REPORT 10MIN`, then `ADAPT STATUS` to confirm 600/600 seconds. Mode changes discard partial window. WATER INTERVAL controls INSTANT only. Settings persist. Manual WATER TELEMETRY NOW is fresh reading, not buffer flush.
-
-## Telemetry / limitations
-Legacy DS1 24-byte packet unchanged, normal representative stage, latest event stage, invalid flags. Existing gateways remain compatible with DS1. Heltec V15 R2 adds DQ1 forwarding; live Cloudflare decoding/storage, dashboard display and flood notification validation remain pending. Optional DQ1 companion described in [protocol](ADAPTIVE-PROTOCOL.md); **do not enable before gateway/backend validation**. Window RAM retains up to 180 burst medians, times, spread/MAD, missed count; peak distance and time retained for event. Unfinished windows/event state lost on reboot; configuration persists. Allocation failure retains window, enqueue does not prove receipt; no end-to-end acknowledgment or permanent raw sample logging. DQ adds packets. No Cloudflare/Neon change in this release. For discharge volume calculate CFS per accepted stage, not from mean stage alone.
-
-## Validation
-CI runs legacy preservation, DYP protocol, production sampling harness and adaptive C++ tests, app-only chip/source/OTA verification, checksums and publish. Field tests: stationary target, 367 mm spread, low-spread wrong echo, simulated rising/receding flood and relapse, incomplete windows, power/airtime, reboot, old gateway, HOBO comparison. CI is not hardware/field certification. Roll back to V8 for DYP or V7 original sensors if needed.
-
-### Existing radio reset commands
-`REBOOT` is the watchdog-origin hardware reset; `SOFT REBOOT` and `RADIO RESET` reset the CPU without deliberate identity erasure. `LAST RESORT` is destructive. See the preserved [V8 reference](README-V8.md) for details.
+Physical V12 validation, actual OFF/ON power measurements and long-duration dual-logger field acceptance remain pending. No station is automatically flashed by publication.

@@ -89,6 +89,7 @@ struct Driver {
     }
 };
 struct DistanceSensorModule {
+    bool waterEnabled=true;
     Driver mb7388Driver, uartDriver;
     Driver *activeDriver = &mb7388Driver;
     DistanceSensorType activeType = DistanceSensorType::MB7388;
@@ -245,11 +246,13 @@ uint32_t clockMs=600000;
 uint32_t millis(){return clockMs;}
 uint32_t getValidTime(int){return 0;}
 void setDistanceSensorPower(bool){}
+struct FakeSerial { void end(){} } Serial1;
 enum class DistanceSensorType{DYP};
 enum class DistanceReadStatus{OK,TIMEOUT,NO_SENSOR};
 struct DistanceReading{DistanceReadStatus status=DistanceReadStatus::OK;uint32_t distanceMm=2890;};
 struct Packet{bool valid;unsigned points,missed;};
 struct DistanceSensorModule{
+    bool waterEnabled=true;
     enum class SampleJob{SCHEDULED};
     WaterQC::Settings qcConfig;
     WaterQC::Engine qc;
@@ -276,6 +279,7 @@ struct DistanceSensorModule{
     bool sendQCDetails(){details.push_back({qc.count!=0,qc.count,qc.missed});return true;}
     void setDefaults(){}
     void loadConfig(){}
+    void loadControl(){}
     void loadQC(){}
     void configureSensor(DistanceSensorType,bool){}
     void completeQC(bool,uint32_t);

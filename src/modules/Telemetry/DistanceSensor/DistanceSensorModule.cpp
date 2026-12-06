@@ -40,6 +40,8 @@ static constexpr uint32_t SENSOR_RETRY_MS = 30000UL;
 static constexpr uint32_t DEFAULT_REPORT_INTERVAL_SEC = 3600UL;
 static constexpr uint8_t DISTANCE_PACKET_VERSION = 1;
 static constexpr uint8_t WATER_MODE_VALUE = 1;
+static constexpr uint32_t CONTROL_MAGIC = 0x31435457UL;
+static constexpr const char *CONTROL_PATHS[] = {"/prefs/water_control_a.bin", "/prefs/water_control_b.bin"};
 
 // RAK19007 IO1 is Arduino GPIO 17.  It drives the Pololu 2810 ON input.
 // The 2810 physical slide switch must remain OFF for firmware control.
@@ -324,6 +326,121 @@ bool DistanceSensorModule::loadConfig()
     return false;
 }
 
+uint32_t DistanceSensorModule::controlCrc32(const ControlConfig &record) const
+{
+    const auto *bytes = reinterpret_cast<const uint8_t *>(&record);
+    uint32_t crc = 0xFFFFFFFFUL;
+    for (size_t i = 0; i < offsetof(ControlConfig, crc32); ++i) {
+        crc ^= bytes[i];
+        for (uint8_t bit = 0; bit < 8; ++bit)
+            crc = (crc >> 1) ^ (0xEDB88320UL & (0U - (crc & 1U)));
+    }
+    return ~crc;
+}
+
+bool DistanceSensorModule::readControlSlot(int8_t slot, ControlConfig &record) const
+{
+    concurrency::LockGuard guard(spiLock);
+    File file = FSCom.open(CONTROL_PATHS[slot], FILE_O_READ);
+    if (!file)
+        return false;
+    const size_t length = file.size() == sizeof(record) ? file.read(reinterpret_cast<uint8_t *>(&record), sizeof(record)) : 0;
+    file.close();
+    return length == sizeof(record) && record.magic == CONTROL_MAGIC && record.version == 1 && record.enabled <= 1 &&
+           record.reserved == 0 && record.crc32 == controlCrc32(record);
+}
+
+void DistanceSensorModule::loadControl()
+{
+    ControlConfig a = {}, b = {};
+    const bool av = readControlSlot(0, a), bv = readControlSlot(1, b);
+    waterEnabled = true;
+    controlSlot = -1;
+    controlSequence = 0;
+    if (av || bv) {
+        controlSlot = av && (!bv || sequenceNewer(a.sequence, b.sequence)) ? 0 : 1;
+        const auto &record = controlSlot == 0 ? a : b;
+        waterEnabled = record.enabled != 0;
+        controlSequence = record.sequence;
+    }
+}
+
+bool DistanceSensorModule::saveControl(bool enabled)
+{
+    ControlConfig candidate = {};
+    candidate.magic = CONTROL_MAGIC;
+    candidate.sequence = controlSequence + 1;
+    candidate.version = 1;
+    candidate.enabled = enabled ? 1 : 0;
+    candidate.crc32 = controlCrc32(candidate);
+    const int8_t slot = controlSlot == 0 ? 1 : 0;
+    size_t written = 0;
+    {
+        concurrency::LockGuard guard(spiLock);
+        File file = FSCom.open(CONTROL_PATHS[slot], FILE_O_WRITE);
+        if (!file)
+            return false;
+        if (!file.seek(0) || !file.truncate()) {
+            file.close();
+            return false;
+        }
+        written = file.write(reinterpret_cast<const uint8_t *>(&candidate), sizeof(candidate));
+        file.flush();
+        file.close();
+    }
+    ControlConfig verified = {};
+    if (written != sizeof(candidate) || !readControlSlot(slot, verified) || memcmp(&candidate, &verified, sizeof(candidate)) != 0)
+        return false;
+    controlSlot = slot;
+    controlSequence = verified.sequence;
+    return true;
+}
+
+void DistanceSensorModule::setWaterEnabled(bool enabled, uint32_t requester, uint8_t channel)
+{
+    concurrency::LockGuard guard(&sampleLock);
+    if (!moduleInitialized) {
+        sendTextReply(requester, channel, "WATER starting; retry shortly");
+        return;
+    }
+    if (enabled == waterEnabled) {
+        sendTextReply(requester, channel, enabled ? "WATER already ON" : "WATER already OFF; HOBO polling remains active");
+        return;
+    }
+    if (!saveControl(enabled)) {
+        sendTextReply(requester, channel, "WATER save failed; state unchanged");
+        return;
+    }
+    const auto pendingJob = sampleJob;
+    const uint32_t pendingRequester = sampleRequester;
+    const uint8_t pendingChannel = sampleChannel;
+    waterEnabled = enabled;
+    sampleJob = SampleJob::NONE;
+    setDistanceSensorPower(false);
+    Serial1.end();
+    activeDriver = nullptr;
+    activeType = DistanceSensorType::NONE;
+    reinitializeSensorPending = enabled;
+    consecutiveReadErrors = 0;
+    latestReading = {};
+    latestReading.status = DistanceReadStatus::NO_SENSOR;
+    latestStageValid = false;
+    latestSampleCount = 0;
+    latestSampleSpreadMm = qcMad = 0;
+    qcSuspect = false;
+    qc.reset();
+    lastSensorAttemptMs = lastReportMs = millis();
+    lastSampleMs = millis() - qc.sample(qcConfig, cfg.reportIntervalSec) * 1000UL;
+    setIntervalFromNow(enabled ? 0 : 30000);
+    if (pendingRequester && pendingJob != SampleJob::NONE && pendingJob != SampleJob::SCHEDULED &&
+        pendingJob != SampleJob::AUTO_PROBE)
+        sendTextReply(pendingRequester, pendingChannel, "WATER OFF: pending measurement cancelled");
+    sendTextReply(requester, channel,
+                  enabled ? "WATER ON saved; fresh sampling resumes; calibration retained"
+                          : "WATER OFF saved; ultrasonic work stopped; HOBO polling "
+                            "remains active");
+}
+
 bool DistanceSensorModule::autoDetectSensor()
 {
     activeDriver = nullptr;
@@ -349,6 +466,8 @@ bool DistanceSensorModule::autoDetectSensor()
 
 bool DistanceSensorModule::configureSensor(DistanceSensorType requested, bool persistSelection)
 {
+    if (!waterEnabled)
+        return false;
     { concurrency::LockGuard guard(&sampleLock); qc.dm.clear(); }
     lastSensorAttemptMs = millis();
     activeDriver = nullptr;
@@ -456,7 +575,7 @@ DistanceReading DistanceSensorModule::readDistance()
 bool DistanceSensorModule::scheduleSample(SampleJob job, uint32_t requester, uint8_t channel, int32_t knownStageMm)
 {
     concurrency::LockGuard guard(&sampleLock);
-    if (sampleJob != SampleJob::NONE || activeDriver == nullptr)
+    if (!waterEnabled || sampleJob != SampleJob::NONE || activeDriver == nullptr)
         return false;
     sampleJob = job;
     sampleRequester = requester;
@@ -496,7 +615,7 @@ void DistanceSensorModule::cancelSample()
 void DistanceSensorModule::serviceSample(uint32_t now)
 {
     concurrency::LockGuard guard(&sampleLock);
-    if (sampleJob == SampleJob::NONE)
+    if (!waterEnabled || sampleJob == SampleJob::NONE)
         return;
 
     // On the MB7388, discard warm-up frames before the first fresh read.
@@ -645,6 +764,8 @@ void DistanceSensorModule::serviceSample(uint32_t now)
 
 bool DistanceSensorModule::sendDistanceTelemetry()
 {
+    if (!waterEnabled)
+        return false;
     meshtastic_MeshPacket *packet = allocDataPacket();
     if (packet == nullptr) {
         LOG_WARN("WaterDistance: telemetry packet allocation failed");
@@ -840,7 +961,7 @@ void DistanceSensorModule::replyRead(uint32_t requester, uint8_t channel, bool r
 bool DistanceSensorModule::replyRolling(uint32_t requester, uint8_t channel)
 {
     concurrency::LockGuard guard(&sampleLock);
-    if (!qcReady || !moduleInitialized || !activeDriver || qc.uncertain)
+    if (!waterEnabled || !qcReady || !moduleInitialized || !activeDriver || qc.uncertain)
         return false;
     const uint32_t sample=qc.sample(qcConfig,cfg.reportIntervalSec);
     const uint32_t report=qc.report(qcConfig,cfg.reportIntervalSec);
@@ -871,9 +992,10 @@ bool DistanceSensorModule::replyRolling(uint32_t requester, uint8_t channel)
 void DistanceSensorModule::replySensor(uint32_t requester, uint8_t channel)
 {
     char reply[200] = {};
-    snprintf(reply, sizeof(reply), "SENSOR\nConfigured:%s\nActive:%s\nInterface:%s\nLast:%s",
-             distanceSensorTypeName(static_cast<DistanceSensorType>(cfg.sensorType)), distanceSensorTypeName(activeType),
-             activeDriver ? activeDriver->interfaceName() : "NONE", distanceReadStatusName(latestReading.status));
+    snprintf(reply, sizeof(reply), "SENSOR\nWater:%s\nConfigured:%s\nActive:%s\nInterface:%s\nLast:%s",
+             waterEnabled ? "ON" : "OFF", distanceSensorTypeName(static_cast<DistanceSensorType>(cfg.sensorType)),
+             distanceSensorTypeName(activeType), activeDriver ? activeDriver->interfaceName() : "NONE",
+             distanceReadStatusName(latestReading.status));
     sendTextReply(requester, channel, reply);
 }
 
@@ -1052,6 +1174,33 @@ ProcessMessage DistanceSensorModule::handleReceived(const meshtastic_MeshPacket 
     if (!normalizeCommand(mp.decoded.payload.bytes, mp.decoded.payload.size, command, sizeof(command)))
         return ProcessMessage::CONTINUE;
 
+    if (strcmp(command, "ON") == 0 || strcmp(command, "SENSOR ON") == 0 || strcmp(command, "OFF") == 0 ||
+        strcmp(command, "SENSOR OFF") == 0) {
+        setWaterEnabled(strcmp(command, "ON") == 0 || strcmp(command, "SENSOR ON") == 0, mp.from, mp.channel);
+        return ProcessMessage::CONTINUE;
+    }
+
+    if (!moduleInitialized) {
+        sendTextReply(mp.from, mp.channel, "WATER starting; retry shortly");
+        return ProcessMessage::CONTINUE;
+    }
+
+    if (!waterEnabled) {
+        if (strcmp(command, "SENSOR") == 0)
+            replySensor(mp.from, mp.channel);
+        else if (strcmp(command, "CAL STATUS") == 0)
+            replyCalibration(mp.from, mp.channel);
+        else if (strcmp(command, "HELP") == 0)
+            sendTextReply(mp.from, mp.channel,
+                          "WATER OFF | WATER ON | WATER STATUS | WATER SENSOR "
+                          "| WATER CAL STATUS; HOBO remains active");
+        else
+            sendTextReply(mp.from, mp.channel,
+                          "WATER OFF; saved across reboot. Use WATER ON to "
+                          "resume; HOBO polling remains active");
+        return ProcessMessage::CONTINUE;
+    }
+
     if(qcCommand(command,mp.from,mp.channel))return ProcessMessage::CONTINUE;
 
     // Prevent CAL RESET/LOCK/UNLOCK from racing an in-progress median
@@ -1109,6 +1258,9 @@ ProcessMessage DistanceSensorModule::handleReceived(const meshtastic_MeshPacket 
     }
 
     if (strcmp(command, "HELP") == 0) {
+        sendTextReply(mp.from, mp.channel,
+                      "V12 CONTROL: WATER OFF | WATER ON | WATER SENSOR "
+                      "ON/OFF; saved across reboot; HOBO unaffected");
         // Split the complete water command reference into LoRa-safe messages so
         // every command is explicit.
         sendTextReply(mp.from, mp.channel,
@@ -1444,7 +1596,11 @@ int32_t DistanceSensorModule::runOnce()
     if (!moduleInitialized) {
         setDefaults();
         loadConfig();
-        configureSensor(static_cast<DistanceSensorType>(cfg.sensorType), false);
+        loadControl();
+        if (waterEnabled)
+            configureSensor(static_cast<DistanceSensorType>(cfg.sensorType), false);
+        else
+            Serial1.end();
         loadQC();
         now = millis(); // initialization can advance the clock
         const uint32_t intervalMs = cfg.reportIntervalSec * 1000UL;
@@ -1465,6 +1621,9 @@ int32_t DistanceSensorModule::runOnce()
                  static_cast<unsigned long>(cfg.reportIntervalSec), (cfg.flags & FLAG_CALIBRATED) ? "YES" : "NO",
                  (cfg.flags & FLAG_CAL_LOCKED) ? "YES" : "NO");
     }
+
+    if (!waterEnabled)
+        return 30000;
 
     now = millis();
     if (activeDriver == nullptr && WaterQC::elapsedDue(now,lastSensorAttemptMs,SENSOR_RETRY_MS))

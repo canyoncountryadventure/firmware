@@ -40,6 +40,24 @@ class DistanceSensorModule : public SinglePortModule, private concurrency::OSThr
     static constexpr uint8_t FLAG_CALIBRATED = 0x01;
     static constexpr uint8_t FLAG_CAL_LOCKED = 0x02;
 
+    struct ControlConfig {
+        uint32_t magic;
+        uint32_t sequence;
+        uint8_t version;
+        uint8_t enabled;
+        uint16_t reserved;
+        uint32_t crc32;
+    } __attribute__((packed));
+
+    bool waterEnabled = true;
+    int8_t controlSlot = -1;
+    uint32_t controlSequence = 0;
+    uint32_t controlCrc32(const ControlConfig &record) const;
+    bool readControlSlot(int8_t slot, ControlConfig &record) const;
+    void loadControl();
+    bool saveControl(bool enabled);
+    void setWaterEnabled(bool enabled, uint32_t requester, uint8_t channel);
+
     SEN0590DistanceDriver sen0590;
     DFRobotUARTDistanceDriver uartDriver;
     MaxBotixMB7388DistanceDriver mb7388Driver;

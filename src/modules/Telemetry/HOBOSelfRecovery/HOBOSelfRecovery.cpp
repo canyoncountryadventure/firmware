@@ -19,7 +19,7 @@ namespace
 {
 static constexpr uint32_t BOOT_SETTLE_MS = 30000UL;
 static constexpr uint32_t SUPERVISOR_INTERVAL_MS = 30000UL;
-static constexpr char FIRMWARE_LABEL[] = "RAK WATER DISTANCE + HOBO V11";
+static constexpr char FIRMWARE_LABEL[] = "RAK WATER DISTANCE + HOBO V12";
 
 uint32_t commandRecoveryCount = 0;
 uint32_t resetReasonAtBoot = 0;
@@ -127,7 +127,12 @@ ProcessMessage HOBOSelfRecoveryModule::handleReceived(const meshtastic_MeshPacke
         sendTextReply(mp.from, mp.channel,
                       "HELP 7/7 V9: HUB | HUB SET !NODEID | HUB AUTO | SAMPLES 3-20 | BATTERY HISTORY | "
                       "RADIO RESET | HOBO RESTART | HOBO BLE ON/OFF | SENSOR RESTART | LAST RESORT");
-        sendTextReply(mp.from, mp.channel, "V11 DUAL: LOCK MX2001 <MAC> | LOCK MX2501 <MAC> | UNLOCK MX2501 | READ MX2001 | READ MX2501 | READ ALL | AUTO STATUS");
+        sendTextReply(mp.from, mp.channel,
+                      "V12 WATER: WATER OFF | WATER ON | WATER STATUS | WATER "
+                      "SENSOR; saved across reboot; HOBO remains active");
+        sendTextReply(mp.from, mp.channel,
+                      "V12 DUAL: LOCK MX2001 <MAC> | LOCK MX2501 <MAC> | UNLOCK MX2501 | "
+                      "READ MX2001 | READ MX2501 | READ ALL | AUTO STATUS");
         return ProcessMessage::CONTINUE;
     }
 
