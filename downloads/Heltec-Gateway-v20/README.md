@@ -8,6 +8,14 @@
 
 ## Exact release downloads
 
+<!-- V20_RELEASE_LINKS_START -->
+[Download V20 R7 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v20/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-07-26-r7.bin) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v20/downloads/Heltec-Gateway-v20/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/47850608206)
+<!-- V20_RELEASE_LINKS_END -->
+
+R7 is the verified application-only Castle Valley poll candidate. Build and host jobs passed; the artifact was recovered separately after the automated documentation-publish step failed on missing markers. Not yet verified installed.
+
+The pinned R1 links below are retained as the prior local-flash and rollback reference.
+
 | File | Purpose |
 | --- | --- |
 | [Heltec-Gateway-v20-12-02-26-r1.bin](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3dd70821611a27a32c5c8013d94bdcb4913b46b0/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-02-26-r1.bin) | Application image for the existing gateway OTA loader |
