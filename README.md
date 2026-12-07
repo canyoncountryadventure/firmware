@@ -2,17 +2,17 @@
 
 **Documentation updated December 7, 2026 (MST). Hardware: Heltec WiFi LoRa 32 V4 OLED / ESP32-S3, PlatformIO `heltec-v4`. Not the TFT board.**
 
-**Published R1; manually flashed over local Wi-Fi at Moab.** The operator received `AQ V20` replies with valid AHT20 temperature/humidity and PMS5003 frames, including a clear particle response and subsequent decline. These observations confirm basic sensor operation, not calibration or a completed endurance test. Native Cloudflare ingestion and the private Moab dashboard were deployed December 2. The first automatic wired upload has not yet been confirmed in this documentation.
+**Current application-only release R10; field installation pending verification. R1 was manually flashed over local Wi-Fi at Moab.** The operator received `AQ V20` replies with valid AHT20 temperature/humidity and PMS5003 frames, including a clear particle response and subsequent decline. These observations confirm basic sensor operation, not calibration or a completed endurance test. Native Cloudflare ingestion and the private Moab dashboard were deployed December 2. The first automatic wired upload has not yet been confirmed in this documentation.
 
 [All versions and hardware selection](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md) · [V19 scheduling reference](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v19)
 
 ## Exact release downloads
 
 <!-- V20_RELEASE_LINKS_START -->
-[Download V20 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v20/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-07-26-r10.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v20/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-07-26-r10.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v20/downloads/Heltec-Gateway-v20/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/47855307140)
+[Download V20 application BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/a61de9ec96a5de93bc5f3ae1b6c4e9fcbfa117a2/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-07-26-r10.bin) · [Companion ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/a61de9ec96a5de93bc5f3ae1b6c4e9fcbfa117a2/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-07-26-r10.zip) · [BUILD.txt (SHA-256 and exact source)](https://raw.githubusercontent.com/canyoncountryadventure/firmware/a61de9ec96a5de93bc5f3ae1b6c4e9fcbfa117a2/downloads/Heltec-Gateway-v20/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/47855307140)
 <!-- V20_RELEASE_LINKS_END -->
 
-R7 is the prior recovered application-only candidate. R8 corrects the MX2501 rescue watch and separate target poll modes. R8 will be published only after source and hardware-target CI pass; installation must be checked against a new boot and the reported watch IDs.
+R10 is the newest CI-compiled application-only release. Source `bc8272f28bcd1e03a2af8b1e632e9459f8ef42be`; 2,270,688 bytes; SHA-256 `43df301178837edabc5a74914b2edb4b661e3a4be108a80490facbec94746139`. It includes the three station mappings, independent Mill Creek MX2001/MX2501 rescue, and both Castle Valley 1 HOBO choices. The internal build marker `heltec-v20-r8` identifies the audited code revision; R10 is the CI release number. Installation is a separate check.
 
 The pinned R1 links below are retained as the prior local-flash and rollback reference.
 
