@@ -95,4 +95,15 @@ int main() {
     assert(separate.watches[3].node==MILL&&separate.watches[11].node==1683604927UL);
     assert(separate.due(3,30*MIN)&&!separate.due(11,30*MIN));
     assert(separate.due(11,60*MIN));
+    // Replacement Mill Creek has two independent 60-minute rescue deadlines.
+    separate.setNodeIntervalMinutes(MILL,60);
+    separate.armNode(MILL,1000);
+    assert(separate.watches[12].node==MILL&&separate.watches[12].kind==Kind::Mx2501);
+    assert(separate.due(3,1000+60*MIN)&&separate.due(12,1000+60*MIN));
+    assert(separate.receivedAuto(MILL,Kind::Mx2001,1000+60*MIN));
+    assert(!separate.due(3,1000+60*MIN)&&separate.due(12,1000+60*MIN));
+    assert(separate.receivedAuto(MILL,Kind::Mx2501,1000+60*MIN));
+    assert(!separate.due(12,1000+60*MIN));
+    assert(separate.watches[13].node==1439303287UL&&separate.watches[13].kind==Kind::Water);
+    assert(!separate.isEnabled(13));
 }

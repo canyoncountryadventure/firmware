@@ -213,7 +213,7 @@ String CcaCloudRemote::statusJson()
     revision = dmRevision;
     canStage = otaAvailable;
     portEXIT_CRITICAL(&cloudLock);
-    String s = "{\"build\":\"heltec-gateway-v14\",\"remote_config_version\":" + String(v) +
+    String s = "{\"build\":\"heltec-gateway-v20-r8\",\"remote_config_version\":" + String(v) +
                ",\"cloud_nodes\":" + String(stations) +
                ",\"remote_dm_revision\":" + String(revision) +
                ",\"sync_ok\":" + String(successCount) +
@@ -518,7 +518,7 @@ bool CcaCloudRemote::postHealth(bool full)
         String(millis() / 1000UL) + ",\"queue_depth\":" + String(queue) +
         ",\"last_http_status\":" + String(httpStatus) +
         ",\"config_version\":" + String(configVersion()) +
-        ",\"note\":" + safeJsonString(CcaRemoteOtaStage::healthNote() + "; " +
+        ",\"note\":" + safeJsonString(String("build=heltec-v20-r8; ") + CcaRemoteOtaStage::healthNote() + "; " +
                                              ccaHeltecGatewaySupervisorHealthNote());
     body += ",\"boot\":" + String(CcaTlsMemory::bootNumber());
     body += ",\"boot_token\":" + safeJsonString(bootToken);

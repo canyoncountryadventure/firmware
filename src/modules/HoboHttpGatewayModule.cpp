@@ -193,14 +193,20 @@ HoboHttpGatewayModule::HoboHttpGatewayModule()
         const size_t savedIntervalsBytes = saved.getBytesLength("auto_dm_int");
         const size_t currentIntervalsBytes = sizeof(autoFallback.intervalOverridesMinutes);
         const size_t legacyIntervalsBytes = 11 * sizeof(uint16_t);
-        if (savedIntervalsBytes == currentIntervalsBytes || savedIntervalsBytes == legacyIntervalsBytes) {
+        const size_t priorIntervalsBytes = 12 * sizeof(uint16_t);
+        if (savedIntervalsBytes == currentIntervalsBytes || savedIntervalsBytes == priorIntervalsBytes || savedIntervalsBytes == legacyIntervalsBytes) {
             saved.getBytes("auto_dm_int", autoFallback.intervalOverridesMinutes.data(), savedIntervalsBytes);
             autoFallback.sanitizeIntervals();
         }
-        // Old 11-watch masks have no bit for Castle Valley 1. Keep it off
-        // until a new independent rule arrives, and retain the earlier bits.
-        if (savedIntervalsBytes != currentIntervalsBytes)
+        // Existing slot 3 remains replacement Mill Creek. Its pH watch adopts
+        // the same saved interval and enable state; new CV2 stays opt-in.
+        if (savedIntervalsBytes != currentIntervalsBytes) {
+            autoFallback.intervalOverridesMinutes[12] = autoFallback.intervalOverridesMinutes[3];
+            if ((autoFallback.pausedMask & (1U << 3)) == 0) autoFallback.pausedMask &= static_cast<uint16_t>(~(1U << 12));
+            if (savedIntervalsBytes == legacyIntervalsBytes)
             autoFallback.setNodeEnabled(CASTLE_VALLEY1_NODE, false);
+            autoFallback.setNodeEnabled(1439303287UL, false);
+        }
         for (uint8_t i = 0; i < CONFIGURED_POLL_PERSISTENT_SLOTS; ++i) {
             char key[18] = {};
             snprintf(key, sizeof(key), "poll%u_node", i);
@@ -673,6 +679,7 @@ bool HoboHttpGatewayModule::enqueueMX2501(const meshtastic_MeshPacket &mp)
     job.cloudOnly=!watershedPH;
     job.phReading=v;
     if (!(job.cloudOnly ? cloudQueue : uploadQueue).enqueue(job,0)) return false;
+    noteAutomaticSensor(from, cca_auto_fallback::Kind::Mx2501);
     setIntervalFromNow(0);
     return true;
 }

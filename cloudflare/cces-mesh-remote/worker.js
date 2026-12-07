@@ -20,14 +20,14 @@ async function signedManifest(secret,version,url,sha){
   return [...new Uint8Array(signature)].map(b=>b.toString(16).padStart(2,"0")).join("");
 }
 function v14ValidSlots(s) {
-  const modes={1949224949:3,1695962694:2,1683604927:1,2004386937:1,2425602407:1,3044869407:1,1577197109:1,647393146:1,2650172798:1,4241345683:1};
-  const mask=m=>m===0?1:m===1?2:m===2?3:0;
+  const modes={1949224949:7,1695962694:2,1252758033:5,1683604927:5,1439303287:2,2004386937:1,2425602407:1,3044869407:1,1577197109:1,647393146:1,2650172798:1,4241345683:1};
+  const mask=m=>m===0?1:m===1?2:m===2?3:m===3?1:m===4?4:m===5?5:m===6?7:0;
   if(!Array.isArray(s)||s.length!==4)return false;
   for(let i=0;i<4;i++){
     const x=s[i];if(!x||!Number.isInteger(x.node)||!Number.isInteger(x.interval_minutes)||!Number.isInteger(x.mode))return false;
     if(x.node===0){if(x.interval_minutes!==0||x.mode!==0)return false;continue;}
     const m=mask(x.mode);
-    if(!m||!modes[x.node]||(modes[x.node]&m)!==m||![15,30,45,60,180,360,720,1440].includes(x.interval_minutes))return false;
+    if(!m||!modes[x.node]||(modes[x.node]&m)!==m||(x.mode>=3&&![1949224949,1252758033,1683604927].includes(x.node))||![15,30,45,60,180,360,720,1440].includes(x.interval_minutes))return false;
     for(let j=0;j<i;j++)if(s[j].node===x.node&&(mask(s[j].mode)&m))return false;
   }
   return true;
@@ -65,11 +65,34 @@ export function validTlsMemory(d){
     record(d.first_failure)&&record(d.last_failure)&&Array.isArray(d.records)&&d.records.length<=6&&
     d.records.every(r=>r!==null&&record(r))&&JSON.stringify(d).length<=4096;
 }
+function validateWaterQuality(d){
+  const uint=(v,max,min=0)=>Number.isInteger(v)&&v>=min&&v<=max;
+  const nullable=(v,max,min=0)=>v===null||uint(v,max,min);
+  return !!d&&d.protocol===1&&uint(d.state,3)&&typeof d.suspect==="boolean"&&
+    uint(d.sequence,65535)&&uint(d.missed,65535)&&uint(d.offset,180)&&uint(d.total,180)&&
+    nullable(d.peak_distance_mm,65534)&&nullable(d.peak_timestamp,4294967295,1)&&
+    Array.isArray(d.points)&&d.points.length<=12&&d.offset<=d.total&&d.offset+d.points.length<=d.total&&
+    (d.total===0?d.points.length===0&&d.offset===0:d.points.length>0)&&
+    d.points.every(p=>p&&nullable(p.timestamp,4294967295,1)&&uint(p.distance_mm,65535,1)&&
+      uint(p.spread_mm,65535)&&uint(p.mad_mm,p.spread_mm)&&uint(p.quality,1));
+}
 export default {
-  async fetch(request,env){
+  async fetch(request,env,ctx){
     const url=new URL(request.url);
     if(url.pathname==="/healthz"&&request.method==="GET")
       return json({service:"cces-mesh-remote",status:"ready",schema:1});
+    // Public dashboard: only Pack Creek pH and gateway receipt time, no MAC, keys, or other nodes.
+    if(url.pathname==="/public/pack-creek-ph"&&request.method==="GET"){
+      const hours=Number(url.searchParams.get("hours")||12);
+      if(!Number.isInteger(hours)||hours<1||hours>8760)return json({error:"Invalid hours"},400);
+      try{
+        const where="FROM creek_observations WHERE node_num=1949224949 AND telemetry_type='mx2501' AND json_type(metrics,'$.ph') IN ('integer','real')";
+        const rows=await env.WATERSHED_DB.prepare("SELECT received_at,json_extract(metrics,'$.ph') AS ph "+where+" AND received_at>=? ORDER BY received_at DESC,source_id DESC LIMIT 20000").bind(new Date(Date.now()-hours*3600000).toISOString()).all();
+        const latest=await env.WATERSHED_DB.prepare("SELECT received_at,json_extract(metrics,'$.ph') AS ph "+where+" ORDER BY received_at DESC,source_id DESC LIMIT 1").first();
+        const iso=r=>({received_at:new Date(r.received_at).toISOString(),ph:r.ph});
+        return new Response(JSON.stringify({ok:true,latest:latest?iso(latest):null,readings:rows.results.map(iso).reverse(),truncated:rows.results.length===20000}),{headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=60","x-content-type-options":"nosniff"}});
+      }catch{return json({error:"pH unavailable"},503);}
+    }
     // Immutable opaque download link; the URL token is 256 bits of entropy.
     // Only signed, SHA-pinned firmware manifests point gateways to this file.
     const fwMatch=url.pathname.match(/^\/v10\/firmware\/([a-f0-9]{64})$/);
@@ -113,29 +136,29 @@ export default {
         if(raw.length>8192) return json({error:"payload too large"},413);
         let p;try{p=JSON.parse(raw)}catch{return json({error:"bad json"},400)}
         const id=Number(p.from),packet=Number(p.packet_id),data=p.payload||{};
-        if(p.type==="water_quality"){
-          const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
-          const time=v=>v===null||integer(v,1,4294967295);
-          const points=data.points;
-          if(!integer(id,1,4294967295)||!integer(packet,1,4294967295)||data.protocol!==1||
-             !integer(data.state,0,3)||typeof data.suspect!=="boolean"||
-             !integer(data.sequence,0,65535)||!integer(data.missed,0,65535)||
-             !integer(data.total,0,180)||!integer(data.offset,0,data.total)||
-             !(data.peak_distance_mm===null||integer(data.peak_distance_mm,1,65534))||!time(data.peak_timestamp)||
-             !Array.isArray(points)||points.length>12||data.offset+points.length>data.total||
-             (data.total===0?points.length!==0:points.length===0)||
-             !points.every(x=>x&&time(x.timestamp)&&integer(x.distance_mm,1,65535)&&integer(x.spread_mm,0,65535)&&integer(x.mad_mm,0,x.spread_mm)&&integer(x.quality,0,1)))
-            return json({error:"bad water quality packet"},400);
-          // Separate allowlist permits legacy DS1 to remain routed to Vercel/Neon.
-          const allowed=await env.DB.prepare("SELECT node_num FROM mesh_stations WHERE node_num=? AND enabled=1 UNION SELECT node_num FROM mesh_water_quality_nodes WHERE node_num=? AND enabled=1 LIMIT 1").bind(id,id).first();
-          if(!allowed)return json({error:"unregistered quality node"},403);
-          await env.DB.prepare("INSERT INTO mesh_water_quality(node_num,packet_id,sequence,state,suspect,missed,point_offset,total_points,peak_distance_mm,peak_timestamp,points_json,raw_payload) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(node_num,packet_id) DO NOTHING").bind(id,packet,data.sequence,data.state,data.suspect?1:0,data.missed,data.offset,data.total,data.peak_distance_mm,data.peak_timestamp,JSON.stringify(points),raw).run();
-          return json({ok:true,node_num:id});
+        if(p.type==="mx2501"){
+          const uint=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max;
+          const range=(n,min,max)=>typeof n==="number"&&Number.isFinite(n)&&n>=min&&n<=max;
+          const mac=typeof data.logger_mac==="string"?data.logger_mac.toUpperCase():"";
+          if(!uint(p.from,4294967295)||!p.from||!uint(p.packet_id,4294967295)||!p.packet_id||data.protocol!==1||data.logger_model!=="MX2501"||!/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(mac)||!uint(data.sequence,65535)||!range(data.ph,0,14)||!range(data.temperature_c,-20,60)||!range(data.electrode_mv,-512,512))return json({error:"invalid PH1 telemetry"},400);
+          const source=await env.DB.prepare("SELECT 1 AS ok FROM mesh_ph_sources WHERE node_num=? AND logger_mac=? AND enabled=1").bind(id,mac).first();
+          if(!source)return json({error:"unregistered pH logger"},403);
+          const ts=uint(p.timestamp,4294967295)&&p.timestamp>0?p.timestamp:null;
+          await env.DB.prepare("INSERT INTO mesh_ph_observations(node_num,packet_id,gateway_timestamp,sequence,logger_mac,ph,temperature_c,electrode_mv,raw_payload) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(node_num,packet_id) DO NOTHING").bind(id,packet,ts,data.sequence,mac,data.ph,data.temperature_c,data.electrode_mv,raw).run();
+
+          return json({ok:true,node_num:id,protocol:1});
         }
-        if(!Number.isInteger(id)||id<=0||!Number.isInteger(packet)||packet<=0||!["water_distance","device","telemetry"].includes(p.type))
+        if(!Number.isInteger(id)||id<=0||!Number.isInteger(packet)||packet<=0||!["water_distance","device","telemetry","water_quality"].includes(p.type))
           return json({error:"bad telemetry identity/type"},400);
-        const station=await env.DB.prepare("SELECT sensor_type FROM mesh_stations WHERE node_num=? AND enabled=1").bind(id).first();
+        const station=await env.DB.prepare(p.type==="water_quality"?"SELECT s.sensor_type FROM mesh_stations s WHERE s.node_num=? AND (s.enabled=1 OR EXISTS(SELECT 1 FROM mesh_quality_legacy_sources q WHERE q.node_num=s.node_num AND q.enabled=1))":"SELECT sensor_type FROM mesh_stations WHERE node_num=? AND enabled=1").bind(id).first();
         if(!station)return json({error:"unregistered node"},403);
+        if(p.type==="water_quality"){
+          if(id>4294967295||packet>4294967295||!validateWaterQuality(data))return json({error:"invalid DQ1 telemetry"},400);
+          const points=data.points.map(p=>({timestamp:p.timestamp,distance_mm:p.distance_mm,spread_mm:p.spread_mm,mad_mm:p.mad_mm,quality:p.quality}));
+          await env.DB.prepare("INSERT INTO mesh_quality_packets(node_num,packet_id,sequence,state,suspect,missed,point_offset,total_points,peak_distance_mm,peak_timestamp,points_json) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(node_num,packet_id) DO NOTHING")
+            .bind(id,packet,data.sequence,data.state,data.suspect?1:0,data.missed,data.offset,data.total,data.peak_distance_mm,data.peak_timestamp,JSON.stringify(points)).run();
+          return json({ok:true,node_num:id,protocol:1});
+        }
         if(p.type==="water_distance"){
           if(Number(data.sensor_type)!==Number(station.sensor_type))return json({error:"sensor type mismatch"},400);
           const valid=data.distance_valid===true;
@@ -191,20 +214,20 @@ export default {
         }
         const dm=d.auto_dm_state;
         if(dm&&typeof dm==="object"){
-          const allowed=new Set([1949224949,1695962694,1683604927,2004386937,2425602407,3044869407,1577197109,647393146,2650172798,4241345683]);
+          const allowed=new Set([1949224949,1695962694,1252758033,1683604927,1439303287,2004386937,2425602407,3044869407,1577197109,647393146,2650172798,4241345683]);
           const cadence=new Set([15,30,45,60,360,720,1440]);
-          const timingValid=(dm.schema===1&&Number(dm.minimum_missing_minutes)===60)||
+          const validTiming=(dm.schema===1&&Number(dm.minimum_missing_minutes)===60)||
             (dm.schema===2&&dm.minimum_missing_minutes===null&&dm.trigger==="missed_tx"&&dm.clock_aligned===false);
-          const valid=timingValid&&typeof dm.global_enabled==="boolean"&&
-            typeof dm.clock_synchronized==="boolean"&&Array.isArray(dm.watches)&&dm.watches.length===11&&
+          const valid=validTiming&&typeof dm.global_enabled==="boolean"&&
+            typeof dm.clock_synchronized==="boolean"&&Array.isArray(dm.watches)&&[11,12,14].includes(dm.watches.length)&&
             Array.isArray(dm.configured_polls)&&dm.configured_polls.length<=4&&
-            dm.watches.every(w=>allowed.has(w.node)&&Number.isInteger(w.kind)&&w.kind>=0&&w.kind<=2&&
+            dm.watches.every(w=>allowed.has(w.node)&&Number.isInteger(w.kind)&&w.kind>=0&&w.kind<=3&&
               typeof w.enabled==="boolean"&&cadence.has(w.interval_minutes)&&typeof w.custom_interval==="boolean"&&
               (w.last_auto_age_seconds===null||(Number.isInteger(w.last_auto_age_seconds)&&w.last_auto_age_seconds>=0))&&
               (w.last_request_age_seconds===null||(Number.isInteger(w.last_request_age_seconds)&&w.last_request_age_seconds>=0)))&&
             dm.configured_polls.every(x=>Number.isInteger(x.node)&&x.node>=0&&x.node<=4294967295&&
               Number.isInteger(x.interval_minutes)&&x.interval_minutes>=0&&x.interval_minutes<=1440&&
-              Number.isInteger(x.mode)&&x.mode>=0&&x.mode<=2);
+              Number.isInteger(x.mode)&&x.mode>=0&&x.mode<=6);
           const validScheduled=!v14||(v14ValidSlots(dm.configured_polls)&&Number.isInteger(dm.schedule_revision)&&dm.schedule_revision>=0&&dm.schedule_revision<=4294967295&&typeof dm.schedule_dirty==="boolean"&&typeof dm.schedule_conflict==="boolean"&&typeof dm.schedule_storage_error==="boolean");
           const snapshot=valid&&validScheduled?JSON.stringify(dm):"";
           if(valid&&validScheduled&&snapshot.length<=6000){
@@ -231,6 +254,7 @@ export default {
               .bind(crypto.randomUUID(),release?.id||null,done.version,'gateway','Gateway boot confirmed; OTA authorization disabled').run();
           }
         }
+
         return json({ok:true,trace_accepted:traceAccepted&&resetAccepted});
       }
       return json({error:"not found"},404);

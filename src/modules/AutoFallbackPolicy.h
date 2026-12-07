@@ -8,7 +8,7 @@
 namespace cca_auto_fallback {
 using std::size_t;
 
-enum class Kind : uint8_t { Water = 0, Mx2001 = 1, Temperature = 2 };
+enum class Kind : uint8_t { Water = 0, Mx2001 = 1, Temperature = 2, Mx2501 = 3 };
 
 struct Watch {
     uint32_t node;
@@ -23,7 +23,7 @@ public:
     static constexpr uint32_t DEFAULT_INTERVAL_MS = 60UL * 60UL * 1000UL;
     // One stream per independent data source. MX2001 READ contains BOTH
     // water level and temperature, so it has a single combined watchdog.
-    static constexpr size_t WATCH_COUNT = 12;
+    static constexpr size_t WATCH_COUNT = 14;
     static constexpr uint8_t FALLBACK_RETRIES = 3;
     static constexpr uint32_t REPLY_TIMEOUT_MS = 30000UL;
 
@@ -46,7 +46,9 @@ public:
         {647393146UL,  Kind::Temperature}, // Seed Relay 1 temperature
         {2650172798UL, Kind::Temperature}, // Thousand Lake Mountain temperature
         {4241345683UL, Kind::Temperature}, // Mom's Radio temperature
-        {1683604927UL, Kind::Mx2001}      // Castle Valley 1; new independent rescue watch
+        {1683604927UL, Kind::Mx2001},     // Castle Valley 1; separate from replacement
+        {1252758033UL, Kind::Mx2501},    // Mill Creek pH; independent missed-TX rescue
+        {1439303287UL, Kind::Water}       // Castle Valley 2; opt-in only
     }};
 
     static constexpr uint16_t ALL_MASK = (1U << WATCH_COUNT) - 1U;

@@ -517,8 +517,12 @@ void HoboHttpGatewayModule::noteAutomaticSensor(uint32_t node, cca_auto_fallback
     // this sensor, but never disables a different sensor on the same node.
     ConfiguredPoll &fallback = configuredPolls[AUTO_FALLBACK_POLL_SLOT];
     const ConfiguredPollMode mode = kind == cca_auto_fallback::Kind::Water ?
-        ConfiguredPollMode::Water : ConfiguredPollMode::Read;
-    if (fallback.node == node && fallback.mode == mode) {
+        ConfiguredPollMode::Water : kind == cca_auto_fallback::Kind::Mx2001 &&
+        (node == MILL_CREEK_POLL_NODE || node == CASTLE_VALLEY1_POLL_NODE) ?
+        ConfiguredPollMode::Mx2001 : ConfiguredPollMode::Read;
+    const ConfiguredPollMode sensorMode = kind == cca_auto_fallback::Kind::Mx2501 ?
+        ConfiguredPollMode::Mx2501 : mode;
+    if (fallback.node == node && fallback.mode == sensorMode) {
         fallback = ConfiguredPoll{};
         if (configuredPollActive == AUTO_FALLBACK_POLL_SLOT) configuredPollActive = -1;
     }
@@ -539,8 +543,11 @@ void HoboHttpGatewayModule::pollMissingAutomatic()
     ConfiguredPoll &rescue = configuredPolls[AUTO_FALLBACK_POLL_SLOT];
     rescue = ConfiguredPoll{};
     rescue.node = watch.node;
-    rescue.mode = watch.kind == cca_auto_fallback::Kind::Water
-        ? ConfiguredPollMode::Water : ConfiguredPollMode::Read;
+    rescue.mode = watch.kind == cca_auto_fallback::Kind::Water ? ConfiguredPollMode::Water :
+        watch.kind == cca_auto_fallback::Kind::Mx2501 ? ConfiguredPollMode::Mx2501 :
+        watch.kind == cca_auto_fallback::Kind::Mx2001 &&
+        (watch.node == MILL_CREEK_POLL_NODE || watch.node == CASTLE_VALLEY1_POLL_NODE) ?
+        ConfiguredPollMode::Mx2001 : ConfiguredPollMode::Read;
     rescue.oneShot = true;
     autoFallback.attemptedAt(static_cast<size_t>(index), now);
     ++autoFallbackQueued;
@@ -878,7 +885,7 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
     if(handleAirQualityDm(text,sender,mp.channel))return;
 #endif
     if(text=="HELP") {
-        sendGatewayReply(sender,mp.channel,"V14: DIAG [1|2], STATUS, NET, MEM, SYNC, REBOOT; AUTO DM STATUS, AUTO DM <station> <interval|OFF>; DM STATUS <station>; POLL <station> [READ|WATER|BOTH]; SCHED STATUS, SCHED <1-4> ...");
+        sendGatewayReply(sender,mp.channel,"V20: DIAG, STATUS, SYNC; AUTO DM <station> <interval|OFF>; DM STATUS <station>; POLL <station> [READ|WATER|BOTH|MX2001|MX2501|HOBO|ALL]; SCHED STATUS");
         return;
     }
     if(text=="DIAG"||text=="CRASHLOG"||text.startsWith("DIAG ")||text.startsWith("CRASHLOG ")) {
@@ -910,7 +917,7 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
     if(text.startsWith("SCHED ")) {
         String request=text.substring(6);request.trim();
         const int sp=request.indexOf(' ');
-        if(sp!=1||request[0]<'1'||request[0]>'4') {sendGatewayReply(sender,mp.channel,"SCHED <1-4> <station> <interval> READ|WATER|BOTH, or SCHED <1-4> OFF");return;}
+        if(sp!=1||request[0]<'1'||request[0]>'4') {sendGatewayReply(sender,mp.channel,"SCHED <1-4> <station> <interval> READ|WATER|BOTH|MX2001|MX2501|HOBO|ALL, or OFF");return;}
         const uint8_t slot=uint8_t(request[0]-'1');request=request.substring(2);request.trim();
         cca_v14_schedule::Slot value;
         if(request!="OFF") {
@@ -925,10 +932,10 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
             else if(interval=="12HR"||interval=="12H"||interval=="720MIN")mins=720;
             else if(interval=="24HR"||interval=="24H"||interval=="1440MIN")mins=1440;
             const uint32_t node=pollNodeForName(request);
-            if(!node||!mins||(mode!="READ"&&mode!="WATER"&&mode!="BOTH")) {
+            if(!node||!mins||(mode!="READ"&&mode!="WATER"&&mode!="BOTH"&&mode!="MX2001"&&mode!="MX2501"&&mode!="HOBO"&&mode!="ALL")) {
                 sendGatewayReply(sender,mp.channel,"Invalid station, interval or mode. Try SCHED 1 MILL 3HR READ.");return;
             }
-            value={node,mins,static_cast<uint8_t>(mode=="READ"?0:mode=="WATER"?1:2),0};
+            value={node,mins,static_cast<uint8_t>(mode=="READ"?0:mode=="WATER"?1:mode=="BOTH"?2:mode=="MX2001"?3:mode=="MX2501"?4:mode=="HOBO"?5:6),0};
         }
         const bool ok=queueScheduleEdit(slot,value);
         sendGatewayReply(sender,mp.channel,ok?"SCHED change queued; applies when active radio job finishes. See SCHED STATUS.":"SCHED rejected: busy, unsupported mode or duplicate sensor.");
@@ -940,7 +947,7 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
         const uint32_t now=millis();bool found=false;
         for(size_t i=0;i<autoFallback.watches.size();++i) {
             const auto &w=autoFallback.watches[i];if(w.node!=node)continue;found=true;
-            out+="\n"+String(w.kind==cca_auto_fallback::Kind::Water?"W":"R")+" "+(autoFallback.isEnabled(i)?"ON ":"OFF ")+String(autoFallback.intervalMinutes(i))+"m";
+            out+="\n"+String(w.kind==cca_auto_fallback::Kind::Water?"W":w.kind==cca_auto_fallback::Kind::Mx2501?"P":"R")+" "+(autoFallback.isEnabled(i)?"ON ":"OFF ")+String(autoFallback.intervalMinutes(i))+"m";
             out+=" A:"+(w.lastAutoMs?String((now-w.lastAutoMs)/1000UL):String("-"));
             out+=" Q:"+(w.attempted?String((now-w.lastAttemptMs)/1000UL):String("-"));
             out+=" R:"+(recentDmValid[i]?String((now-recentDmMs[i])/1000UL):String("-"));
@@ -1033,16 +1040,19 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
         target.trim();
         ConfiguredPollMode mode = ConfiguredPollMode::Read;
         String last = popPollToken(target);
-        if (last == "WATER" || last == "READ" || last == "BOTH") {
+        if (last == "WATER" || last == "READ" || last == "BOTH" || last == "MX2001" || last == "MX2501" || last == "HOBO" || last == "ALL") {
             mode = last == "WATER" ? ConfiguredPollMode::Water :
-                   last == "BOTH" ? ConfiguredPollMode::Both : ConfiguredPollMode::Read;
+                   last == "BOTH" ? ConfiguredPollMode::Both : last == "MX2001" ? ConfiguredPollMode::Mx2001 :
+                   last == "MX2501" ? ConfiguredPollMode::Mx2501 : last == "HOBO" ? ConfiguredPollMode::AllHobo :
+                   last == "ALL" ? ConfiguredPollMode::AllSensors : ConfiguredPollMode::Read;
         } else {
             target = text.substring(5);
             target.trim();
         }
         const uint32_t node = pollNodeForName(target);
-        if (!node || !autoFallback.isKnownNode(node)) {
-            sendCc01Text(sender, "Use POLL <station> [READ|WATER|BOTH] for one-time tests");
+        if (!node || !autoFallback.isKnownNode(node) ||
+            !cca_v14_schedule::valid({node,60,static_cast<uint8_t>(mode),0})) {
+            sendCc01Text(sender, "Use POLL <station> [READ|WATER|BOTH|MX2001|MX2501|HOBO|ALL]");
             return;
         }
         ConfiguredPoll &manual = configuredPolls[CONFIGURED_POLL_PERSISTENT_SLOTS];

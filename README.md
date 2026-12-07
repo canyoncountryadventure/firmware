@@ -1,6 +1,6 @@
 # Heltec Gateway V20 — PMS5003 + AHT20 wired air monitoring
 
-**Documentation updated December 2, 2026 (MST). Hardware: Heltec WiFi LoRa 32 V4 OLED / ESP32-S3, PlatformIO `heltec-v4`. Not the TFT board.**
+**Documentation updated December 7, 2026 (MST). Hardware: Heltec WiFi LoRa 32 V4 OLED / ESP32-S3, PlatformIO `heltec-v4`. Not the TFT board.**
 
 **Published R1; manually flashed over local Wi-Fi at Moab.** The operator received `AQ V20` replies with valid AHT20 temperature/humidity and PMS5003 frames, including a clear particle response and subsequent decline. These observations confirm basic sensor operation, not calibration or a completed endurance test. Native Cloudflare ingestion and the private Moab dashboard were deployed December 2. The first automatic wired upload has not yet been confirmed in this documentation.
 
@@ -12,7 +12,7 @@
 [Download V20 R7 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v20/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-07-26-r7.bin) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v20/downloads/Heltec-Gateway-v20/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/47850608206)
 <!-- V20_RELEASE_LINKS_END -->
 
-R7 is the verified application-only Castle Valley poll candidate. Build and host jobs passed; the artifact was recovered separately after the automated documentation-publish step failed on missing markers. Not yet verified installed.
+R7 is the prior recovered application-only candidate. R8 corrects the MX2501 rescue watch and separate target poll modes. R8 will be published only after source and hardware-target CI pass; installation must be checked against a new boot and the reported watch IDs.
 
 The pinned R1 links below are retained as the prior local-flash and rollback reference.
 
@@ -29,7 +29,7 @@ Application: **2,269,632 bytes**, SHA-256 `3f52a95388dad5345e1cb61c3d5313f99f8e2
 
 V20 adds local PMS5003 serial particulate readings and AHT20 I2C air temperature/relative humidity, AQ DMs and optional direct cloud uploads. It retains V19 elapsed-time missed-transmission polling, saved station enable/interval settings, four explicit recurring schedule slots, seven targeted polling modes, Cloudflare watershed uploads, independent sensor 1/2 routing, watchdog/network recovery, TLS safeguards and the existing OTA loader.
 
-The **saved per-station Auto DM interval** remains the expected reporting interval for rescue polling. A valid automatic sensor report restarts that sensor's timer. A missed deadline queues rescue on service passes, subject to radio spacing/other work. Battery telemetry does not restart sensor timers. No top-of-hour wait or extra one-hour minimum. MX2501 pH still has no automatic rescue watch. `AQ AUTO` controls the local wired upload cadence, independently of remote station Auto DM settings.
+The **saved per-station Auto DM interval** remains the expected reporting interval for rescue polling. A valid automatic sensor report restarts that sensor's timer. A missed deadline queues rescue on service passes, subject to radio spacing/other work. Battery telemetry does not restart sensor timers. No top-of-hour wait or extra one-hour minimum. Mill Creek MX2001 and MX2501 have independent missed-transmission rescue watches. Other MX2501 readings remain manual or scheduled unless a future release adds a dedicated rescue watch. `AQ AUTO` controls the local wired upload cadence, independently of remote station Auto DM settings.
 
 ## Wiring
 
@@ -97,14 +97,18 @@ Check existing station telemetry, saved watches/slots, DM responsiveness, Wi-Fi,
 
 [Exact V19 rollback BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/aa910202d4471aa591d7acab89eaaaa9e8eef73f/downloads/Heltec-Gateway-v19/Heltec-Gateway-v19-12-02-26-r1.bin) · [V19 checksums](https://raw.githubusercontent.com/canyoncountryadventure/firmware/aa910202d4471aa591d7acab89eaaaa9e8eef73f/downloads/Heltec-Gateway-v19/BUILD.txt). V19 retains the new missed-transmission scheduler but does not read the two wired AQ sensors. V18 additionally restores the older clock-aligned rescue behavior. Reconcile authorized OTA state before any planned rollback.
 
-## Poll target update (Dec. 7)
+## Station targets and validation (Dec. 7)
 
-Mill Creek now sends HOBO rescue and scheduled requests to `!4aab9211`. Existing rescue cadence is carried in the same watch slot. `SCHED` / `POLL` also accept **Castle Valley 1** (`!6459c5bf`, legacy HOBO READ, MX2001 or MX2501 individually) and **Castle Valley 2** (`!55ca0677`, WATER only), or `CV1` / `CV2`. Castle Valley 2 sends validated raw distance to its existing monitor feed, with no calibrated stage invented from a DM response. These additional targets do not automatically occupy or enable recurring slots.
+| Gateway choice | Radio | One-time/scheduled commands | Missed-transmission rescue |
+| --- | --- | --- | --- |
+| Mill Creek / Power Dam | RAK `!4aab9211` (`1252758033`) | `MX2001`, `MX2501`, `HOBO` (both); no ultrasonic | Independent MX2001 and MX2501, each 60 minutes with the saved Mill Creek interval |
+| Castle Valley 1 | Seeed `!6459c5bf` (`1683604927`) | `MX2001`, `MX2501`, `HOBO` (both) | MX2001 only when enabled; no Mill Creek rescue is sent here |
+| Castle Valley 2 | RAK `!55ca0677` (`1439303287`) | `WATER READ` only | OFF by default; enable with an explicit interval |
+| Pack Creek | RAK `1949224949` | Ultrasonic, MX2001, MX2501, all sensors | Existing water and MX2001 watches unchanged |
+| DYP 2 | RAK `!636eb002` | Existing configuration | Unchanged |
 
-The compatibility suite checks that both old and replacement radio IDs remain supported for telemetry under their current names.
+Examples sent as a direct message to Heltec: `POLL MILL MX2001`, `POLL MILL MX2501`, `POLL MILL HOBO`, `POLL CV1 MX2001`, `POLL CV1 MX2501`, `POLL CV1 HOBO`, `POLL CV2 WATER`, `DM STATUS MILL`, `DM STATUS CV1`, `DM STATUS CV2`, `AUTO DM CV2 1HR`, `AUTO DM CV2 OFF`. `SCHED 1 CV1 1HR MX2501` and `SCHED 2 CV2 1HR WATER` configure recurring slots only if requested; all four existing slots remain OFF. DM commands are case-insensitive. `HOBO` runs both targeted reads in sequence.
 
-The host test for manual replies exercises the replacement site's logger parser and packet identity using the new Mill Creek target.
+On upgrade, the old saved Mill Creek watch at slot 3 retains its enable state and interval for the replacement node. The new Mill Creek pH watch inherits that state and interval. Castle Valley 1 retains its independent cloud override; Castle Valley 2 remains OFF until explicitly enabled. A successful MX2501 automatic PH1 packet resets only its pH deadline; DM replies never count as automatic reports. The Cloudflare gateway snapshot must accept the new 14-watch layout so the control page can display the actual node numbers and modes.
 
-Castle Valley 1 also supports an independent missed-transmission MX2001 watch; it uses the compatible legacy READ command and accepts the MX2001 response. Existing saved watch intervals and masks are migrated without moving unrelated settings; CV1 is enabled by its explicit cloud override, not by a factory preset.
-
-Castle Valley 1 MX2501 is a separate scheduled choice; the default missed-transmission watch still expects only MX2001. Targeted pH responses go to the watershed feed.
+The build identifies itself as `heltec-gateway-v20-r8` in gateway status and `build=heltec-v20-r8` in the cloud heartbeat. The retained `HELTEC-GATEWAY-V14` wire label describes the health schema and is not the installed release version. Verify a new boot, this build marker, the firmware-OTA `applied=` marker, and fresh watches before declaring the installation complete. Firmware release files are ESP32-S3 application images; the loader, node identity and station firmware are separate.
