@@ -663,7 +663,7 @@ void HoboHttpGatewayModule::handleMathesonReply(const meshtastic_MeshPacket &mp)
 }
 bool HoboHttpGatewayModule::queuePhDm(const meshtastic_MeshPacket &mp,const char *reply)
 {
-    if(getFrom(&mp)!=PACK_CREEK_POLL_NODE && getFrom(&mp)!=MILL_CREEK_POLL_NODE && getFrom(&mp)!=CASTLE_VALLEY1_POLL_NODE)return false;
+    if(getFrom(&mp)!=PACK_CREEK_POLL_NODE && getFrom(&mp)!=MILL_CREEK_POLL_NODE)return false;
     cca_ph1::Reading v={};
     if(!cca_cc01_dm::parsePhRead(reply,v))return false;
     // PC/MC are watershed stations; automatic and manual PH1 share Neon.

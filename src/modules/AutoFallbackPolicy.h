@@ -23,12 +23,12 @@ public:
     static constexpr uint32_t DEFAULT_INTERVAL_MS = 60UL * 60UL * 1000UL;
     // One stream per independent data source. MX2001 READ contains BOTH
     // water level and temperature, so it has a single combined watchdog.
-    static constexpr size_t WATCH_COUNT = 11;
+    static constexpr size_t WATCH_COUNT = 12;
     static constexpr uint8_t FALLBACK_RETRIES = 3;
     static constexpr uint32_t REPLY_TIMEOUT_MS = 30000UL;
 
     // A bit per stream; station ON/OFF affects all streams of the same node.
-    // Compact enough for the existing ESP32 Preferences namespace (11 bits).
+    // Compact enough for the existing ESP32 Preferences namespace (12 bits).
     bool enabled = false;
     uint16_t pausedMask = 0xFFFFU; // actual boot presets applied once in gateway constructor
     // The saved interval is both the expected AUTO interval and rescue cadence.
@@ -45,7 +45,8 @@ public:
         {1577197109UL, Kind::Temperature}, // Fishlake Hightop HOBO temperature
         {647393146UL,  Kind::Temperature}, // Seed Relay 1 temperature
         {2650172798UL, Kind::Temperature}, // Thousand Lake Mountain temperature
-        {4241345683UL, Kind::Temperature}  // Mini Me temperature
+        {4241345683UL, Kind::Temperature}, // Mom's Radio temperature
+        {1683604927UL, Kind::Mx2001}      // Castle Valley 1; new independent rescue watch
     }};
 
     static constexpr uint16_t ALL_MASK = (1U << WATCH_COUNT) - 1U;

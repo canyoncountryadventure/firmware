@@ -96,3 +96,5 @@ Mill Creek now sends HOBO rescue and scheduled requests to `!4aab9211`. Existing
 The compatibility suite checks that both old and replacement radio IDs remain supported for telemetry under their current names.
 
 The host test for manual replies exercises the replacement site's logger parser and packet identity using the new Mill Creek target.
+
+Castle Valley 1 also supports an independent missed-transmission MX2001 watch; it uses the compatible legacy READ command and accepts the MX2001 response. Existing saved watch intervals and masks are migrated without moving unrelated settings; CV1 is enabled by its explicit cloud override, not by a factory preset.

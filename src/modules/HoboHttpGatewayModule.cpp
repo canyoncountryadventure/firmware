@@ -190,11 +190,17 @@ HoboHttpGatewayModule::HoboHttpGatewayModule()
         autoFallback.enabled = saved.getBool("auto_dm_on", false);
         autoFallback.pausedMask = saved.getUShort("auto_dm_mask", cca_auto_fallback::Policy::ALL_MASK) & cca_auto_fallback::Policy::ALL_MASK;
         // One compact, version-tolerant blob for per-stream interval values.
-        if (saved.getBytesLength("auto_dm_int") == sizeof(autoFallback.intervalOverridesMinutes)) {
-            saved.getBytes("auto_dm_int", autoFallback.intervalOverridesMinutes.data(),
-                           sizeof(autoFallback.intervalOverridesMinutes));
+        const size_t savedIntervalsBytes = saved.getBytesLength("auto_dm_int");
+        const size_t currentIntervalsBytes = sizeof(autoFallback.intervalOverridesMinutes);
+        const size_t legacyIntervalsBytes = 11 * sizeof(uint16_t);
+        if (savedIntervalsBytes == currentIntervalsBytes || savedIntervalsBytes == legacyIntervalsBytes) {
+            saved.getBytes("auto_dm_int", autoFallback.intervalOverridesMinutes.data(), savedIntervalsBytes);
             autoFallback.sanitizeIntervals();
         }
+        // Old 11-watch masks have no bit for Castle Valley 1. Keep it off
+        // until a new independent rule arrives, and retain the earlier bits.
+        if (savedIntervalsBytes != currentIntervalsBytes)
+            autoFallback.setNodeEnabled(CASTLE_VALLEY1_NODE, false);
         for (uint8_t i = 0; i < CONFIGURED_POLL_PERSISTENT_SLOTS; ++i) {
             char key[18] = {};
             snprintf(key, sizeof(key), "poll%u_node", i);

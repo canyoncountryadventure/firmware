@@ -85,4 +85,14 @@ int main() {
     assert(!p.due(3, afterWrap + 15 * MIN - 1));
     assert(p.due(3, afterWrap + 15 * MIN));
     puts("PASS: saved-interval missed TX, delayed cycles, per-sensor recovery, OFF and rollover");
+
+    Policy separate;
+    separate.enabled=true;
+    assert(separate.setNodeEnabled(MILL,true));
+    assert(separate.setNodeEnabled(1683604927UL,true));
+    assert(separate.setNodeIntervalMinutes(MILL,30));
+    assert(separate.setNodeIntervalMinutes(1683604927UL,60));
+    assert(separate.watches[3].node==MILL&&separate.watches[11].node==1683604927UL);
+    assert(separate.due(3,30*MIN)&&!separate.due(11,30*MIN));
+    assert(separate.due(11,60*MIN));
 }
