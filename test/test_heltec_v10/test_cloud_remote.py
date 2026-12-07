@@ -8,7 +8,7 @@ remote_header = (repo/"src/modules/CcaCloudRemote.h").read_text()
 modules = (repo/"src/modules/Modules.cpp").read_text()
 worker = (repo/"cloudflare/cces-mesh-remote/worker.js").read_text()
 v9 = (repo/"downloads/Heltec-Gateway-v9-Clock/README.md").read_text()
-for x in ("HIDDEN_VALLEY_NODE", "REVIVED_NODE", "FISHLAKE_NODE", "SWELL_NODE",
+for x in ("CASTLE_VALLEY1_NODE", "REVIVED_NODE", "FISHLAKE_NODE", "SWELL_NODE",
           "HELTEC_HOME_NODE", "MOAB_NODE", "MINI_ME_NODE", "MATHESON_NODE",
           "CLIFF_SENSOR_NODE", "CC01_NODE", "CC02_NODE", "MILL_CREEK_NODE",
           "SEED_RELAY_1_NODE", "COTTONWOOD_RELAY_2_NODE", "WHITEPINE_NODE"):
