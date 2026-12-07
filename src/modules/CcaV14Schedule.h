@@ -21,7 +21,9 @@ inline uint8_t supported(uint32_t n) {
     switch(n) {
       case 1949224949UL:return 7; // Pack Creek: READ and WATER
       case 1695962694UL:return 2; // South Cottonwood: WATER only
-      case 1683604927UL:return 5; // Mill Creek: both HOBOs, no ultrasonic
+      case 1252758033UL:return 5; // Mill Creek: both HOBOs, no ultrasonic
+      case 1683604927UL:return 1; // Castle Valley 1: legacy HOBO READ or explicit MX2001
+      case 1439303287UL:return 2; // Castle Valley 2: ultrasonic only
       case 2004386937UL: case 2425602407UL: case 3044869407UL:
       case 1577197109UL: case 647393146UL: case 2650172798UL: case 4241345683UL:return 1;
       default:return 0;
@@ -31,7 +33,7 @@ inline uint8_t mask(uint8_t mode) {return mode==0?1:mode==1?2:mode==2?3:mode==3?
 inline bool valid(const Slot &s) {
     if(!s.node) return !s.minutes&&!s.mode;
     const uint8_t m=mask(s.mode);
-    return cadence(s.minutes)&&m&&(supported(s.node)&m)==m && (s.mode<3 || s.node==1949224949UL || s.node==1683604927UL);
+    return cadence(s.minutes)&&m&&(supported(s.node)&m)==m && (s.mode<3 || s.node==1949224949UL || s.node==1252758033UL || s.node==1683604927UL);
 }
 inline bool validSlots(const Slot *s) {
     for(size_t i=0;i<COUNT;++i) {

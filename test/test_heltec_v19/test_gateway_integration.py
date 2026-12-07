@@ -32,7 +32,7 @@ assert "configuredPolls" in gateway
 assert "autoFallback.enabled = saved.getBool(\"auto_dm_on\", false)" in gateway
 assert "bool enabled = false;" in policy
 assert "1577197109UL, // Fishlake Hightop" in gateway
-assert "1683604927UL, // Mill Creek" in gateway
+assert "1252758033UL, // Mill Creek" in gateway
 assert "1949224949UL, // Pack Creek" in gateway
 assert "2004386937UL, // Matheson" in gateway
 assert "2425602407UL  // Cottonwood Relay" in gateway

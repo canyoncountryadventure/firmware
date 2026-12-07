@@ -37,7 +37,7 @@ struct CcaV13UploadOp {
 
 namespace
 {
-constexpr uint32_t HIDDEN_VALLEY_NODE = 1252758033UL; // !4aab9211 (replacement)
+constexpr uint32_t CASTLE_VALLEY1_NODE = 1683604927UL; // !6459c5bf (former Mill Creek)
 constexpr uint32_t REVIVED_NODE = 3044869407UL; // !b57d051f
 constexpr uint32_t FISHLAKE_NODE = 1577197109UL;
 constexpr uint32_t SWELL_NODE = 1949224949UL;
@@ -48,7 +48,7 @@ constexpr uint32_t MATHESON_NODE = 2004386937UL; // !77788479, U18 groundwater
 constexpr uint32_t CLIFF_SENSOR_NODE = 3388602087UL; // !c9f9f6e7
 constexpr uint32_t CC01_NODE = 1695962694UL; // !65165646
 constexpr uint32_t CC02_NODE = 2425602407UL; // !9093c167
-constexpr uint32_t MILL_CREEK_NODE = 1683604927UL; // !6459c5bf
+constexpr uint32_t MILL_CREEK_NODE = 1252758033UL; // !4aab9211
 constexpr uint32_t SEED_RELAY_1_NODE = 647393146UL; // !26966f7a
 constexpr uint32_t COTTONWOOD_RELAY_2_NODE = 1222051909UL; // !48d70845, CWR2
 constexpr uint32_t WHITEPINE_NODE = 3943979587UL; // !eb145a43, battery-only relay
@@ -264,7 +264,7 @@ HoboHttpGatewayModule::HoboHttpGatewayModule()
         autoFallback.intervalOverridesMinutes.fill(0);
         static constexpr uint32_t INITIAL_NODES[] = {
             1577197109UL, // Fishlake Hightop
-            1683604927UL, // Mill Creek
+            1252758033UL, // Mill Creek
             1949224949UL, // Pack Creek (stage and HOBO)
             2004386937UL, // Matheson
             2425602407UL  // Cottonwood Relay
@@ -347,7 +347,7 @@ bool HoboHttpGatewayModule::wantPacket(const meshtastic_MeshPacket *p)
     // Drop unrelated mesh traffic before queueing or opening an HTTPS connection.
     // Heltec Home is handled locally via queueLocal*(); its self packets are rejected above.
     // IDs only: public station names and sensor labels are assigned by Vercel.
-    if (from != HIDDEN_VALLEY_NODE && from != REVIVED_NODE && from != FISHLAKE_NODE &&
+    if (from != CASTLE_VALLEY1_NODE && from != REVIVED_NODE && from != FISHLAKE_NODE &&
         from != SWELL_NODE && from != HELTEC_HOME_NODE && from != MOAB_NODE &&
         from != MINI_ME_NODE && from != MATHESON_NODE && from != CLIFF_SENSOR_NODE &&
         from != CC01_NODE && from != CC02_NODE && from != MILL_CREEK_NODE &&
@@ -653,13 +653,13 @@ bool HoboHttpGatewayModule::enqueueWaterQuality(const meshtastic_MeshPacket &mp)
 bool HoboHttpGatewayModule::enqueueMX2501(const meshtastic_MeshPacket &mp)
 {
     const uint32_t from=getFrom(&mp);
-    if (from != SWELL_NODE && from != MINI_ME_NODE && from != CLIFF_SENSOR_NODE && from != CC01_NODE && from != MILL_CREEK_NODE &&
+    if (from != SWELL_NODE && from != MINI_ME_NODE && from != CLIFF_SENSOR_NODE && from != CC01_NODE && from != MILL_CREEK_NODE && from != CASTLE_VALLEY1_NODE &&
         !CcaCloudRemote::isCloudNode(from))
         return false;
     cca_ph1::Reading v;
     if (!cca_ph1::parse(mp.decoded.payload.bytes,mp.decoded.payload.size,v)) return false;
     // PC/MC are Neon watershed stations, never Cloudflare pH storage.
-    const bool watershedPH = from == SWELL_NODE || from == MILL_CREEK_NODE;
+    const bool watershedPH = from == SWELL_NODE || from == MILL_CREEK_NODE || from == CASTLE_VALLEY1_NODE;
     if (!watershedPH && cloudQueue.numUsed() >= UPLOAD_QUEUE_SIZE-8) return false;
     UploadJob job={};
     job.type=JobType::MX2501;

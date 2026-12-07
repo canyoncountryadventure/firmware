@@ -38,7 +38,7 @@ public:
         {1949224949UL, Kind::Water},      // Pack Creek SEN0313 stage
         {1949224949UL, Kind::Mx2001},     // Pack Creek HOBO stage + temp
         {1695962694UL, Kind::Water},      // South Cottonwood MB7388 stage; NO HOBO
-        {1683604927UL, Kind::Mx2001},    // Mill Creek HOBO stage + temp
+        {1252758033UL, Kind::Mx2001},    // Mill Creek replacement; preserve slot 3 preferences
         {2004386937UL, Kind::Mx2001},    // Matheson HOBO stage + temp
         {2425602407UL, Kind::Temperature}, // Cottonwood Relay HOBO temperature
         {3044869407UL, Kind::Temperature}, // Hidden Valley HOBO temperature

@@ -61,6 +61,21 @@ inline bool parseWaterRead(const char *s, WaterReading &out)
     return true;
 }
 
+// For the uncalibrated Castle Valley 2 only; do not relax the stream-stage parser.
+inline bool parseRawDypRead(const char *s, WaterReading &out)
+{
+    if (!s || std::strncmp(s, "WATER READ\nRaw: ", 16) != 0 || !std::strstr(s,"\nSamples:"))
+        return false;
+    float feet=0; unsigned long mm=0; int consumed=0;
+    if (std::sscanf(s+16,"%f ft (%lu mm)%n",&feet,&mm,&consumed)!=2 ||
+        !consumed || s[16+consumed]!='\n' || !std::isfinite(feet) ||
+        feet<0 || mm==0 || mm>40000 || std::fabs(feet-static_cast<float>(mm)/304.8f)>0.01f)
+        return false;
+    out.distanceMm=static_cast<uint32_t>(mm);
+    out.stageFeet=0;
+    return true;
+}
+
 inline bool parseHoboRead(const char *s, HoboReading &out)
 {
     if (s == nullptr || std::strncmp(s, "MX2001\nLogger: ", 15) != 0)

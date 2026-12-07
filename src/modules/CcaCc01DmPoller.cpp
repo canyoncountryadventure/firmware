@@ -23,7 +23,9 @@
 namespace {
 constexpr uint32_t CC01_POLL_NODE = 1695962694UL;
 constexpr uint32_t MATHESON_POLL_NODE = 2004386937UL;
-constexpr uint32_t MILL_CREEK_POLL_NODE = 1683604927UL;
+constexpr uint32_t MILL_CREEK_POLL_NODE = 1252758033UL;
+constexpr uint32_t CASTLE_VALLEY1_POLL_NODE = 1683604927UL;
+constexpr uint32_t CASTLE_VALLEY2_POLL_NODE = 1439303287UL;
 constexpr uint32_t PACK_CREEK_POLL_NODE = 1949224949UL;
 portMUX_TYPE scheduleLock = portMUX_INITIALIZER_UNLOCKED;
 portMUX_TYPE diagLock = portMUX_INITIALIZER_UNLOCKED;
@@ -38,6 +40,8 @@ uint32_t pollNodeForName(const String &name)
     if (name == "COTTONWOOD" || name == "COTTONWOOD CREEK" || name == "CC01") return CC01_POLL_NODE;
     if (name == "MATHESON" || name == "MATHESON GROUNDWATER") return MATHESON_POLL_NODE;
     if (name == "MILL CREEK" || name == "MILL") return MILL_CREEK_POLL_NODE;
+    if (name == "CASTLE VALLEY 1" || name == "CV1") return CASTLE_VALLEY1_POLL_NODE;
+    if (name == "CASTLE VALLEY 2" || name == "CV2") return CASTLE_VALLEY2_POLL_NODE;
     if (name == "PACK CREEK" || name == "PACK") return PACK_CREEK_POLL_NODE;
     if (name == "MILL CREEK POWER DAM" || name == "POWER DAM") return MILL_CREEK_POLL_NODE;
     if (name == "SOUTH COTTONWOOD") return CC01_POLL_NODE;
@@ -659,7 +663,7 @@ void HoboHttpGatewayModule::handleMathesonReply(const meshtastic_MeshPacket &mp)
 }
 bool HoboHttpGatewayModule::queuePhDm(const meshtastic_MeshPacket &mp,const char *reply)
 {
-    if(getFrom(&mp)!=1949224949UL && getFrom(&mp)!=1683604927UL)return false;
+    if(getFrom(&mp)!=PACK_CREEK_POLL_NODE && getFrom(&mp)!=MILL_CREEK_POLL_NODE && getFrom(&mp)!=CASTLE_VALLEY1_POLL_NODE)return false;
     cca_ph1::Reading v={};
     if(!cca_cc01_dm::parsePhRead(reply,v))return false;
     // PC/MC are watershed stations; automatic and manual PH1 share Neon.
@@ -712,13 +716,15 @@ void HoboHttpGatewayModule::handleConfiguredPollReply(const meshtastic_MeshPacke
         poll.result=(poll.phase==ConfiguredPollPhase::Done && poll.successMask!=cca_v14_schedule::mask(static_cast<uint8_t>(poll.mode)))?3:2;
         ++configuredPollParsed;++configuredPollQueued;setIntervalFromNow(0);return;
     }
-    if (poll.phase == ConfiguredPollPhase::Water && cca_cc01_dm::parseWaterRead(reply, water)) {
+    const bool dyp = getFrom(&mp) == CASTLE_VALLEY2_POLL_NODE;
+    if (poll.phase == ConfiguredPollPhase::Water && (dyp ? cca_cc01_dm::parseRawDypRead(reply, water) : cca_cc01_dm::parseWaterRead(reply, water))) {
         job.type = JobType::WATER_DISTANCE;
         fillCommon(job, mp);
         job.dmPollResult = true;
         job.distanceValid = true;
-        job.stageCalibrated = true;
-        job.distanceSensorType = getFrom(&mp) == CC01_POLL_NODE ? 5 :
+        if(dyp) job.cloudOnly = true; // Castle Valley 2 remains in monitor D1.
+        job.stageCalibrated = !dyp;
+        job.distanceSensorType = dyp ? 6 : getFrom(&mp) == CC01_POLL_NODE ? 5 :
             getFrom(&mp) == PACK_CREEK_POLL_NODE ? 3 : 0;
         job.distanceMm = water.distanceMm;
         job.stageMm = static_cast<int32_t>(lroundf(water.stageFeet * 304.8f));
@@ -756,7 +762,7 @@ void HoboHttpGatewayModule::handleConfiguredPollReply(const meshtastic_MeshPacke
                  static_cast<unsigned long>(getFrom(&mp)), static_cast<unsigned>(n));
         return;
     }
-    if (!uploadQueue.enqueue(job, 0)) {
+    if (!(job.cloudOnly ? cloudQueue : uploadQueue).enqueue(job, 0)) {
         ++cc01QueueFull;
         return;
     }

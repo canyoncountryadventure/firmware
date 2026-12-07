@@ -12,7 +12,10 @@ def block(s,signature):
     return s[start:end]
 for name in ("wantPacket","isDuplicate","fillCommon","enqueueMX2001","enqueueWaterDistance","enqueueEnvironment","enqueueDevice"):
     sig="HoboHttpGatewayModule::"+name+"("
-    assert block(old,sig)==block(new,sig),name
+    original=block(old,sig)
+    if name=="wantPacket":
+        original=original.replace("HIDDEN_VALLEY_NODE","CASTLE_VALLEY1_NODE")
+    assert original==block(new,sig),name
 snapshot=block(new,"HoboHttpGatewayModule::autoDmSnapshotJson(")
 snapshot="\n".join(line for line in snapshot.split("\n") if 'success_mask' not in line and 'requested_mask' not in line)
 # V19 changes the timing contract and schema; preserve all sensor/slot fields.

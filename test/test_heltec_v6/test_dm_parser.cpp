@@ -32,5 +32,9 @@ int main()
     assert(!parseHoboRead("HOBO unavailable", hobo));
     assert(!parseHoboRead("MX2001\nLogger: AA:BB:CC:DD:EE:FF\nBLE: -63 dBm\nLevel: 0.72 ft", hobo));
     assert(!parseHoboRead("MX2001\nLogger: AA:BB:CC:DD:EE:FF\nBLE: -63 dBm\nLevel: nan ft\nTemp: 54.3 F", hobo));
+    cca_cc01_dm::WaterReading dyp{};
+    assert(cca_cc01_dm::parseRawDypRead("WATER READ\nRaw: 0.820 ft (250mm)\nStage: NOT CALIBRATED\nSamples:10",dyp));
+    assert(dyp.distanceMm==250);
+    assert(!cca_cc01_dm::parseRawDypRead("WATER READ\nRaw: 8.200 ft (250mm)\nStage: NOT CALIBRATED\nSamples:10",dyp));
     return 0;
 }
