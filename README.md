@@ -81,10 +81,10 @@ Use this application-only method on the existing configured Heltec with its CCA 
 ```powershell
 py -m pip install --upgrade meshtastic
 Set-Location C:\HeltecUpdate
-Invoke-WebRequest -Uri "https://raw.githubusercontent.com/canyoncountryadventure/firmware/3dd70821611a27a32c5c8013d94bdcb4913b46b0/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-02-26-r1.bin" -OutFile ".\Heltec-Gateway-v20-12-02-26-r1.bin"
-$aqFirmwareHash = (Get-FileHash ".\Heltec-Gateway-v20-12-02-26-r1.bin" -Algorithm SHA256).Hash
-if ($aqFirmwareHash -ne "3f52a95388dad5345e1cb61c3d5313f99f8e29131714ba975ecda4214c2f3d11") { throw "Firmware checksum mismatch" }
-py -m meshtastic --host 192.168.1.147 --ota-update ".\Heltec-Gateway-v20-12-02-26-r1.bin"
+Invoke-WebRequest -Uri "https://raw.githubusercontent.com/canyoncountryadventure/firmware/a61de9ec96a5de93bc5f3ae1b6c4e9fcbfa117a2/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-07-26-r10.bin" -OutFile ".\Heltec-Gateway-v20-12-07-26-r10.bin"
+$aqFirmwareHash = (Get-FileHash ".\Heltec-Gateway-v20-12-07-26-r10.bin" -Algorithm SHA256).Hash
+if ($aqFirmwareHash -ne "43df301178837edabc5a74914b2edb4b661e3a4be108a80490facbec94746139") { throw "Firmware checksum mismatch" }
+py -m meshtastic --host 192.168.1.147 --ota-update ".\Heltec-Gateway-v20-12-07-26-r10.bin"
 ```
 
 Create `C:\HeltecUpdate` first if it does not exist. The CLI starts the hash-approved loader over TCP4403 and transfers through the gateway's custom OTA flow on TCP3232. This is **not Arduino espota.py**. Pause competing cloud OTA attempts during the local transfer. Use the application BIN; preserve NVS, identity/PKI, Wi-Fi, channels, calibration, partition layout and the independent CCA_PULL_1 loader. Never factory erase to perform this update.
