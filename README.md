@@ -91,10 +91,12 @@ Check existing station telemetry, saved watches/slots, DM responsiveness, Wi-Fi,
 
 ## Poll target update (Dec. 7)
 
-Mill Creek now sends HOBO rescue and scheduled requests to `!4aab9211`. Existing rescue cadence is carried in the same watch slot. `SCHED` / `POLL` also accept **Castle Valley 1** (`!6459c5bf`, HOBO READ or MX2001 only) and **Castle Valley 2** (`!55ca0677`, WATER only), or `CV1` / `CV2`. Castle Valley 2 sends validated raw distance to its existing monitor feed, with no calibrated stage invented from a DM response. These additional targets do not automatically occupy or enable recurring slots.
+Mill Creek now sends HOBO rescue and scheduled requests to `!4aab9211`. Existing rescue cadence is carried in the same watch slot. `SCHED` / `POLL` also accept **Castle Valley 1** (`!6459c5bf`, legacy HOBO READ, MX2001 or MX2501 individually) and **Castle Valley 2** (`!55ca0677`, WATER only), or `CV1` / `CV2`. Castle Valley 2 sends validated raw distance to its existing monitor feed, with no calibrated stage invented from a DM response. These additional targets do not automatically occupy or enable recurring slots.
 
 The compatibility suite checks that both old and replacement radio IDs remain supported for telemetry under their current names.
 
 The host test for manual replies exercises the replacement site's logger parser and packet identity using the new Mill Creek target.
 
 Castle Valley 1 also supports an independent missed-transmission MX2001 watch; it uses the compatible legacy READ command and accepts the MX2001 response. Existing saved watch intervals and masks are migrated without moving unrelated settings; CV1 is enabled by its explicit cloud override, not by a factory preset.
+
+Castle Valley 1 MX2501 is a separate scheduled choice; the default missed-transmission watch still expects only MX2001. Targeted pH responses go to the watershed feed.
