@@ -36,7 +36,8 @@ header = r"""
 constexpr uint8_t CC01_LONGFAST_CHANNEL = 1;
 constexpr uint32_t CC01_POLL_NODE = 1695962694UL;
 constexpr uint32_t PACK_CREEK_POLL_NODE = 1949224949UL;
-constexpr uint32_t MILL_CREEK_POLL_NODE = 1683604927UL;
+constexpr uint32_t MILL_CREEK_POLL_NODE = 1252758033UL;
+constexpr uint32_t CASTLE_VALLEY1_POLL_NODE = 1683604927UL;
 constexpr uint32_t HIDDEN_VALLEY_POLL_NODE = 3044869407UL;
 constexpr uint32_t GATEWAY_NODE = 2740603892UL;
 struct FakeNodeDB {

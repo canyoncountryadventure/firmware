@@ -94,3 +94,5 @@ Check existing station telemetry, saved watches/slots, DM responsiveness, Wi-Fi,
 Mill Creek now sends HOBO rescue and scheduled requests to `!4aab9211`. Existing rescue cadence is carried in the same watch slot. `SCHED` / `POLL` also accept **Castle Valley 1** (`!6459c5bf`, HOBO READ or MX2001 only) and **Castle Valley 2** (`!55ca0677`, WATER only), or `CV1` / `CV2`. Castle Valley 2 sends validated raw distance to its existing monitor feed, with no calibrated stage invented from a DM response. These additional targets do not automatically occupy or enable recurring slots.
 
 The compatibility suite checks that both old and replacement radio IDs remain supported for telemetry under their current names.
+
+The host test for manual replies exercises the replacement site's logger parser and packet identity using the new Mill Creek target.
