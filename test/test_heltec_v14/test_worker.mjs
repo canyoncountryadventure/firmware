@@ -36,6 +36,19 @@ const relative={...dm,schema:2,minimum_missing_minutes:null,trigger:'missed_tx',
 assert.equal((await worker.fetch(req({...compact,auto_dm_state:relative}),env)).status,200);
 assert.equal(stores(),before+1);
 assert.equal(JSON.parse(calls.filter(x=>x.sql.includes('INSERT INTO mesh_gateway_dm_state')).at(-1).args[2]).trigger,'missed_tx');
+const extended={...relative,watches:[
+ ...watches.map(w=>w.node===1683604927?{...w,node:1252758033}:w),
+ {...watches[3],node:1683604927,kind:1},
+ {...watches[3],node:1252758033,kind:3,enabled:true},
+ {...watches[3],node:1439303287,kind:0,enabled:false}
+]};
+const beforeExtended=stores();
+assert.equal((await worker.fetch(req({...compact,auto_dm_state:extended}),env)).status,200);
+assert.equal(stores(),beforeExtended+1);
+const observed=JSON.parse(calls.filter(x=>x.sql.includes('INSERT INTO mesh_gateway_dm_state')).at(-1).args[2]);
+assert.equal(observed.watches.length,14);
+assert(observed.watches.some(w=>w.node===1252758033&&w.kind===3&&w.enabled));
+assert(observed.watches.some(w=>w.node===1439303287&&w.kind===0&&!w.enabled));
 for(const bad of [{...relative,clock_aligned:true},{...relative,trigger:'hourly'},{...relative,minimum_missing_minutes:60},{...relative,schema:3}]) {
   const count=stores();
   assert.equal((await worker.fetch(req({...compact,auto_dm_state:bad}),env)).status,200);
