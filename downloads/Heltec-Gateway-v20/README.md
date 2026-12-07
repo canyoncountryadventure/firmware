@@ -9,7 +9,7 @@
 ## Exact release downloads
 
 <!-- V20_RELEASE_LINKS_START -->
-[Download V20 R7 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v20/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-07-26-r7.bin) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v20/downloads/Heltec-Gateway-v20/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/47850608206)
+[Download V20 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v20/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-07-26-r10.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v20/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-07-26-r10.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v20/downloads/Heltec-Gateway-v20/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/47855307140)
 <!-- V20_RELEASE_LINKS_END -->
 
 R7 is the prior recovered application-only candidate. R8 corrects the MX2501 rescue watch and separate target poll modes. R8 will be published only after source and hardware-target CI pass; installation must be checked against a new boot and the reported watch IDs.
