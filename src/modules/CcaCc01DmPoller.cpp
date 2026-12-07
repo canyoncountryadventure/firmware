@@ -1051,7 +1051,7 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
         }
         const uint32_t node = pollNodeForName(target);
         if (!node || !autoFallback.isKnownNode(node) ||
-            !cca_v14_schedule::valid({node,60,static_cast<uint8_t>(mode),0})) {
+            !cca_v14_schedule::valid(cca_v14_schedule::Slot{node,60,static_cast<uint8_t>(mode),0})) {
             sendCc01Text(sender, "Use POLL <station> [READ|WATER|BOTH|MX2001|MX2501|HOBO|ALL]");
             return;
         }
