@@ -43,7 +43,7 @@ public:
         {2425602407UL, Kind::Temperature}, // Cottonwood Relay HOBO temperature
         {3044869407UL, Kind::Temperature}, // Hidden Valley HOBO temperature
         {1577197109UL, Kind::Temperature}, // Fishlake Hightop HOBO temperature
-        {647393146UL,  Kind::Temperature}, // Seed Relay 1 temperature
+        {647393146UL,  Kind::Temperature}, // Castle Valley 3 Seeed primary MX temperature; retains saved watch
         {2650172798UL, Kind::Temperature}, // Thousand Lake Mountain temperature
         {4241345683UL, Kind::Temperature}, // Mom's Radio temperature
         {1683604927UL, Kind::Mx2001},     // Castle Valley 1; separate from replacement

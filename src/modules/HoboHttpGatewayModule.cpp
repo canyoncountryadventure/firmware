@@ -49,7 +49,7 @@ constexpr uint32_t CLIFF_SENSOR_NODE = 3388602087UL; // !c9f9f6e7
 constexpr uint32_t CC01_NODE = 1695962694UL; // !65165646
 constexpr uint32_t CC02_NODE = 2425602407UL; // !9093c167
 constexpr uint32_t MILL_CREEK_NODE = 1252758033UL; // !4aab9211
-constexpr uint32_t SEED_RELAY_1_NODE = 647393146UL; // !26966f7a
+constexpr uint32_t SEED_RELAY_1_NODE = 647393146UL; // Castle Valley 3 Seeed !26966f7a; legacy identifier retained
 constexpr uint32_t COTTONWOOD_RELAY_2_NODE = 1222051909UL; // !48d70845, CWR2
 constexpr uint32_t WHITEPINE_NODE = 3943979587UL; // !eb145a43, battery-only relay
 
@@ -665,13 +665,13 @@ bool HoboHttpGatewayModule::enqueueWaterQuality(const meshtastic_MeshPacket &mp)
 bool HoboHttpGatewayModule::enqueueMX2501(const meshtastic_MeshPacket &mp)
 {
     const uint32_t from=getFrom(&mp);
-    if (from != SWELL_NODE && from != MINI_ME_NODE && from != CLIFF_SENSOR_NODE && from != CC01_NODE && from != MILL_CREEK_NODE && from != CASTLE_VALLEY1_NODE &&
+    if (from != SWELL_NODE && from != MINI_ME_NODE && from != CLIFF_SENSOR_NODE && from != CC01_NODE && from != MILL_CREEK_NODE && from != CASTLE_VALLEY1_NODE && from != SEED_RELAY_1_NODE &&
         !CcaCloudRemote::isCloudNode(from))
         return false;
     cca_ph1::Reading v;
     if (!cca_ph1::parse(mp.decoded.payload.bytes,mp.decoded.payload.size,v)) return false;
-    // PC/MC are Neon watershed stations, never Cloudflare pH storage.
-    const bool watershedPH = from == SWELL_NODE || from == MILL_CREEK_NODE || from == CASTLE_VALLEY1_NODE;
+    // Watershed pH, including Castle Valley 3, follows the same native/Neon path.
+    const bool watershedPH = from == SWELL_NODE || from == MILL_CREEK_NODE || from == CASTLE_VALLEY1_NODE || from == SEED_RELAY_1_NODE;
     if (!watershedPH && cloudQueue.numUsed() >= UPLOAD_QUEUE_SIZE-8) return false;
     UploadJob job={};
     job.type=JobType::MX2501;

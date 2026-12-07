@@ -19,6 +19,12 @@ int main(){
  assert(valid(Slot{1683604927UL,60,3,0}));
  assert(valid(Slot{1683604927UL,60,4,0}));
  assert(valid(Slot{1683604927UL,60,5,0}));
+ assert(valid(Slot{647393146UL,60,0,0})); // MX temperature or primary HOBO
+ assert(valid(Slot{647393146UL,60,3,0})); // MX2001
+ assert(valid(Slot{647393146UL,60,4,0})); // MX2501
+ assert(valid(Slot{647393146UL,60,5,0})); // both HOBO slots
+ assert(!valid(Slot{647393146UL,60,1,0})); // no ultrasonic
+ assert(!valid(Slot{647393146UL,60,6,0}));
  assert(valid(Slot{1439303287UL,60,1,0}));
  assert(!valid(Slot{1439303287UL,60,0,0}));
  assert(!valid(Slot{1252758033UL,15,1,0}));

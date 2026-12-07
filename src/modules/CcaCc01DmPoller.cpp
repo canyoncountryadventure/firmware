@@ -26,6 +26,7 @@ constexpr uint32_t MATHESON_POLL_NODE = 2004386937UL;
 constexpr uint32_t MILL_CREEK_POLL_NODE = 1252758033UL;
 constexpr uint32_t CASTLE_VALLEY1_POLL_NODE = 1683604927UL;
 constexpr uint32_t CASTLE_VALLEY2_POLL_NODE = 1439303287UL;
+constexpr uint32_t CASTLE_VALLEY3_POLL_NODE = 647393146UL; // Seeed !26966f7a
 constexpr uint32_t PACK_CREEK_POLL_NODE = 1949224949UL;
 portMUX_TYPE scheduleLock = portMUX_INITIALIZER_UNLOCKED;
 portMUX_TYPE diagLock = portMUX_INITIALIZER_UNLOCKED;
@@ -42,13 +43,14 @@ uint32_t pollNodeForName(const String &name)
     if (name == "MILL CREEK" || name == "MILL") return MILL_CREEK_POLL_NODE;
     if (name == "CASTLE VALLEY 1" || name == "CV1") return CASTLE_VALLEY1_POLL_NODE;
     if (name == "CASTLE VALLEY 2" || name == "CV2") return CASTLE_VALLEY2_POLL_NODE;
+    if (name == "CASTLE VALLEY 3" || name == "CV3") return CASTLE_VALLEY3_POLL_NODE;
     if (name == "PACK CREEK" || name == "PACK") return PACK_CREEK_POLL_NODE;
     if (name == "MILL CREEK POWER DAM" || name == "POWER DAM") return MILL_CREEK_POLL_NODE;
     if (name == "SOUTH COTTONWOOD") return CC01_POLL_NODE;
     if (name == "COTTONWOOD RELAY" || name == "CC02") return 2425602407UL;
     if (name == "HIDDEN VALLEY") return 3044869407UL;
     if (name == "FISHLAKE" || name == "FISHLAKE HIGHTOP") return 1577197109UL;
-    if (name == "SEED RELAY" || name == "SEED RELAY 1" || name == "SEED") return 647393146UL;
+    if (name == "SEED RELAY" || name == "SEED RELAY 1" || name == "SEED") return CASTLE_VALLEY3_POLL_NODE;
     if (name == "THOUSAND LAKE" || name == "THOUSAND LAKE MOUNTAIN") return 2650172798UL;
     if (name == "MINI ME") return 4241345683UL;
 
@@ -670,7 +672,7 @@ void HoboHttpGatewayModule::handleMathesonReply(const meshtastic_MeshPacket &mp)
 }
 bool HoboHttpGatewayModule::queuePhDm(const meshtastic_MeshPacket &mp,const char *reply)
 {
-    if(getFrom(&mp)!=PACK_CREEK_POLL_NODE && getFrom(&mp)!=MILL_CREEK_POLL_NODE && getFrom(&mp)!=CASTLE_VALLEY1_POLL_NODE)return false;
+    if(getFrom(&mp)!=PACK_CREEK_POLL_NODE && getFrom(&mp)!=MILL_CREEK_POLL_NODE && getFrom(&mp)!=CASTLE_VALLEY1_POLL_NODE && getFrom(&mp)!=CASTLE_VALLEY3_POLL_NODE)return false;
     cca_ph1::Reading v={};
     if(!cca_cc01_dm::parsePhRead(reply,v))return false;
     // PC/MC are watershed stations; automatic and manual PH1 share Neon.
@@ -750,7 +752,9 @@ void HoboHttpGatewayModule::handleConfiguredPollReply(const meshtastic_MeshPacke
                 }
             }
         }
-        job.type = temperatureOnly ? JobType::ENVIRONMENT : JobType::MX2001;
+        // CV3's MX2001 mode carries water level as well as temperature.
+        // Other temperature-only relays keep their established environmental route.
+        job.type = temperatureOnly && getFrom(&mp) != CASTLE_VALLEY3_POLL_NODE ? JobType::ENVIRONMENT : JobType::MX2001;
         fillCommon(job, mp);
         job.dmPollResult = true;
         job.waterLevelFt = hobo.levelFeet;
@@ -806,6 +810,9 @@ void HoboHttpGatewayModule::handleManualSensorReply(const meshtastic_MeshPacket 
         if (watch.kind == cca_auto_fallback::Kind::Water) hasWater = true;
         if (watch.kind == cca_auto_fallback::Kind::Temperature) temperatureOnly = true;
     }
+    // CV3 retains a temperature fallback watch, but its assigned primary
+    // logger is now an MX2001. Preserve stage in unsolicited READ ALL replies.
+    if (source == CASTLE_VALLEY3_POLL_NODE) hasLevel = true;
     if (!hasLevel && !hasWater && !temperatureOnly) return;
     ++manualDmReceived;
     const size_t size = mp.decoded.payload.size;
@@ -885,7 +892,7 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
     if(handleAirQualityDm(text,sender,mp.channel))return;
 #endif
     if(text=="HELP") {
-        sendGatewayReply(sender,mp.channel,"V20: DIAG, STATUS, SYNC; AUTO DM <station> <interval|OFF>; DM STATUS <station>; POLL <station> [READ|WATER|BOTH|MX2001|MX2501|HOBO|ALL]; SCHED STATUS");
+        sendGatewayReply(sender,mp.channel,"V20: DIAG, STATUS, SYNC; AUTO DM <station> <interval|OFF>; DM STATUS <station>; POLL <station> [READ|TEMP|WATER|BOTH|MX2001|MX2501|HOBO|ALL]; SCHED STATUS");
         return;
     }
     if(text=="DIAG"||text=="CRASHLOG"||text.startsWith("DIAG ")||text.startsWith("CRASHLOG ")) {
@@ -932,10 +939,10 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
             else if(interval=="12HR"||interval=="12H"||interval=="720MIN")mins=720;
             else if(interval=="24HR"||interval=="24H"||interval=="1440MIN")mins=1440;
             const uint32_t node=pollNodeForName(request);
-            if(!node||!mins||(mode!="READ"&&mode!="WATER"&&mode!="BOTH"&&mode!="MX2001"&&mode!="MX2501"&&mode!="HOBO"&&mode!="ALL")) {
+            if(!node||!mins||(mode!="READ"&&mode!="TEMP"&&mode!="MXTEMP"&&mode!="WATER"&&mode!="BOTH"&&mode!="MX2001"&&mode!="MX2501"&&mode!="HOBO"&&mode!="ALL")) {
                 sendGatewayReply(sender,mp.channel,"Invalid station, interval or mode. Try SCHED 1 MILL 3HR READ.");return;
             }
-            value={node,mins,static_cast<uint8_t>(mode=="READ"?0:mode=="WATER"?1:mode=="BOTH"?2:mode=="MX2001"?3:mode=="MX2501"?4:mode=="HOBO"?5:6),0};
+            value={node,mins,static_cast<uint8_t>(mode=="READ"||mode=="TEMP"||mode=="MXTEMP"?0:mode=="WATER"?1:mode=="BOTH"?2:mode=="MX2001"?3:mode=="MX2501"?4:mode=="HOBO"?5:6),0};
         }
         const bool ok=queueScheduleEdit(slot,value);
         sendGatewayReply(sender,mp.channel,ok?"SCHED change queued; applies when active radio job finishes. See SCHED STATUS.":"SCHED rejected: busy, unsupported mode or duplicate sensor.");
@@ -1040,7 +1047,7 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
         target.trim();
         ConfiguredPollMode mode = ConfiguredPollMode::Read;
         String last = popPollToken(target);
-        if (last == "WATER" || last == "READ" || last == "BOTH" || last == "MX2001" || last == "MX2501" || last == "HOBO" || last == "ALL") {
+        if (last == "WATER" || last == "READ" || last == "TEMP" || last == "MXTEMP" || last == "BOTH" || last == "MX2001" || last == "MX2501" || last == "HOBO" || last == "ALL") {
             mode = last == "WATER" ? ConfiguredPollMode::Water :
                    last == "BOTH" ? ConfiguredPollMode::Both : last == "MX2001" ? ConfiguredPollMode::Mx2001 :
                    last == "MX2501" ? ConfiguredPollMode::Mx2501 : last == "HOBO" ? ConfiguredPollMode::AllHobo :
@@ -1052,7 +1059,7 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
         const uint32_t node = pollNodeForName(target);
         if (!node || !autoFallback.isKnownNode(node) ||
             !cca_v14_schedule::valid(cca_v14_schedule::Slot{node,60,static_cast<uint8_t>(mode),0})) {
-            sendCc01Text(sender, "Use POLL <station> [READ|WATER|BOTH|MX2001|MX2501|HOBO|ALL]");
+            sendCc01Text(sender, "Use POLL <station> [READ|TEMP|WATER|BOTH|MX2001|MX2501|HOBO|ALL]");
             return;
         }
         ConfiguredPoll &manual = configuredPolls[CONFIGURED_POLL_PERSISTENT_SLOTS];

@@ -89,6 +89,7 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -I. test/test_heltec_v14/test_schedule.cpp -o /tmp/test_v19_schedule
           /tmp/test_v19_schedule
+          python3 test/test_heltec_v14/test_castle_valley3.py
       - name: Test V14 compact diagnostics and wire budget
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -I. test/test_heltec_v14/test_diag.cpp -o /tmp/test_v19_diag

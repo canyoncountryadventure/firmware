@@ -20,14 +20,14 @@ async function signedManifest(secret,version,url,sha){
   return [...new Uint8Array(signature)].map(b=>b.toString(16).padStart(2,"0")).join("");
 }
 function v14ValidSlots(s) {
-  const modes={1949224949:7,1695962694:2,1252758033:5,1683604927:5,1439303287:2,2004386937:1,2425602407:1,3044869407:1,1577197109:1,647393146:1,2650172798:1,4241345683:1};
+  const modes={1949224949:7,1695962694:2,1252758033:5,1683604927:5,1439303287:2,2004386937:1,2425602407:1,3044869407:1,1577197109:1,647393146:5,2650172798:1,4241345683:1};
   const mask=m=>m===0?1:m===1?2:m===2?3:m===3?1:m===4?4:m===5?5:m===6?7:0;
   if(!Array.isArray(s)||s.length!==4)return false;
   for(let i=0;i<4;i++){
     const x=s[i];if(!x||!Number.isInteger(x.node)||!Number.isInteger(x.interval_minutes)||!Number.isInteger(x.mode))return false;
     if(x.node===0){if(x.interval_minutes!==0||x.mode!==0)return false;continue;}
     const m=mask(x.mode);
-    if(!m||!modes[x.node]||(modes[x.node]&m)!==m||(x.mode>=3&&![1949224949,1252758033,1683604927].includes(x.node))||![15,30,45,60,180,360,720,1440].includes(x.interval_minutes))return false;
+    if(!m||!modes[x.node]||(modes[x.node]&m)!==m||(x.mode>=3&&![1949224949,1252758033,1683604927,647393146].includes(x.node))||![15,30,45,60,180,360,720,1440].includes(x.interval_minutes))return false;
     for(let j=0;j<i;j++)if(s[j].node===x.node&&(mask(s[j].mode)&m))return false;
   }
   return true;

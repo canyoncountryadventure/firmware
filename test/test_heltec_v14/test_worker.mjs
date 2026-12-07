@@ -7,6 +7,8 @@ const {default:worker,v14ValidSlots}=await import('data:text/javascript;base64,'
 const off=()=>({node:0,interval_minutes:0,mode:0});
 const slots=[off(),off(),off(),off()];
 assert(v14ValidSlots(slots));
+for(const mode of [0,3,4,5]){const candidate=[{node:647393146,interval_minutes:60,mode},{node:0,interval_minutes:0,mode:0},{node:0,interval_minutes:0,mode:0},{node:0,interval_minutes:0,mode:0}];assert(v14ValidSlots(candidate));}
+for(const mode of [1,2,6]){const candidate=[{node:647393146,interval_minutes:60,mode},{node:0,interval_minutes:0,mode:0},{node:0,interval_minutes:0,mode:0},{node:0,interval_minutes:0,mode:0}];assert(!v14ValidSlots(candidate));}
 slots[0]={node:1949224949,interval_minutes:180,mode:2};
 assert(v14ValidSlots(slots));
 slots[1]={node:1949224949,interval_minutes:60,mode:1};assert(!v14ValidSlots(slots));
