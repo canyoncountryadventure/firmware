@@ -13,6 +13,7 @@ on:
       - 'test/test_heltec_v6/**'
       - 'test/test_heltec_v9/**'
       - 'test/test_heltec_v7/**'
+      - 'test/test_heltec_v8/**'
       - '.github/workflows/build_cca_heltec_gateway_v20.yml'
       - 'test/test_heltec_v13/**'
       - 'test/test_heltec_v15/**'

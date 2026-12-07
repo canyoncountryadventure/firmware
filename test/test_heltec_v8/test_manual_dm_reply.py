@@ -38,6 +38,7 @@ constexpr uint32_t CC01_POLL_NODE = 1695962694UL;
 constexpr uint32_t PACK_CREEK_POLL_NODE = 1949224949UL;
 constexpr uint32_t MILL_CREEK_POLL_NODE = 1252758033UL;
 constexpr uint32_t CASTLE_VALLEY1_POLL_NODE = 1683604927UL;
+constexpr uint32_t CASTLE_VALLEY3_POLL_NODE = 647393146UL;
 constexpr uint32_t HIDDEN_VALLEY_POLL_NODE = 3044869407UL;
 constexpr uint32_t GATEWAY_NODE = 2740603892UL;
 struct FakeNodeDB {
@@ -163,6 +164,16 @@ int main() {
     assert(g.manualDmQueued==5&&g.cloudQueue.saved.empty()&&g.uploadQueue.saved.size()==5);
     assert(g.uploadQueue.saved.back().type==HoboHttpGatewayModule::JobType::MX2501&&!g.uploadQueue.saved.back().cloudOnly&&g.uploadQueue.saved.back().dmPollResult);
     assert(std::fabs(g.uploadQueue.saved.back().phReading.temperatureC-10)<0.01f);
+    // CV3 is watched as a temperature node, but its actual primary MX2001
+    // must retain stage, and its assigned MX2501 must enter watershed pH.
+    auto cv3Level=packet("MX2001\nLogger: D5:9C:23:C1:AE:7D\nBLE: -89 dBm\nLevel: 0.67 ft\nTemp: 39.5 F",CASTLE_VALLEY3_POLL_NODE);
+    g.handleManualSensorReply(cv3Level);
+    assert(g.manualDmQueued==6&&g.uploadQueue.saved.back().type==HoboHttpGatewayModule::JobType::MX2001);
+    assert(std::fabs(g.uploadQueue.saved.back().waterLevelFt-0.67f)<0.001f);
+    auto cv3Ph=packet("MX2501\nLogger: E4:62:55:EF:45:37\nBLE: -86 dBm\npH: 8.39\nTemp: 40.35 F\nElectrode: -90.44 mV",CASTLE_VALLEY3_POLL_NODE);
+    g.handleManualSensorReply(cv3Ph);
+    assert(g.manualDmQueued==7&&g.uploadQueue.saved.back().type==HoboHttpGatewayModule::JobType::MX2501);
+    assert(!g.uploadQueue.saved.back().cloudOnly&&std::fabs(g.uploadQueue.saved.back().phReading.ph-8.39f)<0.01f);
     std::puts("PASS: manual Mill Creek MX2001 & Pack stage replies; no spoof/timeout/queue surprises");
 }
 """
