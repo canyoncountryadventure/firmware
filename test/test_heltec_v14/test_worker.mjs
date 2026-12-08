@@ -67,3 +67,7 @@ const v21={...extended,poll_protocol:21,watches:[...extended.watches.map(w=>w.no
 const count21=stores();assert.equal((await worker.fetch(req({...compact,auto_dm_state:v21}),env)).status,200);assert.equal(stores(),count21+1);
 assert(v14ValidSlots(v21.configured_polls));assert(v14ValidSlots([{node:1668198402,interval_minutes:60,mode:1},off(),off(),off()]));
 assert(!v14ValidSlots([{node:1668198402,interval_minutes:60,mode:4},off(),off(),off()]));
+
+const southV21={...v21,watches:[...v21.watches,{...watches[3],node:1668198402,kind:1,enabled:true}]};
+const countSouth=stores();assert.equal((await worker.fetch(req({...compact,auto_dm_state:southV21}),env)).status,200);assert.equal(stores(),countSouth+1);
+assert(v14ValidSlots([{node:1668198402,interval_minutes:60,mode:3},off(),off(),off()]));
