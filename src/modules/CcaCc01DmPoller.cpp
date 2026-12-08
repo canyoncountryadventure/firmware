@@ -488,7 +488,7 @@ void HoboHttpGatewayModule::finishPollPhase(ConfiguredPoll &poll,bool success)
     }
     const uint8_t mask=cca_v14_schedule::mask(static_cast<uint8_t>(poll.mode));
     poll.phase=nextPollPhase(mask & ~poll.finishedMask);
-    poll.attempts=0;poll.requestPacketId=0;
+    poll.attempts=0;poll.requestPacketId=0;poll.phaseSent=false;
     poll.result=poll.phase==ConfiguredPollPhase::Done?(poll.successMask==mask?2:3):(success?2:3);
     setIntervalFromNow(0);
 }
@@ -527,7 +527,7 @@ void HoboHttpGatewayModule::pollConfiguredStations()
             if(!candidate.node||candidate.node==CC01_POLL_NODE||(!candidate.oneShot&&!candidate.intervalMinutes))continue;
             const uint32_t interval=uint32_t(candidate.intervalMinutes)*60000UL;
             if(!candidate.oneShot&&candidate.started&&Throttle::isWithinTimespanMs(candidate.lastPollMs,interval))continue;
-            candidate.started=true;candidate.lastPollMs=now;candidate.attempts=0;candidate.successMask=0;candidate.finishedMask=0;candidate.result=0;
+            candidate.started=true;candidate.lastPollMs=now;candidate.attempts=0;candidate.phaseSent=false;candidate.successMask=0;candidate.finishedMask=0;candidate.result=0;
             const uint8_t mask=cca_v14_schedule::mask(static_cast<uint8_t>(candidate.mode));
             const bool coalesce=i!=CONFIGURED_POLL_PERSISTENT_SLOTS;
             if((mask&2)&&coalesce&&recentDm(candidate.node,true,now))candidate.successMask|=2;
@@ -558,7 +558,7 @@ void HoboHttpGatewayModule::pollConfiguredStations()
     }
     if(cc01HasDmSent&&Throttle::isWithinTimespanMs(cc01LastDmSendMs,CC01_DM_SPACING_MS))return;
     const bool logger=poll.phase==ConfiguredPollPhase::Read||poll.phase==ConfiguredPollPhase::Ph;
-    const uint32_t timeout=logger?125000UL:CC01_REPLY_TIMEOUT_MS;
+    const uint32_t timeout=logger&&(dualLevel(poll.node)||static_cast<uint8_t>(poll.mode)>=3)?125000UL:CC01_REPLY_TIMEOUT_MS;
     if(poll.attempts>0&&Throttle::isWithinTimespanMs(poll.requestMs,timeout))return;
     if(poll.attempts>=CC01_ATTEMPT_LIMIT) {
         appendPollSummary(poll,poll.phase==ConfiguredPollPhase::Water?"Ultrasonic missing":
@@ -571,10 +571,8 @@ void HoboHttpGatewayModule::pollConfiguredStations()
         poll.phase==ConfiguredPollPhase::Air?"AIR READ":
         static_cast<uint8_t>(poll.mode)>=3?"READ MX2001":"READ";
     const bool sent=poll.phase==ConfiguredPollPhase::Battery?sendBatteryRequest(poll):sendCc01Text(poll.node,command);
-    if(sent) {
-        ++poll.attempts;poll.requestMs=now;poll.result=1;
-        cc01LastDmSendMs=now;cc01HasDmSent=true;
-    }
+    ++poll.attempts;poll.requestMs=now;poll.result=1;
+    if(sent) {poll.phaseSent=true;cc01LastDmSendMs=now;cc01HasDmSent=true;}
 }
 void HoboHttpGatewayModule::noteAutomaticSensor(uint32_t node, cca_auto_fallback::Kind kind)
 {
@@ -755,7 +753,7 @@ void HoboHttpGatewayModule::handleConfiguredPollReply(const meshtastic_MeshPacke
     if(!n||n>=240){++configuredPollRejected;return;}
     char reply[241]={};memcpy(reply,mp.decoded.payload.bytes,n);
     auto &poll=configuredPolls[configuredPollActive];
-    if(!poll.attempts)return;
+    if(!poll.attempts||!poll.phaseSent)return;
     // Uncorrelated "HOBO unavailable" / "READ failed" can be a late reply to a
     // previous phase. Never let it advance or cancel a different sensor.
     // The bounded phase timeout/retry reports missing data.
@@ -1059,7 +1057,7 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
     // One-time manual test remains available. No recurring POLL schedules.
     if (text.startsWith("POLL ")) {
         String target=text.substring(5);target.trim();
-        String mode="READ";
+        String mode="";
         // Longest known suffix first. A full station name may contain spaces.
         const char *suffixes[]={"READ ALL","READ MX2001","READ MX2501","WATER TEMP","AIR TEMP","AIR READ","WATER READ",
             "WATER_TEMP","AIR_TEMP","ULTRASONIC","DISTANCE","MX2001","MX2501","BATTERY","DEVICE","BATT","STAGE","LEVEL","FLOW","PH","HOBO","BOTH","ALL","TEMP","MXTEMP","WATER","AIR","READ"};
@@ -1071,6 +1069,7 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
         else if(mode=="READ MX2501")mode="MX2501";
         else if(mode=="WATER READ")mode="WATER";
         const uint32_t node=pollNodeForName(target);
+        if(!mode.length())mode=dualLevel(node)?"MX2001":rawDyp(node)?"WATER":(cca_v14_schedule::supported(node)==8?"BATTERY":"READ");
         const int parsed=modeForToken(node,mode);
         if(!node||node==CC01_POLL_NODE||parsed<0||
            !cca_v14_schedule::valid(cca_v14_schedule::Slot{node,60,static_cast<uint8_t>(parsed),0})) {
