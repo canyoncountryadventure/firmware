@@ -38,7 +38,7 @@ assert "2004386937UL, // Matheson" in gateway
 assert "2425602407UL  // Cottonwood Relay" in gateway
 assert "autoFallback.setNodeEnabled(node, true)" in gateway
 assert "clean.putBool(\"v9clk_preset\", true)" in gateway
-assert "uint32_t pausedMask = 0x1FFFFU;" in policy
+assert "uint32_t pausedMask = 0x3FFFFU;" in policy
 assert "return DEFAULT_INTERVAL_MS;" in policy
 assert "autoFallback.armNode(node, millis());" in poller
 assert "AUTO DM <station> 15MIN|30MIN|45MIN|1HR|6HR|12HR|24HR|OFF" in poller
