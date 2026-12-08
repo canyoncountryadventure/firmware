@@ -1,5 +1,12 @@
 # Meshtastic field firmware — releases, downloads and operations
 
+## Heltec V21 polling audit — December 7, 2026 MST
+
+- [V21 source, command matrix and release downloads](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v21) and [verification workflow](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_cca_heltec_gateway_v21.yml). Candidate, not yet approved for OTA. Download links appear in the V21 README only after successful compilation and regression checks.
+- Direct-message `POLL <station> <measurement>` to Heltec Hub `!a35a4bf4`; V21 adds measurement result replies, battery request correlation, explicit optional AIR, current South Cottonwood DYP02 and independent pH rescue. See the version-specific guide for supported sensors and command aliases.
+- The production polling tab now includes a command builder and explicit measurement choices. New options require a fresh V21 heartbeat; existing schedules are preserved. The running V20 R14 remains the operational baseline.
+- The newest archived V20 build is [R17 BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/c727d1cdaac0f79b9ade7fe06e467478ec0c978b/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-07-26-r17.bin), [ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/c727d1cdaac0f79b9ade7fe06e467478ec0c978b/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-07-26-r17.zip), [BUILD.txt](https://raw.githubusercontent.com/canyoncountryadventure/firmware/c727d1cdaac0f79b9ade7fe06e467478ec0c978b/downloads/Heltec-Gateway-v20/BUILD.txt). R14 remains the verified-running image; R17 is a documentation-triggered rebuild, not evidence of a physical upgrade.
+
 ## South Cottonwood replacement — December 7, 2026 MST
 
 - Active station: **South Cottonwood**, former DYP 2, RAK4631/DYP-A08, `!636eb002` (1668198402). Private view only; automatic 60-minute telemetry continues via the existing DYP ingestion path in `cces-monitor`. No R14 rescue-poll or scheduled-DM support is claimed for this node.
