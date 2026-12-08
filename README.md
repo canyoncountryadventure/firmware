@@ -1,5 +1,15 @@
 # Meshtastic field firmware — releases, downloads and operations
 
+## Station identity update — December 7, 2026 (MST)
+
+| Current display name | Previous display name | Node ID | Decimal node number |
+| --- | --- | --- | ---: |
+| Castle Creek at Castleton | Castle Valley 3 | `!26966f7a` | 647393146 |
+| Small Seed | Castle Valley 1 | `!6459c5bf` | 1683604927 |
+| DYP01 | Castle Valley 2 | `!55ca0677` | 1439303287 |
+
+Display names changed only; node identity, telemetry history, rating configuration, polling modes and intervals, and public/private visibility remain unchanged. Existing Heltec V20 R14 radio command aliases such as `CV3` remain valid; use `POLL CV3 READ ALL` or `SCHED 1 CV3 1HR HOBO` as documented. The rename does not require a firmware flash. The Castle Valley client/workspace and Castleton site name are unchanged.
+
 **Updated December 7, 2026 (MST).** Choose hardware and sensor purpose first. This index distinguishes published packages, installation evidence and unfinished physical acceptance. A higher version number in another family is not an upgrade for your board.
 
 ## Which version to use
