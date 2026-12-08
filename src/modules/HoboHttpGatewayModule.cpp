@@ -157,9 +157,13 @@ bool gatewayControlPrefix(const meshtastic_MeshPacket *packet)
 
 bool isGatewayControlDm(const meshtastic_MeshPacket *packet, uint32_t gateway)
 {
+    // Meshtastic may present a decrypted direct DM on channel 0 or 1,
+    // depending on the sender's PKI/channel configuration. The destination
+    // and command prefix are the control boundary; a remote station's own
+    // outgoing DM must not be mistaken for a command addressed to us.
     return packet != nullptr && packet->to == gateway &&
-           ((packet->pki_encrypted && packet->channel == 0) ||
-            (!packet->pki_encrypted && packet->channel == 1)) &&
+           getFrom(packet) != 0 && getFrom(packet) != gateway &&
+           (packet->channel == 0 || packet->channel == 1) &&
            gatewayControlPrefix(packet);
 }
 } // namespace
