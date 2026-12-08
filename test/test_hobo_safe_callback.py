@@ -17,6 +17,8 @@ stub=r'''
 #include <cstring>
 #include <cstdio>
 bool connecting,connected,recoveryPending,setupInProgress,connectTimedOut,loggerLockEnabled;
+namespace concurrency {struct Lock{};struct LockGuard{explicit LockGuard(Lock*){}};} concurrency::Lock bleLifecycleLock;
+bool peerOK=true;bool peerMatchesCandidate(uint16_t){return peerOK;}
 uint32_t connectAttemptStartedMs,scanRetryDueMs,disconnectedSinceMs;
 bool scanRestartRequested,burst;
 uint16_t connectionHandle;
@@ -31,7 +33,7 @@ uint32_t millis(){return 1000;}
 void requestHighDutyScanBurst(){burst=true;}
 void noteBleFailure(const char *s){snprintf(lastBleFailure,sizeof(lastBleFailure),"%s",s);}
 struct Fake{struct {bool up;bool connected(uint16_t){return up;}} Central; unsigned drops; void disconnect(uint16_t){++drops;}} Bluefruit;
-void reset(){blocked=false;dualSwitchPending=false;secondaryLocked=false;activeSlot=0;connecting=true;connected=false;recoveryPending=false;setupInProgress=false;connectTimedOut=false;loggerLockEnabled=true;connectAttemptStartedMs=500;scanRetryDueMs=0;disconnectedSinceMs=0;scanRestartRequested=false;burst=false;connectionHandle=0xffff;Bluefruit.Central.up=true;Bluefruit.drops=0;memset(candidateAddrRaw,0,6);memset(lockedAddrRaw,0,6);memset(lastBleFailure,0,sizeof(lastBleFailure));}
+void reset(){peerOK=true;blocked=false;dualSwitchPending=false;secondaryLocked=false;activeSlot=0;connecting=true;connected=false;recoveryPending=false;setupInProgress=false;connectTimedOut=false;loggerLockEnabled=true;connectAttemptStartedMs=500;scanRetryDueMs=0;disconnectedSinceMs=0;scanRestartRequested=false;burst=false;connectionHandle=0xffff;Bluefruit.Central.up=true;Bluefruit.drops=0;memset(candidateAddrRaw,0,6);memset(lockedAddrRaw,0,6);memset(lastBleFailure,0,sizeof(lastBleFailure));}
 '''
 cases=r'''
 int main(){
@@ -48,6 +50,7 @@ int main(){
  reset();secondaryLocked=true;activeSlot=1;lockedAddrRaw[0]=1;secondaryAddr[0]=4;candidateAddrRaw[0]=1;connectCallback(1);assert(!connected&&!connecting&&Bluefruit.drops==1);
  reset();dualSwitchPending=true;connectCallback(1);assert(!connected&&Bluefruit.drops==1);
  reset();blocked=true;connectCallback(1);assert(!connected&&!connecting&&Bluefruit.drops==1);
+ reset();peerOK=false;connectCallback(1);assert(!connected&&connecting&&Bluefruit.drops==1&&!setupInProgress);
  // A late callback for another link cannot clear an already-adopted connection.
  reset();connected=true;connecting=false;connectionHandle=7;connectCallback(2);assert(connected&&connectionHandle==7&&Bluefruit.drops==1);connectCallback(7);assert(Bluefruit.drops==1&&connected);
 }
