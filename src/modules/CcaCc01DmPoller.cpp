@@ -91,7 +91,7 @@ String popPollToken(String &value)
 }
 bool dualLevel(uint32_t node) {
     return node==PACK_CREEK_POLL_NODE || node==MILL_CREEK_POLL_NODE ||
-           node==CASTLE_VALLEY1_POLL_NODE || node==CASTLE_VALLEY3_POLL_NODE;
+           node==CASTLE_VALLEY1_POLL_NODE || node==CASTLE_VALLEY3_POLL_NODE || node==SOUTH_COTTONWOOD_POLL_NODE;
 }
 bool rawDyp(uint32_t node) {return node==CASTLE_VALLEY2_POLL_NODE||node==SOUTH_COTTONWOOD_POLL_NODE;}
 int modeForToken(uint32_t node,const String &mode) {
@@ -104,7 +104,7 @@ int modeForToken(uint32_t node,const String &mode) {
     if(mode=="FLOW")return node==PACK_CREEK_POLL_NODE||node==MILL_CREEK_POLL_NODE?3:-1;
     if(mode=="MX2501"||mode=="PH")return 4;
     if(mode=="HOBO"||mode=="READ ALL")return 5;
-    if(mode=="ALL")return 6;
+    if(mode=="ALL")return node==SOUTH_COTTONWOOD_POLL_NODE?2:6;
     if(mode=="BATTERY"||mode=="BATT"||mode=="DEVICE")return 7;
     if(mode=="AIR"||mode=="AIR TEMP"||mode=="AIR_TEMP"||mode=="AIR READ")return 8;
     return -1;
@@ -569,7 +569,7 @@ void HoboHttpGatewayModule::pollConfiguredStations()
     const char *command=poll.phase==ConfiguredPollPhase::Water?"WATER READ":
         poll.phase==ConfiguredPollPhase::Ph?"READ MX2501":
         poll.phase==ConfiguredPollPhase::Air?"AIR READ":
-        static_cast<uint8_t>(poll.mode)>=3?"READ MX2001":"READ";
+        (static_cast<uint8_t>(poll.mode)>=3||dualLevel(poll.node))?"READ MX2001":"READ";
     const bool sent=poll.phase==ConfiguredPollPhase::Battery?sendBatteryRequest(poll):sendCc01Text(poll.node,command);
     ++poll.attempts;poll.requestMs=now;poll.result=1;
     if(sent) {poll.phaseSent=true;cc01LastDmSendMs=now;cc01HasDmSent=true;}
@@ -786,6 +786,7 @@ void HoboHttpGatewayModule::handleConfiguredPollReply(const meshtastic_MeshPacke
         for(const auto &watch:autoFallback.watches)
             if(watch.node==poll.node&&watch.kind==cca_auto_fallback::Kind::Temperature){temperatureOnly=true;break;}
         job.type=temperatureOnly?JobType::ENVIRONMENT:JobType::MX2001;
+        if(poll.node==1668198402UL&&job.type==JobType::MX2001)job.cloudOnly=false;
         job.waterLevelFt=hobo.levelFeet;job.temperatureF=hobo.temperatureF;
         job.temperatureC=(hobo.temperatureF-32.0f)*(5.0f/9.0f);job.bleRssi=static_cast<int8_t>(hobo.bleRssi);
         snprintf(job.loggerMac,sizeof(job.loggerMac),"%s",hobo.mac);
@@ -865,7 +866,8 @@ void HoboHttpGatewayModule::handleManualSensorReply(const meshtastic_MeshPacket 
     }
     fillCommon(job, mp); // Original remote node and packet ID for dedupe.
     job.dmPollResult = true; // Label as heltec_dm; never refresh AUTO clock.
-    if(rawDyp(source))job.cloudOnly=true;
+    if(rawDyp(source)&&job.type==JobType::WATER_DISTANCE)job.cloudOnly=true;
+    if(source==1668198402UL&&job.type==JobType::MX2001)job.cloudOnly=false;
     if (!(job.cloudOnly?cloudQueue:uploadQueue).enqueue(job, 0)) { ++cc01QueueFull; return; }
     ++manualDmQueued;
     setIntervalFromNow(0);
