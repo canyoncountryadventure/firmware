@@ -12,6 +12,11 @@ Published application-only V9 for Chew can nodes; adds optional AHT20-compatible
 
 ## Published V9 downloads
 
+Exact compiled source `f65301bcde544c81039671e984ebd4278cdd3596`. Manifest: `MAC_CALLBACK_FIX=R2`, `PREFS_JOURNAL=V7`, `DUAL_HOBO=V8`, `AIR_SENSOR=V9_AHT20_CRC_D6_D7`.
+
+- UF2 SHA-256: `0f0c63f9c0331a4f29bb86bce47842f23362921b7d9e4ac42155562ae85bf65d`
+- OTA ZIP SHA-256: `8d0b107a87dd5908585935c11ff8822d1598c931fe977450afea08af14533df8`
+
 - [V9 USB application UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3085b7a181f3b8730a66f20ce2217fc4df0ecca4/downloads/Seeed-HOBO-Safe-v9.uf2)
 - [V9 BLE OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3085b7a181f3b8730a66f20ce2217fc4df0ecca4/downloads/Seeed-HOBO-Safe-v9-OTA.zip)
 - [V9 SHA-256 and source manifest](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3085b7a181f3b8730a66f20ce2217fc4df0ecca4/downloads/Seeed-HOBO-Safe-v9-BUILD.txt)
@@ -71,15 +76,23 @@ Verify VERSION = SEEED HOBO SAFE V9, both HOBO locks and READ/AUTO STATUS, AIR R
 
 **Validation limits:** One successful operator-reported BLE OTA upload using the direct DFU procedure is confirmed; repeated OTA cycles, retention of all settings after the update, and long-term field/power-cut reliability are not yet verified. The normal-app-to-DFU transition remains suspect; use the direct bootloader procedure rather than treating the application Bluetooth disconnect timeout as a bootloader fix. USB application-only UF2 remains the fallback. This procedure applies to Seeed XIAO only, not RAK or Heltec.
 
-## Mill Creek setup
+## Dual-HOBO station setup (e.g. Castle Valley 3)
+
+For a HOBO-only installation without a wired AHT sensor, send `AIR AUTO OFF` and verify `AIR STATUS`. This stops air broadcasts; it does not disable HOBO readings or mesh operation. For the V9 targeted logger commands below, use **uppercase command words**; the exact published V9 parser compares `LOCK MX2501`, `READ MX2001`, `READ MX2501`, `READ ALL`, and `UNLOCK MX2501` case-sensitively. AIR commands are case-insensitive. Do not assume every command accepts lowercase.
 
 1. Confirm original mesh identity, region, channels, keys, and `VERSION` = SEEED HOBO SAFE V9.
 2. Isolate MX2001 from MX2501 until `LOGGER` shows the correct primary, then send `LOCK`. Confirm `READ` and valid STATUS.
 3. Send `LOCK MX2501 AA:BB:CC:DD:EE:FF` with the actual pH logger MAC. The secondary is journaled independently; the original lock is preserved.
-4. Verify `LOGGER` and `AUTO STATUS` show both slots and their independent pointers/counts. `READ MX2001`, `READ MX2501`, `READ ALL` (two replies); plain `READ` selects primary in dual mode, legacy behavior otherwise. `UNLOCK MX2501` while primary active removes only the pH lock, then `UNLOCK` may remove primary. No `WATER READ` on Mill Creek.
+4. Verify `LOGGER` and `AUTO STATUS` show both slots and their independent pointers/counts. `READ MX2001`, `READ MX2501`, `READ ALL` (two replies); plain `READ` selects primary in dual mode, legacy behavior otherwise. `UNLOCK MX2501` while primary active removes only the pH lock, then `UNLOCK` may remove primary. This HOBO-only build has no ultrasonic `WATER READ` command.
 5. Validate both automatic streams, manual reads, pH/temperature/mV against HOBOconnect, lock retention after reboot and full preventive cycle. Do not enable recurring dual polls until both radios and gateway are verified.
 
-One central link rotates between the two known MACs, verifies expected model, retains per-slot RAM record pointers and bounded handover. New readings only; no historical replay. A 45-second visit and 120-second targeted request budget bound failures. Short logger intervals are best effort. Aggregate recovery health still follows valid STATUS; per-logger missing detection is visible in slot diagnostics, not a separate hardware-reset trigger. Other standalone HOBO loggers use their legacy single-link path. MX2001 automatic uses standard telemetry; pH uses PH1. Heltec V17 targeted scheduling and manual pH decoding are separate. Heltec V17 is installed and its Cloudflare polling controls support All HOBOs. Both automatic and DM watershed pH route to Neon; confirm the actual Mill Creek MX2501 MAC and received records before enabling combined polling. The current Mill Creek MAC is not verified in this document.
+One central link rotates between the two known MACs, verifies expected model, retains per-slot RAM record pointers and bounded handover. New readings only; no historical replay. A 45-second visit and 120-second targeted request budget bound failures. Short logger intervals are best effort. Aggregate recovery health still follows valid STATUS; per-logger missing detection is visible in slot diagnostics, not a separate hardware-reset trigger. Other standalone HOBO loggers use their legacy single-link path. MX2001 automatic uses standard telemetry; pH uses PH1. Gateway polling and manual pH decoding are separate from Seeed operation. Current gateway is [Heltec V20 R14](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v20), with Cloudflare ingest. CV3 (`!26966f7a`) can be polled through Monitor > DM polling > Additional scheduled DM polls > Castle Valley 3 > 1 hr > All HOBOs, or `POLL CV3 HOBO` sent to Heltec Hub. The CV3 rescue watchdog is temperature-only; use recurring dual-HOBO polling for stage and pH. On December 7, CV3 returned both stage (0.67 ft) and pH (8.40) via Heltec DM; these confirm the specific logger paths but do not by themselves prove the installed V9 image, automatic reporting, reboot retention or endurance. Mill Creek now has a separate RAK mapping; do not copy CV3 MAC addresses to another site.
+
+## Reboot and field diagnostics
+
+- Preventive reboot: 12 hours of uptime plus deterministic per-node stagger (0–600 seconds), with 15-second drain window. Hardware watchdog: 90 seconds. These are distinct mechanisms.
+- `VERSION`, `WATCHDOG`, `UPTIME`, `DIAG`, `LOGGER`, `AUTO STATUS`, `BLE DIAG` and `BLE RESET STATUS` are useful checks. Use `BLE RESET AUTO 120` for the default stale-recovery repeat interval (first stale recovery at 15 minutes); `BLE RESET AUTO OFF` disables timed BLE recovery, not the normal scheduled reboot. `HOBO RESTART` restarts logger acquisition.
+- Verify each assigned logger separately; aggregate health can remain healthy while one logger is stale. A bootloader advertising successfully is not proof that the application is healthy. If USB application startup or BLE fails, record bootloader ID, serial log and reset cause before changing firmware. Avoid factory erase.
 
 ## V7 inherited configuration protection and limitations
 
