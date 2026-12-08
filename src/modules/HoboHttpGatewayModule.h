@@ -117,6 +117,8 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
         char loggerMac[18];
         char loggerModel[12];
         bool localBleSensor;
+        bool hasEnvironmentHumidity;
+        float environmentHumidity;
 
         uint16_t moistureAdc;
         uint16_t moistureSensorMv;
@@ -173,12 +175,16 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     enum class MathesonPhase : uint8_t { Idle, Hobo, Done };
     // A small persistent table is intentionally used instead of an unbounded
     // command queue: it keeps the gateway's RAM and LoRa duty cycle bounded.
-    enum class ConfiguredPollMode : uint8_t { Read = 0, Water = 1, Both = 2, Mx2001 = 3, Mx2501 = 4, AllHobo = 5, AllSensors = 6 };
-    enum class ConfiguredPollPhase : uint8_t { Idle, Water, Read, Done, Ph };
+    enum class ConfiguredPollMode : uint8_t { Read = 0, Water = 1, Both = 2, Mx2001 = 3, Mx2501 = 4, AllHobo = 5, AllSensors = 6, Battery = 7, Air = 8 };
+    enum class ConfiguredPollPhase : uint8_t { Idle, Water, Read, Done, Ph, Battery, Air };
     struct ConfiguredPoll {
         uint32_t node = 0;
         uint32_t lastPollMs = 0;
         uint32_t requestMs = 0;
+        uint32_t requestPacketId = 0;
+        uint32_t requester = 0;
+        uint8_t requesterChannel = 0;
+        char summary[144] = {};
         uint32_t lastReplyMs = 0;
         bool hasReply = false;
         uint8_t result = 0; // 0 never, 1 requested, 2 reply queued, 3 timeout/unavailable, 4 coalesced
@@ -249,6 +255,10 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     void serviceGatewayDiag();
     bool queueGatewayDiag(uint32_t to,uint8_t channel,const cca_v14_diag::Snapshot &snapshot,uint8_t page);
     bool sendGatewayReply(uint32_t to,uint8_t channel,const char *text);
+    bool sendBatteryRequest(ConfiguredPoll &poll);
+    static ConfiguredPollPhase nextPollPhase(uint8_t remaining);
+    void finishPollPhase(ConfiguredPoll &poll,bool success);
+    static void appendPollSummary(ConfiguredPoll &poll,const char *text);
     cca_v14_diag::Snapshot diagnosticSnapshot() const;
     void serviceScheduledConfig();
     bool queueScheduleEdit(uint8_t slot, const cca_v14_schedule::Slot &value);

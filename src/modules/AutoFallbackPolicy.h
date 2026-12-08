@@ -23,35 +23,38 @@ public:
     static constexpr uint32_t DEFAULT_INTERVAL_MS = 60UL * 60UL * 1000UL;
     // One stream per independent data source. MX2001 READ contains BOTH
     // water level and temperature, so it has a single combined watchdog.
-    static constexpr size_t WATCH_COUNT = 14;
+    static constexpr size_t WATCH_COUNT = 17;
     static constexpr uint8_t FALLBACK_RETRIES = 3;
     static constexpr uint32_t REPLY_TIMEOUT_MS = 30000UL;
 
     // A bit per stream; station ON/OFF affects all streams of the same node.
-    // Compact enough for the existing ESP32 Preferences namespace (12 bits).
+    // Compact enough for the existing ESP32 Preferences namespace (17 bits; V21 uses a separate 32-bit persisted mask).
     bool enabled = false;
-    uint16_t pausedMask = 0xFFFFU; // actual boot presets applied once in gateway constructor
+    uint32_t pausedMask = 0x1FFFFU; // actual boot presets applied once in gateway constructor
     // The saved interval is both the expected AUTO interval and rescue cadence.
     std::array<uint16_t, WATCH_COUNT> intervalOverridesMinutes = {};
 
     std::array<Watch, WATCH_COUNT> watches = {{
         {1949224949UL, Kind::Water},      // Pack Creek SEN0313 stage
         {1949224949UL, Kind::Mx2001},     // Pack Creek HOBO stage + temp
-        {1695962694UL, Kind::Water},      // South Cottonwood MB7388 stage; NO HOBO
+        {1668198402UL, Kind::Water},      // South Cottonwood replacement DYP-A08; old CC01 retired
         {1252758033UL, Kind::Mx2001},    // Mill Creek replacement; preserve slot 3 preferences
         {2004386937UL, Kind::Mx2001},    // Matheson HOBO stage + temp
         {2425602407UL, Kind::Temperature}, // Cottonwood Relay HOBO temperature
         {3044869407UL, Kind::Temperature}, // Hidden Valley HOBO temperature
         {1577197109UL, Kind::Temperature}, // Fishlake Hightop HOBO temperature
-        {647393146UL,  Kind::Temperature}, // Castle Valley 3 Seeed primary MX temperature; retains saved watch
+        {647393146UL,  Kind::Mx2001},     // Castle Creek at Castleton (CV3) level + water temp
         {2650172798UL, Kind::Temperature}, // Thousand Lake Mountain temperature
         {4241345683UL, Kind::Temperature}, // Mom's Radio temperature
         {1683604927UL, Kind::Mx2001},     // Castle Valley 1; separate from replacement
         {1252758033UL, Kind::Mx2501},    // Mill Creek pH; independent missed-TX rescue
-        {1439303287UL, Kind::Water}       // Castle Valley 2; opt-in only
+        {1439303287UL, Kind::Water},      // DYP01 / former Castle Valley 2; opt-in only
+        {647393146UL,  Kind::Mx2501},    // CV3 pH independently
+        {1949224949UL, Kind::Mx2501},    // Pack Creek pH independently
+        {1683604927UL, Kind::Mx2501}     // CV1 pH independently
     }};
 
-    static constexpr uint16_t ALL_MASK = (1U << WATCH_COUNT) - 1U;
+    static constexpr uint32_t ALL_MASK = (1U << WATCH_COUNT) - 1U;
 
     // Does not alter the field node's own automatic reporting interval.
     static constexpr uint32_t thresholdMs(uint32_t /*node*/) {
@@ -105,15 +108,15 @@ public:
     }
     bool isEnabled(size_t index) const {
         return index < watches.size() && enabled &&
-            (pausedMask & static_cast<uint16_t>(1U << index)) == 0;
+            (pausedMask & static_cast<uint32_t>(1U << index)) == 0;
     }
     bool setNodeEnabled(uint32_t node, bool allow) {
         bool found = false;
         for (size_t i = 0; i < watches.size(); ++i) {
             if (watches[i].node != node) continue;
             found = true;
-            const uint16_t bit = static_cast<uint16_t>(1U << i);
-            if (allow) pausedMask &= static_cast<uint16_t>(~bit);
+            const uint32_t bit = static_cast<uint32_t>(1U << i);
+            if (allow) pausedMask &= static_cast<uint32_t>(~bit);
             else pausedMask |= bit;
         }
         return found;

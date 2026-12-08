@@ -64,7 +64,7 @@ inline bool parseWaterRead(const char *s, WaterReading &out)
 // For the uncalibrated Castle Valley 2 only; do not relax the stream-stage parser.
 inline bool parseRawDypRead(const char *s, WaterReading &out)
 {
-    if (!s || std::strncmp(s, "WATER READ\nRaw: ", 16) != 0 || !std::strstr(s,"\nSamples:"))
+    if (!s || std::strncmp(s, "WATER READ\nRaw: ", 16) != 0 || !std::strstr(s,"\nSamples:") || !std::strstr(s,"\nStage: NOT CALIBRATED\n"))
         return false;
     float feet=0; unsigned long mm=0; int consumed=0;
     if (std::sscanf(s+16,"%f ft (%lu mm)%n",&feet,&mm,&consumed)!=2 ||
@@ -113,15 +113,15 @@ struct HoboTemperatureReading {
 // groundwater level from a temperature-only logger.
 inline bool parseHoboTemperatureRead(const char *s, HoboTemperatureReading &out)
 {
-    if (!s || (std::strncmp(s, "MX2201\\nLogger: ", 15) != 0 &&
-               std::strncmp(s, "MX2203\\nLogger: ", 15) != 0))
+    if (!s || (std::strncmp(s, "MX2201\nLogger: ", 15) != 0 &&
+               std::strncmp(s, "MX2203\nLogger: ", 15) != 0))
         return false;
     unsigned int mac[6] = {};
     int rssi = 0;
     float temperatureF = 0;
     char suffix[2] = {};
     const int count = std::sscanf(
-        s, "%*6[^\\n]\\nLogger: %2x:%2x:%2x:%2x:%2x:%2x\\nBLE: %d dBm\\nTemp: %f F%1c",
+        s, "%*6[^\n]\nLogger: %2x:%2x:%2x:%2x:%2x:%2x\nBLE: %d dBm\nTemp: %f F%1c",
         &mac[0], &mac[1], &mac[2], &mac[3], &mac[4], &mac[5], &rssi, &temperatureF, &suffix[0]);
     // %1c is an optional model-specific " / <C>" suffix or terminator.
     if (count < 8 || !std::isfinite(temperatureF) ||
@@ -150,4 +150,13 @@ inline bool parsePhRead(const char *s,cca_ph1::Reading &out) {
     out=v;return true;
 }
 
+struct AirReading { float c=0, rh=0; };
+inline bool parseAirRead(const char *s, AirReading &out) {
+    if(!s || std::strncmp(s,"AIR READ: ",10)!=0) return false;
+    float c=0,f=0,rh=0;int used=0;
+    if(std::sscanf(s,"AIR READ: %f C | %f F | RH %f%%%n",&c,&f,&rh,&used)!=3 ||
+       !used || s[used]!='\0' || !std::isfinite(c)||!std::isfinite(f)||!std::isfinite(rh) ||
+       c< -40||c>85||rh<0||rh>100||std::fabs(f-(c*1.8f+32))>0.05f) return false;
+    out.c=c;out.rh=rh;return true;
+}
 } // namespace cca_cc01_dm

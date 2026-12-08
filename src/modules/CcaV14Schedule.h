@@ -19,22 +19,24 @@ inline bool sameSlots(const Slot *a,const Slot *b) {
 inline bool cadence(uint16_t n) {return n==15||n==30||n==45||n==60||n==180||n==360||n==720||n==1440;}
 inline uint8_t supported(uint32_t n) {
     switch(n) {
-      case 1949224949UL:return 7; // Pack Creek: READ and WATER
-      case 1695962694UL:return 2; // South Cottonwood: WATER only
-      case 1252758033UL:return 5; // Mill Creek: both HOBOs, no ultrasonic
-      case 1683604927UL:return 5; // Castle Valley 1: MX2001, MX2501 or both
-      case 1439303287UL:return 2; // Castle Valley 2: ultrasonic only
-      case 647393146UL:return 5; // Castle Valley 3 Seeed: primary MX temperature/MX2001, secondary MX2501
+      case 1949224949UL:return 15; // Pack: level, ultrasonic, pH, battery
+      case 1695962694UL:return 2; // Historical slot validation only; dispatcher refuses retired target
+      case 1668198402UL:return 10; // South Cottonwood DYP replacement: water and battery
+      case 1252758033UL:return 13; // Mill Creek: both HOBOs, no ultrasonic
+      case 1683604927UL:return 29; // Castle Valley 1: MX2001, MX2501 or both
+      case 1439303287UL:return 10; // Castle Valley 2: ultrasonic only
+      case 647393146UL:return 29; // Castle Valley 3 Seeed: primary MX temperature/MX2001, secondary MX2501
       case 2004386937UL: case 2425602407UL: case 3044869407UL:
-      case 1577197109UL: case 2650172798UL: case 4241345683UL:return 1;
+      case 1577197109UL: case 2650172798UL: case 4241345683UL:return 9;
+      case 1222051909UL: case 3943979587UL: case 3388602087UL:return 8; // battery-only relays
       default:return 0;
     }
 }
-inline uint8_t mask(uint8_t mode) {return mode==0?1:mode==1?2:mode==2?3:mode==3?1:mode==4?4:mode==5?5:mode==6?7:0;}
+inline uint8_t mask(uint8_t mode) {return mode==0?1:mode==1?2:mode==2?3:mode==3?1:mode==4?4:mode==5?5:mode==6?7:mode==7?8:mode==8?16:0;}
 inline bool valid(const Slot &s) {
     if(!s.node) return !s.minutes&&!s.mode;
     const uint8_t m=mask(s.mode);
-    return cadence(s.minutes)&&m&&(supported(s.node)&m)==m && (s.mode<3 || s.node==1949224949UL || s.node==1252758033UL || s.node==1683604927UL || s.node==647393146UL);
+    return cadence(s.minutes)&&m&&(supported(s.node)&m)==m && (s.mode<3 || s.mode>=7 || s.node==1949224949UL || s.node==1252758033UL || s.node==1683604927UL || s.node==647393146UL);
 }
 inline bool validSlots(const Slot *s) {
     for(size_t i=0;i<COUNT;++i) {
