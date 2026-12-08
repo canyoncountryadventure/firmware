@@ -19,7 +19,9 @@ namespace
 {
 static constexpr uint32_t BOOT_SETTLE_MS = 30000UL;
 static constexpr uint32_t SUPERVISOR_INTERVAL_MS = 30000UL;
-#if defined(SEEED_AIR_V9)
+#if defined(SEEED_HOBO_V10)
+static constexpr char FIRMWARE_LABEL[] = "SEEED HOBO SAFE V10";
+#elif defined(SEEED_AIR_V9)
 static constexpr char FIRMWARE_LABEL[] = "SEEED HOBO SAFE V9";
 #else
 static constexpr char FIRMWARE_LABEL[] = "SEEED HOBO SAFE V8";
@@ -100,6 +102,10 @@ ProcessMessage HOBOSelfRecoveryModule::handleReceived(const meshtastic_MeshPacke
 
     if (isCommand(payload, payloadSize, "HELP")) {
         // Split the complete command reference into LoRa-safe messages so no command is truncated.
+#if defined(SEEED_HOBO_V10)
+        sendTextReply(mp.from, mp.channel, "V10 HOBO: LOCK MX2001/MX2501 MAC | UNLOCK MX2001/MX2501 | READ MX2001/MX2501 | READ ALL | LOGGER | HOBO DIAG");
+        sendTextReply(mp.from, mp.channel, "V10 control: HOBO DISABLE/ENABLE/RECOVER/RESUME model or MAC | HOBO PAUSE model or MAC seconds | HOBO IGNORE MAC seconds | HOBO UNIGNORE");
+#endif
         sendTextReply(mp.from, mp.channel,
                       "HELP 1/2 HOBO: READ LOGGER LOCK UNLOCK AUTO STATUS HEALTH BLE | BLE DIAG | HOBO RESTART | AUTO STATUS | BLE RESET AUTO 120");
         sendTextReply(mp.from, mp.channel,

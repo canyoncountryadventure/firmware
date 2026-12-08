@@ -7,3 +7,7 @@ for token in ["peerMatchesCandidate(connHandle)", "link->getPeerAddr()", "setupI
 assert "First LOCK and connect MX2001" not in s
 assert "Dual active; UNLOCK MX2501 first" not in s
 print("PASS: V10 integration contracts (source assertions, not BLE simulation)")
+
+root=Path(__file__).resolve().parents[2]
+assert 'SEEED HOBO SAFE V10' in (root/'src/modules/Telemetry/HOBOSelfRecovery/HOBOSelfRecovery.cpp').read_text()
+assert '-DSEEED_HOBO_V10=1' in (root/'variants/nrf52840/seeed_xiao_nrf52840_kit/platformio.ini').read_text()

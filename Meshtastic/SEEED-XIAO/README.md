@@ -1,5 +1,7 @@
 # Seeed XIAO nRF52840 + Wio-SX1262
 
+> **V10 users:** read the [V10 field operator manual](../../README.md) first. The material below describes the historical single-logger production branch, not the V10 dual-slot commands or V10 validation status.
+
 **Status:** Production / hardware validated 2026-08-19  
 **Production branch:** `hobo-mx2001-mx2201-mx2203`  
 **Frozen validated branch:** `hobo-universal-validated-2026-08-19`  
