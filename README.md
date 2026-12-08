@@ -14,6 +14,8 @@ Published corrected dual-HOBO water-distance release, with Pack Creek bench/init
 
 Initial physical dual-logger test saved both assignments and read MX2001, but the MX2501 pointer remained zero and targeted reads timed out. Source audit found the scanner selected the secondary address correctly while the connection callback still compared against the primary address. Corrected the callback to use the active slot's address and release rejected attempt state. The actual callback regression harness now checks acceptance of the secondary and rejection of the primary while the secondary is selected. Dual LOGGER/AUTO STATUS includes link:0/1; active identifies the selected slot, not proof of connection. The corrected artifact passed CI and the initial physical dual-logger test. Both lock files and ultrasonic logic are unchanged. The original 51fcb53 binary is superseded; do not use it. Missing-logger, repeated reboot and long-term field testing remain open.
 
+**December 7 status:** V12 is the newer published image with persistent WATER OFF/ON, but DYP BLE/watchdog trouble remains under investigation. Keep the corrected V11 image as a rollback option; do not treat rollback as a proven cure. See the December 7 incident note below.
+
 ## Install and downloads — corrected December 1 build
 
 - [Application-only USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/39f7a533c403869c464fa0174ece8e09ea06b6f5/downloads/RAK-HOBO-v11/field-rak-water-hobo-v11-12-01-26-e8ee933-unified.uf2) — 1,543,680 bytes.
@@ -157,3 +159,10 @@ CI runs legacy preservation, DYP protocol, production sampling harness and adapt
 
 ### Existing radio reset commands
 `REBOOT` is the watchdog-origin hardware reset; `SOFT REBOOT` and `RADIO RESET` reset the CPU without deliberate identity erasure. `LAST RESORT` is destructive. See the preserved [V8 reference](README-V8.md) for details.
+
+
+### December 7 field-readiness and Bluetooth incident
+
+A DYP-A08 pair temporarily stopped advertising in phone BLE apps. DYP1 subsequently produced V12 serial logs showing a watchdog reset, successful Bluetooth advertising/phone connection and another serial interruption; DYP2 returned to Meshtastic after loading V11. A crossed wire was suspected. This does not establish whether power/wiring, runtime state, or firmware caused either failure; V11 is not a proven cure. Use a known-good USB data cable, disconnect sensor/battery/solar for isolated bench checks, verify the UF2 bootloader identity, capture serial/reset diagnostics, and confirm stable application BLE plus LoRa before unattended deployment. Do not factory erase during first-line diagnosis.
+
+V11/V12 share the HOBO and DYP UART drivers. The audit identified potential unbounded UART flush/drain paths and destructive filesystem recovery paths inherited from the RAK base; these remain risks, not proven causes. Neither includes Seeed V7's full non-destructive preference journal. For water-only DYP stations, `HOBO BLE OFF` persists disabling HOBO central scans/connections/retries while retaining phone BLE and LoRa water telemetry; use `HOBO BLE ON` before logger acquisition. Verify `VERSION`, `WATCHDOG`, `UPTIME`, `HEALTH`, `STATS`, `DIAG`, `WATER SENSOR` and `QC STATUS`. Record calibration and configuration externally. Normal preventive reset is 12 hours plus 5-second drain grace; the 90-second hardware watchdog is separate. Do not confuse a watchdog reset with the scheduled reset or a BLE disconnect. No new firmware fix is included in this documentation update.
