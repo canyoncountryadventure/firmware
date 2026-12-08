@@ -2,6 +2,10 @@
 
 **RAK4631 / RAK19007 · December 6, 2026.** Based on corrected V11 (e8ee933; audited branch head e20e3ad). V12 adds a persistent ultrasonic on/off switch. Use the same image for MX2001 + MX2501 stations with no ultrasonic, or for stations with ultrasonic installed. The default remains **ON** when no V12 control record exists, preserving existing stations' behavior.
 
+[Master release catalog](https://github.com/canyoncountryadventure/firmware/blob/field-self-recovery-v2/README.md) · [V11 corrected rollback](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v11)
+
+**Field status (Dec. 7):** published/CI verified, but not cleared for unattended deployment solely on that evidence. See the Bluetooth incident below before changing DYP firmware.
+
 ## Firmware downloads
 
 **Build and release verification passed:** [GitHub Actions run 47702518813](https://github.com/canyoncountryadventure/firmware/actions/runs/47702518813). Exact compiled source: `987ae781060b51a5335315c3ef9142d97f2cc57b`. Dated packages published December 6, 2026; the immutable links below select this exact build.
@@ -36,6 +40,13 @@ OFF survives normal reboot and application-only firmware updates. It does **not*
 
 For an MX2001 + MX2501 station without ultrasonic, flash V12, verify `VERSION`, send `WATER OFF`, then `WATER SENSOR`. Confirm `READ MX2001`, `READ MX2501` and `LOGGER` show the intended two loggers. Confirm independent automatic logger reports after new records are written. If logger assignments already exist, retain them. Otherwise follow the V11 dual setup using the actual station logger MACs; do not copy Pack Creek addresses to another station.
 
+## Dual HOBO quick setup
+
+1. With HOBO BLE enabled, isolate the MX2001, verify `LOGGER`, then `LOCK` and `READ`. Wait for a connected, READY MX2001 with valid STATUS and no outstanding read.
+2. Send `LOCK MX2501 AA:BB:CC:DD:EE:FF` using the secondary logger's actual MAC. Verify `LOGGER`, `AUTO STATUS`, `READ MX2001`, `READ MX2501`, `READ ALL`. Plain `READ` uses the primary in dual mode.
+3. For a logger-only station, verify `WATER OFF` persisted after reboot. For an ultrasonic-only station, leave WATER ON, use `HOBO BLE OFF`, and confirm automatic distance telemetry.
+4. Confirm both logger streams separately in the dashboard; an aggregate connection or temperature-only report is not proof of both readings. To replace the pH logger, use `UNLOCK MX2501` while primary active/idle before assigning its replacement.
+
 ## Power and restart behavior
 
 OFF lowers RAK19007 IO1/P0.17, ends the reserved sensor UART, clears volatile distance/QC/flood history and lets the distance task idle at 30-second intervals. It does not emit invalid distance packets to announce OFF. Packets queued before OFF may still finish transmitting; disabled operation does not enqueue new distance packets. It preserves selected sensor, calibration and lock, sample count, reporting schedule, adaptive/QC settings, mesh identity and both HOBO assignments. Distance measurement/configuration commands other than the inspection commands above return an OFF message until enabled. ON clears stale history and queues a fresh scheduled burst; manually forced flood mode remains part of the saved configuration.
@@ -65,3 +76,10 @@ The V12 audit covers saved OFF at boot before driver initialization; active-job 
 `test/test_hobo_v12/test_water_control.py` executes production persistence, control, command routing and scheduler methods against fake storage, clock and hardware. It checks all five sampling modes and verifies the audited V11 logger/driver files remain byte-identical. Existing V5–V11 regression programs remain in the release workflow. Packaging verifies the nRF52840 family, application address range, V12/source markers, UF2 structure and matching Nordic OTA binary/init CRC, then publishes SHA-256 sums.
 
 Physical V12 validation, actual OFF/ON power measurements and long-duration dual-logger field acceptance remain pending. No station is automatically flashed by publication.
+
+
+### December 7 field-readiness and Bluetooth incident
+
+A DYP-A08 pair temporarily stopped advertising in phone BLE apps. DYP1 subsequently produced V12 serial logs showing a watchdog reset, successful Bluetooth advertising/phone connection and another serial interruption; DYP2 returned to Meshtastic after loading V11. A crossed wire was suspected. This does not establish whether power/wiring, runtime state, or firmware caused either failure; V11 is not a proven cure. Use a known-good USB data cable, disconnect sensor/battery/solar for isolated bench checks, verify the UF2 bootloader identity, capture serial/reset diagnostics, and confirm stable application BLE plus LoRa before unattended deployment. Do not factory erase during first-line diagnosis.
+
+V11/V12 share the HOBO and DYP UART drivers. The audit identified potential unbounded UART flush/drain paths and destructive filesystem recovery paths inherited from the RAK base; these remain risks, not proven causes. Neither includes Seeed V7's full non-destructive preference journal. For water-only DYP stations, `HOBO BLE OFF` persists disabling HOBO central scans/connections/retries while retaining phone BLE and LoRa water telemetry; use `HOBO BLE ON` before logger acquisition. Verify `VERSION`, `WATCHDOG`, `UPTIME`, `HEALTH`, `STATS`, `DIAG`, `WATER SENSOR` and `QC STATUS`. Record calibration and configuration externally. Normal preventive reset is 12 hours plus 5-second drain grace; the 90-second hardware watchdog is separate. Do not confuse a watchdog reset with the scheduled reset or a BLE disconnect. No new firmware fix is included in this documentation update.
