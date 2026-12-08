@@ -11,11 +11,18 @@ int main(){
  assert(!valid(Slot{647393146,60,1}));
  assert(valid(Slot{1668198402,60,1}));
  assert(!valid(Slot{1668198402,60,4}));
+ assert(valid(Slot{1668198402,60,3}));assert(valid(Slot{1668198402,60,2}));
  assert(valid(Slot{3943979587,60,7}));
  assert(!valid(Slot{3943979587,60,0}));
  Slot slots[4]={{647393146,60,5},{647393146,60,4},{},{}};
  assert(!validSlots(slots));slots[1].mode=7;assert(validSlots(slots));
  using namespace cca_auto_fallback;
+ Policy south;south.setOnlyNode(1668198402);south.setNodeIntervalMinutes(1668198402,60);south.armNode(1668198402,0);
+ assert(south.watches.size()==18&&south.isEnabled(2)&&south.isEnabled(17));
+ assert(south.nodeSettingsMatch(1668198402,true,60));south.pausedMask|=1U<<17;assert(!south.nodeSettingsMatch(1668198402,true,60));south.setNodeEnabled(1668198402,true);
+ assert(south.receivedAuto(1668198402,Kind::Water,3600000));assert(!south.due(2,3600000)&&south.due(17,3600000));
+ MissedTransmissionRescue sc;assert(sc.observe(3600000,south));assert(sc.takeNext(south,3600000)==17);
+ assert(south.receivedAuto(1668198402,Kind::Mx2001,3600000));assert(!south.due(17,3600000));
  Policy p;p.setOnlyNode(1683604927);p.armNode(1683604927,0);
  assert(p.isEnabled(16));assert(p.due(16,3600000));
  assert(p.receivedAuto(1683604927,Kind::Mx2001,3600000));
