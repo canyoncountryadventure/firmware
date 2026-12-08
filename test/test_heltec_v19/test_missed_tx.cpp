@@ -13,7 +13,7 @@ int main() {
     for (const uint16_t minutes : {15, 30, 45, 60, 360, 720, 1440}) {
         Policy p;
         MissedTransmissionRescue rescue;
-        p.setOnlyNode(PACK);
+        p.setOnlyNode(PACK); p.pausedMask |= (1U<<15);
         assert(p.setNodeIntervalMinutes(PACK, minutes));
         const uint32_t interval = uint32_t(minutes) * MIN;
         const uint32_t seen = 17 * MIN + 23000;
@@ -32,7 +32,7 @@ int main() {
 
     Policy p;
     MissedTransmissionRescue rescue;
-    p.setOnlyNode(PACK);
+    p.setOnlyNode(PACK); p.pausedMask |= (1U<<15);
     p.armNode(PACK, 0);
     // Delayed dispatch never loses the following cycle to an hour boundary.
     const uint32_t late = 60 * MIN + 20000;

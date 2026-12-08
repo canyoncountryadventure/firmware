@@ -41,6 +41,7 @@ constexpr uint32_t CASTLE_VALLEY1_POLL_NODE = 1683604927UL;
 constexpr uint32_t CASTLE_VALLEY3_POLL_NODE = 647393146UL;
 constexpr uint32_t HIDDEN_VALLEY_POLL_NODE = 3044869407UL;
 constexpr uint32_t GATEWAY_NODE = 2740603892UL;
+bool rawDyp(uint32_t n){return n==1439303287UL||n==1668198402UL;}
 struct FakeNodeDB {
     uint32_t getNodeNum() const { return GATEWAY_NODE; }
 };
@@ -174,6 +175,12 @@ int main() {
     g.handleManualSensorReply(cv3Ph);
     assert(g.manualDmQueued==7&&g.uploadQueue.saved.back().type==HoboHttpGatewayModule::JobType::MX2501);
     assert(!g.uploadQueue.saved.back().cloudOnly&&std::fabs(g.uploadQueue.saved.back().phReading.ph-8.39f)<0.01f);
+    auto dyp=packet("WATER READ\nRaw: 0.879 ft (268mm)\nStage: NOT CALIBRATED\nSamples:10",1668198402UL);
+    g.handleManualSensorReply(dyp);
+    assert(g.cloudQueue.saved.size()==1 && !g.cloudQueue.saved.back().stageCalibrated);
+    auto relay=packet("MX2201\nLogger: E3:1A:98:DC:FB:C2\nBLE: -76 dBm\nTemp: 55.7 F",HIDDEN_VALLEY_POLL_NODE);
+    g.handleManualSensorReply(relay);
+    assert(g.uploadQueue.saved.back().type==HoboHttpGatewayModule::JobType::ENVIRONMENT);
     std::puts("PASS: manual Mill Creek MX2001 & Pack stage replies; no spoof/timeout/queue surprises");
 }
 """

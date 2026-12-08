@@ -7,10 +7,10 @@ import tempfile
 source = (Path(__file__).resolve().parents[2] / "src/modules/HoboHttpGatewayModule.cpp").read_text()
 poller = (Path(__file__).resolve().parents[2] / "src/modules/CcaCc01DmPoller.cpp").read_text()
 manual = poller[poller.index('// One-time manual test remains available.'):]
-assert 'last == "ALL" && target.endsWith(" READ")' in manual
-assert 'mode = ConfiguredPollMode::AllHobo;' in manual
-assert 'sendGatewayReply(sender, mp.channel, "One-time manual sensor read queued.' in manual
-assert 'sendCc01Text(sender, "One-time manual sensor read queued.' not in manual
+assert '"READ ALL"' in manual
+assert 'modeForToken(node,mode)' in manual
+assert 'manual.requester=sender;manual.requesterChannel=mp.channel' in manual
+assert 'sendGatewayReply(sender,mp.channel' in manual
 
 
 def method(name):

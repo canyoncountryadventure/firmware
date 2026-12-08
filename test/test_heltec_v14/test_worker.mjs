@@ -62,3 +62,8 @@ assert.equal(response.status,200);assert.equal((await response.json()).trace_acc
 assert(calls.some(x=>x.sql.includes('INSERT OR IGNORE INTO mesh_gateway_tls_diag')));
 assert(calls.some(x=>x.sql.includes('INSERT OR IGNORE INTO mesh_gateway_reset_diag')));
 console.log('PASS V14 authenticated health, independent schedule CAS, legacy config, trace acknowledgement');
+
+const v21={...extended,poll_protocol:21,watches:[...extended.watches.map(w=>w.node===1695962694?{...w,node:1668198402}:w.node===647393146?{...w,kind:1}:w),...[647393146,1949224949,1683604927].map(node=>({...watches[3],node,kind:3}))],configured_polls:[{node:647393146,interval_minutes:60,mode:7},off(),off(),off()]};
+const count21=stores();assert.equal((await worker.fetch(req({...compact,auto_dm_state:v21}),env)).status,200);assert.equal(stores(),count21+1);
+assert(v14ValidSlots(v21.configured_polls));assert(v14ValidSlots([{node:1668198402,interval_minutes:60,mode:1},off(),off(),off()]));
+assert(!v14ValidSlots([{node:1668198402,interval_minutes:60,mode:4},off(),off(),off()]));
