@@ -2,7 +2,7 @@
 Heltec WiFi LoRa 32 V4 OLED (ESP32-S3, PlatformIO heltec-v4). Based on V20 R17 source; physical gateway remains V20 R14 until explicitly upgraded. V21 is a candidate; compile/host-test publication is not field acceptance.
 
 <!-- V21_RELEASE_LINKS_START -->
-No verified V21 binary yet. The publication workflow replaces this notice only after the build and tests pass.
+[Download V21 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v21/downloads/Heltec-Gateway-v21/Heltec-Gateway-v21-12-07-26-r2.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v21/downloads/Heltec-Gateway-v21/Heltec-Gateway-v21-12-07-26-r2.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v21/downloads/Heltec-Gateway-v21/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/47971492563)
 <!-- V21_RELEASE_LINKS_END -->
 
 ## Send from any compatible mesh radio
