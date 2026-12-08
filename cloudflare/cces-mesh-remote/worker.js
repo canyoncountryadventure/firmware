@@ -20,14 +20,14 @@ async function signedManifest(secret,version,url,sha){
   return [...new Uint8Array(signature)].map(b=>b.toString(16).padStart(2,"0")).join("");
 }
 function v14ValidSlots(s) {
-  const modes={1949224949:7,1695962694:2,1252758033:5,1683604927:5,1439303287:2,2004386937:1,2425602407:1,3044869407:1,1577197109:1,647393146:5,2650172798:1,4241345683:1};
-  const mask=m=>m===0?1:m===1?2:m===2?3:m===3?1:m===4?4:m===5?5:m===6?7:0;
+  const modes={1949224949:15,1695962694:2,1668198402:10,1252758033:13,1683604927:29,1439303287:10,2004386937:9,2425602407:9,3044869407:9,1577197109:9,647393146:29,2650172798:9,4241345683:9,1222051909:8,3943979587:8,3388602087:8};
+  const mask=m=>m===0?1:m===1?2:m===2?3:m===3?1:m===4?4:m===5?5:m===6?7:m===7?8:m===8?16:0;
   if(!Array.isArray(s)||s.length!==4)return false;
   for(let i=0;i<4;i++){
     const x=s[i];if(!x||!Number.isInteger(x.node)||!Number.isInteger(x.interval_minutes)||!Number.isInteger(x.mode))return false;
     if(x.node===0){if(x.interval_minutes!==0||x.mode!==0)return false;continue;}
     const m=mask(x.mode);
-    if(!m||!modes[x.node]||(modes[x.node]&m)!==m||(x.mode>=3&&![1949224949,1252758033,1683604927,647393146].includes(x.node))||![15,30,45,60,180,360,720,1440].includes(x.interval_minutes))return false;
+    if(!m||!modes[x.node]||(modes[x.node]&m)!==m||(x.mode>=3&&x.mode<=6&&![1949224949,1252758033,1683604927,647393146].includes(x.node))||![15,30,45,60,180,360,720,1440].includes(x.interval_minutes))return false;
     for(let j=0;j<i;j++)if(s[j].node===x.node&&(mask(s[j].mode)&m))return false;
   }
   return true;
@@ -121,8 +121,10 @@ export default {
         if(request.headers.get("x-cca-gateway-version")==="14"){
           const control=v14Control(await env.DB.prepare("SELECT * FROM mesh_gateway_v14_controls WHERE gateway_id='heltec-moab'").first());
           if(!control)return json({error:"V14 controls missing"},503);
-          extra={scheduled:{revision:control.revision,force_revision:control.force_revision,slots:control.slots},
-                 verbose_diagnostics:control.verbose_diagnostics,preventive_reboot_hours:control.preventive_reboot_hours};
+          extra={verbose_diagnostics:control.verbose_diagnostics,preventive_reboot_hours:control.preventive_reboot_hours};
+          const advanced=control.slots.some(x=>x.mode>=7||[1668198402,1222051909,3943979587,3388602087].includes(x.node));
+          // A rollback gateway must still receive configuration/OTA, but never an incompatible schedule.
+          if(!advanced||request.headers.get('x-cca-poll-protocol')==='21')extra.scheduled={revision:control.revision,force_revision:control.force_revision,slots:control.slots};
         }
         return json({gateway:"heltec-moab",version:Number(gate.version),poll_seconds:300,...extra,
           nodes:(stations.results||[]).map(s=>({id:Number(s.node_num),name:s.long_name,sensor_type:Number(s.sensor_type),destination:"cloudflare"})),
@@ -214,12 +216,12 @@ export default {
         }
         const dm=d.auto_dm_state;
         if(dm&&typeof dm==="object"){
-          const allowed=new Set([1949224949,1695962694,1252758033,1683604927,1439303287,2004386937,2425602407,3044869407,1577197109,647393146,2650172798,4241345683]);
+          const allowed=new Set([1949224949,1695962694,1668198402,1252758033,1683604927,1439303287,2004386937,2425602407,3044869407,1577197109,647393146,2650172798,4241345683]);
           const cadence=new Set([15,30,45,60,360,720,1440]);
           const validTiming=(dm.schema===1&&Number(dm.minimum_missing_minutes)===60)||
             (dm.schema===2&&dm.minimum_missing_minutes===null&&dm.trigger==="missed_tx"&&dm.clock_aligned===false);
           const valid=validTiming&&typeof dm.global_enabled==="boolean"&&
-            typeof dm.clock_synchronized==="boolean"&&Array.isArray(dm.watches)&&[11,12,14].includes(dm.watches.length)&&
+            typeof dm.clock_synchronized==="boolean"&&Array.isArray(dm.watches)&&(dm.poll_protocol===21?dm.watches.length===17:[11,12,14].includes(dm.watches.length))&&
             Array.isArray(dm.configured_polls)&&dm.configured_polls.length<=4&&
             dm.watches.every(w=>allowed.has(w.node)&&Number.isInteger(w.kind)&&w.kind>=0&&w.kind<=3&&
               typeof w.enabled==="boolean"&&cadence.has(w.interval_minutes)&&typeof w.custom_interval==="boolean"&&
@@ -227,7 +229,7 @@ export default {
               (w.last_request_age_seconds===null||(Number.isInteger(w.last_request_age_seconds)&&w.last_request_age_seconds>=0)))&&
             dm.configured_polls.every(x=>Number.isInteger(x.node)&&x.node>=0&&x.node<=4294967295&&
               Number.isInteger(x.interval_minutes)&&x.interval_minutes>=0&&x.interval_minutes<=1440&&
-              Number.isInteger(x.mode)&&x.mode>=0&&x.mode<=6);
+              Number.isInteger(x.mode)&&x.mode>=0&&x.mode<=(dm.poll_protocol===21?8:6));
           const validScheduled=!v14||(v14ValidSlots(dm.configured_polls)&&Number.isInteger(dm.schedule_revision)&&dm.schedule_revision>=0&&dm.schedule_revision<=4294967295&&typeof dm.schedule_dirty==="boolean"&&typeof dm.schedule_conflict==="boolean"&&typeof dm.schedule_storage_error==="boolean");
           const snapshot=valid&&validScheduled?JSON.stringify(dm):"";
           if(valid&&validScheduled&&snapshot.length<=6000){
