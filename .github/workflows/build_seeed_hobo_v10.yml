@@ -1,0 +1,92 @@
+name: Build Seeed-HOBO-Safe-v10
+
+on:
+  push:
+    branches:
+      - Seeed-HOBO-Safe-v10
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: Seeed-HOBO-Safe-v10-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout V10 target
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          submodules: recursive
+
+      - name: Verify V5.1 HOBO recovery contracts
+        run: python3 test/test_seeed_hobo_v5.py
+
+      - name: Verify captured MX2501 GATT packets
+        run: |
+          g++ -std=c++11 -Wall -Wextra -Werror test/test_mx2501_codec.cpp -o /tmp/test_mx2501
+          /tmp/test_mx2501
+          python3 test/test_hobo_four_models.py
+          python3 test/test_hobo_safe_callback.py
+
+      - name: Verify V7 journal and simulated interrupted writes
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -I. test/test_seeed_v7/test_journal.cpp -o /tmp/test_journal
+          /tmp/test_journal
+
+      - name: Verify V9 AIR codec and command isolation
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -I. test/test_seeed_v9/test_air.cpp -o /tmp/test_air
+          /tmp/test_air
+
+      - name: Verify V10 independent slots and failure scheduling
+        run: |
+          g++ -std=c++11 -Wall -Wextra -Werror -I. test/test_seeed_v10/test_control.cpp -o /tmp/test_control
+          /tmp/test_control
+          python3 test/test_seeed_v10/test_integration.py
+
+      - name: Build Seeed XIAO nRF52840 + Wio-SX1262 (Chew can)
+        uses: meshtastic/gh-action-firmware@39d0ffe8e0708beb3fb7b66f4c91aa941dc9764e
+        with:
+          pio_platform: nrf52840
+          pio_env: seeed_xiao_nrf52840_kit
+          pio_target: build
+
+      - name: Prepare V10 target downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          UF2="$(find release -maxdepth 1 -type f -name 'firmware-seeed_xiao_nrf52840_kit-*.uf2' | sort | head -n 1)"
+          OTA="$(find release -maxdepth 1 -type f -name 'firmware-seeed_xiao_nrf52840_kit-*-ota.zip' | sort | head -n 1)"
+          test -n "$UF2" && test -f "$UF2"
+          test -n "$OTA" && test -f "$OTA"
+          python3 test/test_seeed_v7/verify_package.py "$UF2" "$OTA"
+          mkdir -p export
+          cp "$UF2" export/Seeed-HOBO-Safe-v10.uf2
+          cp "$OTA" export/Seeed-HOBO-Safe-v10-OTA.zip
+          {
+            echo "TARGET=Seeed-HOBO-Safe-v10"
+            echo "ENV=seeed_xiao_nrf52840_kit"
+            echo "COMMIT=$GITHUB_SHA"
+            echo "MAC_CALLBACK_FIX=R2"
+            echo "PREFS_JOURNAL=V7"
+            echo "DUAL_HOBO=V10_INDEPENDENT_SLOTS"
+            echo "AIR_SENSOR=V9_AHT20_CRC_D6_D7"
+            echo "AIR_DEFAULT_INTERVAL_MIN=60"
+            echo "APP_ONLY_DFU_AND_UF2_VERIFIED=1"
+            echo "HOBO_STATUS_POLL=30sec (MX2501 short intervals use half interval)"
+            echo "DRONE_IMAGE=Build separately on Remote-Drone-Flashing-v2"
+            sha256sum export/Seeed-HOBO-Safe-v10.uf2 export/Seeed-HOBO-Safe-v10-OTA.zip
+          } > export/Seeed-HOBO-Safe-v10-BUILD.txt
+
+      - name: Upload V10 target artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Seeed-HOBO-Safe-v10-${{ github.run_number }}
+          retention-days: 90
+          overwrite: true
+          path: export/*

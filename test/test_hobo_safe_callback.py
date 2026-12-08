@@ -23,6 +23,7 @@ uint16_t connectionHandle;
 uint8_t candidateAddrRaw[6],lockedAddrRaw[6],secondaryAddr[6];
 bool dualSwitchPending=false,secondaryLocked=false; uint8_t activeSlot=0;
 const uint8_t* activeTarget(){return secondaryLocked&&activeSlot?secondaryAddr:lockedAddrRaw;}
+bool blocked=false;bool targetBlocked(const uint8_t*){return blocked;}
 char lastBleFailure[80];
 enum class UniversalState{IDLE}; UniversalState universalState;
 constexpr uint32_t SCAN_RETRY_MS=5000;
@@ -30,7 +31,7 @@ uint32_t millis(){return 1000;}
 void requestHighDutyScanBurst(){burst=true;}
 void noteBleFailure(const char *s){snprintf(lastBleFailure,sizeof(lastBleFailure),"%s",s);}
 struct Fake{struct {bool up;bool connected(uint16_t){return up;}} Central; unsigned drops; void disconnect(uint16_t){++drops;}} Bluefruit;
-void reset(){dualSwitchPending=false;secondaryLocked=false;activeSlot=0;connecting=true;connected=false;recoveryPending=false;setupInProgress=false;connectTimedOut=false;loggerLockEnabled=true;connectAttemptStartedMs=500;scanRetryDueMs=0;disconnectedSinceMs=0;scanRestartRequested=false;burst=false;connectionHandle=0xffff;Bluefruit.Central.up=true;Bluefruit.drops=0;memset(candidateAddrRaw,0,6);memset(lockedAddrRaw,0,6);memset(lastBleFailure,0,sizeof(lastBleFailure));}
+void reset(){blocked=false;dualSwitchPending=false;secondaryLocked=false;activeSlot=0;connecting=true;connected=false;recoveryPending=false;setupInProgress=false;connectTimedOut=false;loggerLockEnabled=true;connectAttemptStartedMs=500;scanRetryDueMs=0;disconnectedSinceMs=0;scanRestartRequested=false;burst=false;connectionHandle=0xffff;Bluefruit.Central.up=true;Bluefruit.drops=0;memset(candidateAddrRaw,0,6);memset(lockedAddrRaw,0,6);memset(lastBleFailure,0,sizeof(lastBleFailure));}
 '''
 cases=r'''
 int main(){
@@ -46,6 +47,7 @@ int main(){
  reset();secondaryLocked=true;activeSlot=1;lockedAddrRaw[0]=1;secondaryAddr[0]=4;candidateAddrRaw[0]=4;connectCallback(1);assert(connected&&Bluefruit.drops==0);
  reset();secondaryLocked=true;activeSlot=1;lockedAddrRaw[0]=1;secondaryAddr[0]=4;candidateAddrRaw[0]=1;connectCallback(1);assert(!connected&&!connecting&&Bluefruit.drops==1);
  reset();dualSwitchPending=true;connectCallback(1);assert(!connected&&Bluefruit.drops==1);
+ reset();blocked=true;connectCallback(1);assert(!connected&&!connecting&&Bluefruit.drops==1);
  // A late callback for another link cannot clear an already-adopted connection.
  reset();connected=true;connecting=false;connectionHandle=7;connectCallback(2);assert(connected&&connectionHandle==7&&Bluefruit.drops==1);connectCallback(7);assert(Bluefruit.drops==1&&connected);
 }

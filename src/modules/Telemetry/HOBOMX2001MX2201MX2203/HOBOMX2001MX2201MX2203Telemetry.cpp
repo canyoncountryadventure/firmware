@@ -5,6 +5,7 @@
 #include "HOBOMX2001MX2201MX2203Telemetry.h"
 #include "MX2501Codec.h"
 #include "HoboDualSchedule.h"
+#include "HoboControlV10.h"
 
 #include "../../../mesh/generated/meshtastic/telemetry.pb.h"
 #include "FSCommon.h"
@@ -138,7 +139,41 @@ hobo_dual::Slot dualSlots[2];
 uint32_t dualVisitStart=0,dualManualRequester=0,dualManualDeadline=0;
 uint8_t dualManualChannel=0;
 static constexpr char SECONDARY_LOCK_PATH[]="/prefs/hobo_ph_lock.bin";
-const uint8_t *activeTarget(){return secondaryLocked&&activeSlot?secondaryAddr:lockedAddrRaw;}
+// V10: one journaled record owns both independent addresses and enable flags.
+static constexpr char V10_LOCK_PATH[]="/prefs/hobo_slots_v10.bin";
+hobo_v10::Config managedConfig;
+bool managedMode=false;
+uint8_t switchTarget=0;
+uint32_t pausedUntil[2]={}, retryUntil[2]={};
+uint8_t ignoredMac[6]={};uint32_t ignoreUntil=0;
+struct SlotEvidence {
+    std::atomic<uint32_t> adv{0}, attempts{0}, ready{0}, failures{0}, manual{0}, visits{0}, lastAdv{0};
+    std::atomic<int> rssi{0};
+    void reset(){adv=0;attempts=0;ready=0;failures=0;manual=0;visits=0;lastAdv=0;rssi=0;}
+};
+SlotEvidence evidence[2];
+// One command mailbox: mesh callback publishes; HOBO worker consumes and persists.
+struct ControlRequest { char text[64]; uint32_t from; uint8_t channel; };
+ControlRequest controlRequest{};
+std::atomic<uint8_t> controlState{0}; // 0 empty, 1 writing, 2 ready, 3 consuming
+const uint8_t *activeTarget(){return managedMode?managedConfig.mac[activeSlot]:(secondaryLocked&&activeSlot?secondaryAddr:lockedAddrRaw);}
+uint8_t availableSlots(uint32_t now){return hobo_v10::available(managedConfig,pausedUntil,now);}
+bool addressIgnored(const uint8_t *a,uint32_t now){
+    return hobo_v10::waiting(now,ignoreUntil)&&memcmp(a,ignoredMac,6)==0;
+}
+bool activeAllowed(uint32_t now){
+    return !managedMode||((availableSlots(now)&(1U<<activeSlot))&&!addressIgnored(activeTarget(),now));
+}
+bool targetBlocked(const uint8_t *a){
+    const uint32_t now=millis();
+    return addressIgnored(a,now)||!activeAllowed(now)||(managedMode&&hobo_v10::waiting(now,retryUntil[activeSlot]));
+}
+void noteSlotAdvertisement(const uint8_t *a,int rssi){
+    if(!managedMode)return;
+    int i=managedConfig.find(a);
+    if(i>=0){++evidence[i].adv;evidence[i].lastAdv=millis();evidence[i].rssi=rssi;}
+}
+
 
 bool directReadActive = false;
 bool measurementReady = false;
@@ -236,6 +271,7 @@ bool reached(uint32_t now, uint32_t target)
 void noteBleFailure(const char *reason)
 {
     snprintf(lastBleFailure, sizeof(lastBleFailure), "%s", reason ? reason : "unknown");
+    if(managedMode && managedConfig.configured&(1U<<activeSlot)) ++evidence[activeSlot].failures;
 }
 
 void requestHighDutyScanBurst()
@@ -413,6 +449,26 @@ void loadSecondary(){
     }
 }
 
+bool saveManaged(const hobo_v10::Config &c){
+    uint8_t record[19];c.encode(record);
+    concurrency::LockGuard g(spiLock);
+    return saveHoboPreference(V10_LOCK_PATH,record,sizeof(record));
+}
+void loadManaged(){
+    uint8_t record[19]={};size_t n=0;
+    {concurrency::LockGuard g(spiLock);n=readHoboPreference(V10_LOCK_PATH,record,sizeof(record));}
+    if(n==sizeof(record)){
+        managedMode=true;loggerLockEnabled=true;
+        if(!managedConfig.decode(record))managedConfig=hobo_v10::Config{}; // fail closed
+    }else if(secondaryLocked&&loggerLockEnabled){
+        managedConfig.lock(0,lockedAddrRaw);managedConfig.lock(1,secondaryAddr);
+        managedMode=true; // legacy pair migrated in RAM; persist on next explicit edit
+    }
+    if(managedMode){
+        loggerLockEnabled=true;activeSlot=hobo_v10::first(managedConfig.enabled);
+        if(!managedConfig.enabled)activeSlot=0;
+    }
+}
 bool saveLoggerLock()
 {
     uint8_t record[12] = {'H', 'B', 'L', '1', 1, 0, 0, 0, 0, 0, 0, 0};
@@ -1001,7 +1057,8 @@ void scanCallback(ble_gap_evt_adv_report_t *report)
     }
 
     allAdvertisementCount++;
-    if (dualSwitchPending || (loggerLockEnabled && memcmp(report->peer_addr.addr, activeTarget(), 6) != 0)) {
+    noteSlotAdvertisement(report->peer_addr.addr,report->rssi);
+    if (dualSwitchPending || targetBlocked(report->peer_addr.addr) || (loggerLockEnabled && memcmp(report->peer_addr.addr, activeTarget(), 6) != 0)) {
         Bluefruit.Scanner.resume();
         return;
     }
@@ -1015,7 +1072,8 @@ void scanCallback(ble_gap_evt_adv_report_t *report)
     }
 
     const CandidateInfo info = inspectAdvertisement(report);
-    if (!info.candidate) {
+    // A configured exact MAC is sufficient for a GATT probe; model is verified before telemetry.
+    if (!info.candidate && !(managedMode && activeAllowed(millis()) && memcmp(report->peer_addr.addr,activeTarget(),6)==0)) {
         Bluefruit.Scanner.resume();
         return;
     }
@@ -1024,15 +1082,16 @@ void scanCallback(ble_gap_evt_adv_report_t *report)
     memcpy(candidateAddrRaw, report->peer_addr.addr, 6);
     makeHumanMac(report->peer_addr.addr, loggerMac);
     loggerBleRssi = report->rssi;
-    candidateLikelyMX2001 = info.likelyMX2001;
+    candidateLikelyMX2001 = (managedMode && activeSlot==0) || info.likelyMX2001;
     candidateLikelyMX2203 = info.likelyMX2203;
-    candidateLikelyMX2501 = (secondaryLocked && activeSlot==1) || info.likelyMX2501 || (lastVerifiedType == LoggerType::MX2501 && memcmp(lastVerifiedAddr, candidateAddrRaw, 6) == 0);
+    candidateLikelyMX2501 = managedMode ? activeSlot==1 : (info.likelyMX2501 || (lastVerifiedType == LoggerType::MX2501 && memcmp(lastVerifiedAddr, candidateAddrRaw, 6) == 0));
 
     LOG_INFO("HOBO universal: candidate %02X:%02X:%02X:%02X:%02X:%02X RSSI=%d%s", loggerMac[0], loggerMac[1], loggerMac[2],
              loggerMac[3], loggerMac[4], loggerMac[5], loggerBleRssi, loggerLockEnabled ? " LOCKED-TARGET" : "");
 
     connecting = true;
     connectionAttemptCount++;
+    if(managedMode)++evidence[activeSlot].attempts;
     connectAttemptStartedMs = millis();
     Bluefruit.Scanner.stop();
 
@@ -1054,7 +1113,7 @@ void connectCallback(uint16_t connHandle)
         return;
     }
     if (!connecting || !Bluefruit.Central.connected(connHandle) ||
-        (dualSwitchPending || (loggerLockEnabled && memcmp(candidateAddrRaw, activeTarget(), 6) != 0))) {
+        (dualSwitchPending || targetBlocked(candidateAddrRaw) || (loggerLockEnabled && memcmp(candidateAddrRaw, activeTarget(), 6) != 0))) {
         noteBleFailure("connection target mismatch or stale callback");
         connecting = false;
         connectAttemptStartedMs = 0;
@@ -1149,6 +1208,7 @@ void connectCallback(uint16_t connHandle)
     stateDueMs = millis() + 500;
 
     connectionReadyCount++;
+    if(managedMode)++evidence[activeSlot].ready;
     LOG_INFO("HOBO universal: BLE command channel ready");
     logMac("HOBO universal connected logger:", loggerMac);
 }
@@ -1219,11 +1279,11 @@ void triggerBleRecovery(const char *reason)
 
 void initializeClient()
 {
-    LOG_INFO("HOBO universal bridge V6: MX2001 + MX2201 + MX2203 + MX2501");
+    LOG_INFO("HOBO Seeed V10: independent MX2001/MX2501 control + legacy single logger");
 
     loadLoggerLock();
     loadLoggerIdentity();
-    loadSecondary(); dualVisitStart=millis();
+    loadSecondary(); loadManaged(); dualVisitStart=millis();
     loadAutomaticBleResetMinutes();
     initializeHoboHardwareResetGuard();
     bleHealthTimerStartMs = millis();
@@ -1418,9 +1478,9 @@ ProcessMessage HOBOMX2001MX2201MX2203TelemetryModule::handleReceived(const mesht
         return ProcessMessage::CONTINUE;
     }
 
-    if (secondaryLocked && (isCommand(mp.decoded.payload.bytes,mp.decoded.payload.size,"AUTO STATUS") ||
+    if (managedMode && (isCommand(mp.decoded.payload.bytes,mp.decoded.payload.size,"AUTO STATUS") ||
                             isCommand(mp.decoded.payload.bytes,mp.decoded.payload.size,"LOGGER"))) {
-        uint8_t a[6],b[6];makeHumanMac(lockedAddrRaw,a);makeHumanMac(secondaryAddr,b);
+        uint8_t a[6],b[6];makeHumanMac(managedConfig.mac[0],a);makeHumanMac(managedConfig.mac[1],b);
         char reply[220];
         snprintf(reply,sizeof(reply),"DUAL active:%s link:%u\nMX2001 %02X:%02X:%02X:%02X:%02X:%02X I:%us TX:%lu P:%lu\nMX2501 %02X:%02X:%02X:%02X:%02X:%02X I:%us TX:%lu P:%lu",
           activeSlot?"MX2501":"MX2001",connected?1U:0U,a[0],a[1],a[2],a[3],a[4],a[5],dualSlots[0].interval,(unsigned long)dualSlots[0].count,(unsigned long)dualSlots[0].pointer,
@@ -1494,36 +1554,46 @@ ProcessMessage HOBOMX2001MX2201MX2203TelemetryModule::handleReceived(const mesht
     char targeted[64]={};
     const size_t commandLength=mp.decoded.payload.size;
     if(commandLength<sizeof(targeted))memcpy(targeted,mp.decoded.payload.bytes,commandLength);
-    if(strncmp(targeted,"LOCK MX2501 ",12)==0){
-        unsigned a[6]={};char extra=0;uint8_t addr[6];
-        if(!loggerLockEnabled||secondaryLocked||!connected||loggerType!=LoggerType::MX2001||!haveStatusBaseline||
-           universalState!=UniversalState::READY||readRequestPending||readRequestInProgress||
-           memcmp(candidateAddrRaw,lockedAddrRaw,6)!=0){
-            sendTextReply(mp.from,mp.channel,"First LOCK and connect MX2001; wait for STATUS");return ProcessMessage::CONTINUE;
+    for(char *c=targeted;*c;++c)*c=static_cast<char>(toupper(static_cast<unsigned char>(*c)));
+    if(strcmp(targeted,"HOBO DIAG")==0 || strcmp(targeted,"HOBO SLOTS")==0){
+        const uint32_t now=millis();
+        for(unsigned i=0;i<2;i++){
+            char out[220];uint8_t a[6];makeHumanMac(managedConfig.mac[i],a);
+            const auto &d=evidence[i];const auto &sl=dualSlots[i];
+            const unsigned bit=1U<<i;
+            snprintf(out,sizeof(out),
+                "%s %02X:%02X:%02X:%02X:%02X:%02X cfg:%u en:%u pause:%lus\nadv:%lu age:%lus RSSI:%d try:%lu ready:%lu fail:%lu\nstatus:%u age:%lus auto:%lu dm:%lu retry:%lus visit:%lu",
+                i?"MX2501":"MX2001",a[0],a[1],a[2],a[3],a[4],a[5],
+                !!(managedConfig.configured&bit),!!(managedConfig.enabled&bit),
+                (unsigned long)hobo_v10::remaining(now,pausedUntil[i]),
+                (unsigned long)d.adv.load(),(unsigned long)(d.lastAdv.load()?(now-d.lastAdv.load())/1000:0),d.rssi.load(),
+                (unsigned long)d.attempts.load(),(unsigned long)d.ready.load(),(unsigned long)d.failures.load(),
+                sl.baseline?1U:0U,(unsigned long)(sl.baseline?(now-sl.lastStatus)/1000:0),
+                (unsigned long)sl.count,(unsigned long)d.manual.load(),(unsigned long)hobo_v10::remaining(now,retryUntil[i]),(unsigned long)d.visits.load());
+            sendTextReply(mp.from,mp.channel,out);
         }
-        if(sscanf(targeted+12,"%2x:%2x:%2x:%2x:%2x:%2x %c",&a[0],&a[1],&a[2],&a[3],&a[4],&a[5],&extra)!=6){
-            sendTextReply(mp.from,mp.channel,"LOCK MX2501 AA:BB:CC:DD:EE:FF");return ProcessMessage::CONTINUE;
-        }
-        for(unsigned i=0;i<6;++i)addr[5-i]=uint8_t(a[i]);
-        if(!hobo_dual::validAddress(addr)||memcmp(addr,lockedAddrRaw,6)==0||!saveSecondary(addr,true)){
-            sendTextReply(mp.from,mp.channel,"MX2501 lock rejected or save failed");return ProcessMessage::CONTINUE;
-        }
-        memcpy(secondaryAddr,addr,6);dualSlots[0].reset();dualSlots[1].reset();activeSlot=0;
-        dualSlots[0].observe(lastWritePointer,loggerIntervalSeconds,millis());
-        dualSlots[0].count=automaticTxCount;dualSlots[0].lastTx=lastAutomaticTxMs;
-        dualVisitStart=millis();dualVisitDone=true;secondaryLocked=true;
-        sendTextReply(mp.from,mp.channel,"MX2501 saved; dual HOBO polling enabled");setIntervalFromNow(10);return ProcessMessage::CONTINUE;
+        char out[120];uint8_t a[6];makeHumanMac(ignoredMac,a);
+        snprintf(out,sizeof(out),"V10 managed:%u active:%s link:%u pending:%u ignore:%02X:%02X:%02X:%02X:%02X:%02X %lus",
+            managedMode?1U:0U,activeSlot?"MX2501":"MX2001",connected?1U:0U,dualManualMask,
+            a[0],a[1],a[2],a[3],a[4],a[5],(unsigned long)hobo_v10::remaining(now,ignoreUntil));
+        sendTextReply(mp.from,mp.channel,out);
+        return ProcessMessage::CONTINUE;
     }
-    if(strcmp(targeted,"UNLOCK MX2501")==0){
-        if(secondaryLocked&&(activeSlot||dualSwitchPending||dualManualMask||readRequestPending||readRequestInProgress)){
-            sendTextReply(mp.from,mp.channel,"Busy; retry when MX2001 active");return ProcessMessage::CONTINUE;
+    const bool control=strncmp(targeted,"LOCK MX",7)==0||strncmp(targeted,"UNLOCK MX",9)==0||
+        strncmp(targeted,"HOBO PAUSE ",11)==0||strncmp(targeted,"HOBO RESUME ",12)==0||
+        strncmp(targeted,"HOBO DISABLE ",13)==0||strncmp(targeted,"HOBO ENABLE ",12)==0||
+        strncmp(targeted,"HOBO IGNORE ",12)==0||strcmp(targeted,"HOBO UNIGNORE")==0;
+    if(control){
+        uint8_t expected=0;
+        if(!controlState.compare_exchange_strong(expected,1)){
+            sendTextReply(mp.from,mp.channel,"HOBO control busy; retry");return ProcessMessage::CONTINUE;
         }
-        if(!saveSecondary(secondaryAddr,false)){sendTextReply(mp.from,mp.channel,"UNLOCK failed; old lock retained");return ProcessMessage::CONTINUE;}
-        secondaryLocked=false;dualSlots[1].reset();memset(secondaryAddr,0,6);
-        sendTextReply(mp.from,mp.channel,"MX2501 unlocked; primary unchanged");return ProcessMessage::CONTINUE;
+        memcpy(controlRequest.text,targeted,sizeof(targeted));controlRequest.from=mp.from;controlRequest.channel=mp.channel;
+        controlState.store(2);setIntervalFromNow(10);
+        sendTextReply(mp.from,mp.channel,"HOBO control queued; wait for result");return ProcessMessage::CONTINUE;
     }
-    if(secondaryLocked&&(strcmp(targeted,"LOCK")==0||strcmp(targeted,"UNLOCK")==0)){
-        sendTextReply(mp.from,mp.channel,"Dual active; UNLOCK MX2501 first");return ProcessMessage::CONTINUE;
+    if(managedMode&&(strcmp(targeted,"LOCK")==0||strcmp(targeted,"UNLOCK")==0)){
+        sendTextReply(mp.from,mp.channel,"Use LOCK MX2001/MX2501 MAC or UNLOCK MX2001/MX2501");return ProcessMessage::CONTINUE;
     }
     if (isCommand(mp.decoded.payload.bytes, mp.decoded.payload.size, "LOCK")) {
         if (!connected ||
@@ -1570,11 +1640,19 @@ ProcessMessage HOBOMX2001MX2201MX2203TelemetryModule::handleReceived(const mesht
     const bool readLevel=strcmp(targeted,"READ MX2001")==0;
     const bool readPh=strcmp(targeted,"READ MX2501")==0;
     const bool readPlain=isCommand(mp.decoded.payload.bytes,mp.decoded.payload.size,"READ");
-    if(secondaryLocked&&(readAll||readLevel||readPh||readPlain)){
-        if(dualManualMask||readRequestPending||readRequestInProgress||readFailureReplyPending){
+    if(managedMode&&(readAll||readLevel||readPh||readPlain)){
+        if(controlState.load()!=0||dualManualMask||readRequestPending||readRequestInProgress||readFailureReplyPending){
             sendTextReply(mp.from,mp.channel,"HOBO read already in progress");return ProcessMessage::CONTINUE;
         }
-        dualManualMask=readAll?3:readPh?2:1;dualManualRequester=mp.from;dualManualChannel=mp.channel;dualManualDeadline=millis()+120000UL;
+    uint8_t requested=readAll?3:readPh?2:readLevel?1:(1U<<activeSlot);
+        uint8_t eligible=availableSlots(millis());
+        for(unsigned i=0;i<2;i++)if(addressIgnored(managedConfig.mac[i],millis()))eligible&=~(1U<<i);
+        if(!(requested&eligible)){sendTextReply(mp.from,mp.channel,"HOBO unavailable: requested logger not configured, disabled or paused");return ProcessMessage::CONTINUE;}
+        if(requested&~eligible)sendTextReply(mp.from,mp.channel,"HOBO partial request: disabled/unconfigured logger skipped");
+        dualManualMask=requested&eligible;dualManualRequester=mp.from;dualManualChannel=mp.channel;dualManualDeadline=millis()+(dualManualMask==3?240000UL:120000UL);
+        for(unsigned i=0;i<2;i++)if(dualManualMask&(1U<<i))retryUntil[i]=0;
+        if(dualManualMask&(1U<<activeSlot))dualVisitStart=millis();
+        requestHighDutyScanBurst();
         setIntervalFromNow(10);return ProcessMessage::CONTINUE;
     }
     if(!readPlain&&!readLevel&&!readPh&&!readAll)return ProcessMessage::CONTINUE;
@@ -1730,33 +1808,126 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
         readRequester = 0;
     }
 
-    if(secondaryLocked){
+    // Apply operator edits on the BLE worker, not in the mesh callback.
+    // A live manual reply is allowed to finish; no flash mutation during a read.
+    if(controlState.load()==2&&!readRequestPending&&!readRequestInProgress&&!readFailureReplyPending){
+        controlState.store(3);
+        const auto req=controlRequest;const char *cmd=req.text;
+        char arg[32]={},mac[24]={},extra=0;unsigned seconds=0;
+        hobo_v10::Config next=managedConfig;bool changed=false,valid=false,forceLink=false;
+        int slot=-1;uint8_t addr[6]={};
+        if(!managedMode&&loggerLockEnabled){
+            // Preserve an identified legacy lock when adopting explicit mode.
+            if(lastVerifiedType==LoggerType::MX2001&&memcmp(lastVerifiedAddr,lockedAddrRaw,6)==0)next.lock(0,lockedAddrRaw);
+            else if(lastVerifiedType==LoggerType::MX2501&&memcmp(lastVerifiedAddr,lockedAddrRaw,6)==0)next.lock(1,lockedAddrRaw);
+        }
+        auto resolve=[&](const char *v)->int{
+            if(strcmp(v,"MX2001")==0)return 0;
+            if(strcmp(v,"MX2501")==0)return 1;
+            uint8_t a[6];return hobo_v10::parseMac(v,a)?next.find(a):-1;
+        };
+        const char *reply="HOBO control invalid; use HOBO SLOTS";
+        if(sscanf(cmd,"LOCK %31s %23s %c",arg,mac,&extra)==2 && (slot=resolve(arg))>=0 &&
+            (strcmp(arg,"MX2001")==0||strcmp(arg,"MX2501")==0) && hobo_v10::parseMac(mac,addr)){
+            if(!managedMode&&loggerLockEnabled&&!next.configured){reply="Legacy lock unknown; UNLOCK first";}
+            else if(next.lock(slot,addr)){changed=true;valid=true;reply="HOBO lock saved";}
+            else reply="HOBO lock rejected: duplicate/invalid MAC";
+        }else if(sscanf(cmd,"UNLOCK %31s %c",arg,&extra)==1 && (slot=resolve(arg))>=0 && (next.configured&(1U<<slot))){
+            next.unlock(slot);changed=true;valid=true;reply="HOBO slot unlocked; other lock retained";
+        }else if(sscanf(cmd,"HOBO PAUSE %31s %u %c",arg,&seconds,&extra)==2&&(slot=resolve(arg))>=0&&(next.configured&(1U<<slot))&&seconds>=10&&seconds<=86400){
+            pausedUntil[slot]=now+seconds*1000UL;valid=true;reply="HOBO slot paused; lock retained";
+        }else if(sscanf(cmd,"HOBO RESUME %31s %c",arg,&extra)==1&&(slot=resolve(arg))>=0&&(next.configured&(1U<<slot))){
+            pausedUntil[slot]=0;retryUntil[slot]=0;valid=true;reply="HOBO slot resumed";
+        }else if(sscanf(cmd,"HOBO DISABLE %31s %c",arg,&extra)==1&&(slot=resolve(arg))>=0&&(next.configured&(1U<<slot))){
+            next.enabled&=~(1U<<slot);changed=true;valid=true;reply="HOBO slot disabled; lock retained";
+        }else if(sscanf(cmd,"HOBO ENABLE %31s %c",arg,&extra)==1&&(slot=resolve(arg))>=0&&(next.configured&(1U<<slot))){
+            next.enabled|=1U<<slot;changed=true;valid=true;reply="HOBO slot enabled";
+        }else if(sscanf(cmd,"HOBO IGNORE %23s %u %c",mac,&seconds,&extra)==2&&hobo_v10::parseMac(mac,addr)&&seconds>=10&&seconds<=86400){
+            Bluefruit.Scanner.stop();memcpy(ignoredMac,addr,6);ignoreUntil=now+seconds*1000UL;
+            forceLink=(connected||connecting)&&memcmp(candidateAddrRaw,addr,6)==0;
+            valid=true;reply="HOBO MAC ignored temporarily; locks unchanged";
+        }else if(strcmp(cmd,"HOBO UNIGNORE")==0){
+            ignoreUntil=0;valid=true;reply="HOBO MAC exclusion cleared";
+        }
+        if(changed){
+            if(!next.valid()||!saveManaged(next)){valid=false;reply="HOBO save failed; old config retained";}
+            else{
+                // Stop admission before publishing new targets. Existing connection to an
+                // unchanged slot is retained; an obsolete connection is disconnected below.
+                Bluefruit.Scanner.stop();
+                bool wasManaged=managedMode;
+                bool targetChanged=!wasManaged||memcmp(managedConfig.mac[activeSlot],next.mac[activeSlot],6)!=0;
+                bool slotChanged=slot>=0&&memcmp(managedConfig.mac[slot],next.mac[slot],6)!=0;
+                managedConfig=next;managedMode=true;loggerLockEnabled=true;
+                if(slot>=0){pausedUntil[slot]=0;retryUntil[slot]=0;if(slotChanged){dualSlots[slot].reset();evidence[slot].reset();}}
+                forceLink=(connected||connecting)&&targetChanged;
+                if(!wasManaged){dualVisitStart=now;dualVisitDone=false;}
+            }
+        }
+        if(valid){
+            if(managedMode){
+                uint8_t eligible=availableSlots(now);
+                for(unsigned i=0;i<2;i++)if(addressIgnored(managedConfig.mac[i],now))eligible&=~(1U<<i);
+                if(dualManualMask&~eligible){sendTextReply(dualManualRequester,dualManualChannel,"HOBO targeted READ cancelled: slot disabled/paused");dualManualMask&=eligible;}
+                if(!(eligible&(1U<<activeSlot))&&eligible){switchTarget=hobo_v10::first(eligible);dualSwitchPending=true;forceLink=connected||connecting;}
+                if(!eligible)forceLink=connected||connecting;
+            }
+            if(forceLink){
+                if(connected&&connectionHandle!=BLE_CONN_HANDLE_INVALID)Bluefruit.disconnect(connectionHandle);
+                else if(connecting)triggerBleRecovery("operator target change");
+            }
+            requestHighDutyScanBurst();
+        }
+        controlState.store(0);sendTextReply(req.from,req.channel,reply);return 100;
+    }
+
+    if(managedMode){
+        uint8_t eligible=availableSlots(now);
+        for(unsigned i=0;i<2;i++)if(addressIgnored(managedConfig.mac[i],now))eligible&=~(1U<<i);
         if(dualManualMask&&reached(now,dualManualDeadline)){
-            sendTextReply(dualManualRequester,dualManualChannel,"HOBO targeted READ timed out");dualManualMask=0;
+            sendTextReply(dualManualRequester,dualManualChannel,"HOBO targeted READ timed out");
+            dualManualMask=0;
         }
         if(!readRequestPending&&!readRequestInProgress&&!readFailureReplyPending){
-            uint8_t other=activeSlot^1;
-            bool currentManual=dualManualMask&(1U<<activeSlot),otherManual=dualManualMask&(1U<<other);
+            uint8_t other=activeSlot^1,bit=1U<<activeSlot,otherBit=1U<<other;
+            bool currentManual=dualManualMask&bit,otherManual=dualManualMask&otherBit;
             bool ready=connected&&universalState==UniversalState::READY&&dualVisitDone;
-            bool expired=uint32_t(now-dualVisitStart)>=45000UL;
-            if(!dualSwitchPending&&((ready&&!currentManual&&(otherManual||hobo_dual::due(dualSlots[other],now)))||
-                (expired&&(!connected||universalState==UniversalState::READY||!haveStatusBaseline)))){
-                if(connected&&connectionHandle!=BLE_CONN_HANDLE_INVALID){
-                    dualSwitchPending=true;
-                    if(!Bluefruit.disconnect(connectionHandle))dualSwitchPending=false;
-                }else if(connecting){triggerBleRecovery("dual visit timeout");}
-                else dualSwitchPending=true;
+            bool manualReady=connected&&universalState==UniversalState::READY&&loggerType==(activeSlot?LoggerType::MX2501:LoggerType::MX2001);
+            bool otherEligible=(eligible&otherBit)&&(!hobo_v10::waiting(now,retryUntil[other])||otherManual);
+            bool expired=!hobo_v10::waiting(now,dualVisitStart)&&uint32_t(now-dualVisitStart)>=(currentManual?hobo_v10::MANUAL_VISIT_MS:hobo_v10::VISIT_MS);
+            // A completed visit can yield to a due peer. A failed visit is bounded,
+            // cooled down individually, and cannot monopolize the other logger.
+            bool boundedFailure=expired&&!dualVisitDone&&!(currentManual&&manualReady);
+            if(currentManual&&boundedFailure){
+                sendTextReply(dualManualRequester,dualManualChannel,activeSlot?"MX2501 targeted READ timed out":"MX2001 targeted READ timed out");
+                dualManualMask&=~bit;currentManual=false;
             }
-            if(dualSwitchPending&&!connected&&!connecting){
-                Bluefruit.Scanner.stop();activeSlot^=1;dualVisitStart=now;dualVisitDone=false;dualSwitchPending=false;haveRejectedAddr=false;
-                requestHighDutyScanBurst();refreshDisconnectedScanner(true);return 100;
+            if(!dualSwitchPending && (!(eligible&bit) ||
+                hobo_v10::shouldSwitch(ready,currentManual,otherManual,hobo_dual::due(dualSlots[other],now),boundedFailure,otherEligible))){
+                if(otherEligible){switchTarget=other;dualSwitchPending=true;}
+                if(boundedFailure){++evidence[activeSlot].failures;retryUntil[activeSlot]=now+hobo_v10::RETRY_MS;}
+                if(dualSwitchPending||!(eligible&bit)){
+                    if(connected&&connectionHandle!=BLE_CONN_HANDLE_INVALID){if(!Bluefruit.disconnect(connectionHandle))dualSwitchPending=false;}
+                    else if(connecting)triggerBleRecovery("slot handover");
+                }
             }
-            if(ready&&currentManual&&!dualSwitchPending){
+            if(dualSwitchPending&&!connected&&!connecting&&!Bluefruit.Central.connected()){
+                Bluefruit.Scanner.stop();activeSlot=switchTarget;dualVisitStart=now;dualVisitDone=false;dualSwitchPending=false;haveRejectedAddr=false;
+                ++evidence[activeSlot].visits;requestHighDutyScanBurst();return 100;
+            }
+            if(!dualSwitchPending&&(eligible&bit)&&manualReady&&currentManual){
                 readRequester=dualManualRequester;readChannel=dualManualChannel;readRequestPending=true;
-                dualManualMask &= uint8_t(~(1U<<activeSlot));
+                dualManualMask &= uint8_t(~bit);
+            }else if(!dualSwitchPending&&(eligible&bit)&&boundedFailure&&!otherEligible){
+                // Single enabled target: recycle this attempt, not the whole radio.
+                ++evidence[activeSlot].failures;retryUntil[activeSlot]=now+hobo_v10::RETRY_MS;
+                dualVisitStart=now+hobo_v10::RETRY_MS;dualVisitDone=false;
+                triggerBleRecovery("slot visit timeout; cooldown");
             }
         }
         if(dualSwitchPending)return 500;
+        if(!eligible&&!connected&&!connecting){if(Bluefruit.Scanner.isRunning())Bluefruit.Scanner.stop();return 500;}
+        if(eligible&&!connected&&!connecting&&!Bluefruit.Scanner.isRunning())requestHighDutyScanBurst();
     }
 
     // A good STATUS reply is the health signal, not scanner=SCANNING or
@@ -1764,7 +1935,7 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
     const uint16_t resetMinutes = automaticBleResetMinutes.load();
     const bool unhealthyFor15Min =
         bleHealthTimerStartMs != 0 && !Throttle::isWithinTimespanMs(bleHealthTimerStartMs, FIRST_DEEP_BLE_RECOVERY_MS);
-    const bool timedRecoveryDue = resetMinutes != 0 && unhealthyFor15Min &&
+    const bool timedRecoveryDue = !managedMode && resetMinutes != 0 && unhealthyFor15Min &&
                                   (!automaticBleResetPreviouslyAttempted ||
                                    !Throttle::isWithinTimespanMs(
                                        lastAutomaticBleResetMs, static_cast<uint32_t>(resetMinutes) * 60000UL));
@@ -1829,7 +2000,7 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
     // complete nRF52/SoftDevice/radio process once. The retained guard is
     // cleared only by STATUS, so a dead logger cannot reboot a working relay
     // over and over again.
-    if (automaticBleResetPreviouslyAttempted && lastAutomaticBleResetMs != 0 && !hardwareResetScheduled &&
+    if (!managedMode && automaticBleResetPreviouslyAttempted && lastAutomaticBleResetMs != 0 && !hardwareResetScheduled &&
         !hoboHardwareResetAlreadyUsed() &&
         !Throttle::isWithinTimespanMs(lastAutomaticBleResetMs, HARDWARE_RESET_GRACE_MS)) {
         if (nrf52ScheduleWatchdogReset(3000UL)) {
@@ -1953,6 +2124,9 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
                      loggerMac[0], loggerMac[1], loggerMac[2], loggerMac[3], loggerMac[4], loggerMac[5]);
 
             if (readPurpose == ReadPurpose::ON_DEMAND && readRequestInProgress) {
+                if(managedMode&&loggerType!=(activeSlot?LoggerType::MX2501:LoggerType::MX2001)){
+                    sendTextReply(readRequester,readChannel,"HOBO READ failed: model mismatch");readRequestInProgress=false;readRequester=0;triggerBleRecovery("manual model mismatch");break;
+                }
                 char reply[190] = {};
 
                 if (loggerType == LoggerType::MX2001 && measurementHasStage) {
@@ -1977,6 +2151,8 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
                 }
 
                 sendTextReply(readRequester, readChannel, reply);
+                if(managedMode)++evidence[activeSlot].manual;
+                if(!haveStatusBaseline)nextStatusCheckMs=now;
                 readRequestInProgress = false;
                 readRequester = 0;
                 readPurpose = ReadPurpose::AUTOMATIC;
@@ -1985,10 +2161,10 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
             }
 
             if (readPurpose == ReadPurpose::PROBE) {
-                if(secondaryLocked&&loggerType!=(activeSlot?LoggerType::MX2501:LoggerType::MX2001)){
+                if(managedMode&&loggerType!=(activeSlot?LoggerType::MX2501:LoggerType::MX2001)){
                     triggerBleRecovery("dual logger model mismatch");break;
                 }
-                if(!secondaryLocked||activeSlot==0)rememberLoggerIdentity();
+                if(!managedMode||activeSlot==0)rememberLoggerIdentity();
                 LOG_INFO("HOBO universal: probe identified model=%s; automatic TX waits for logger STATUS pointer advance",
                          loggerTypeName(loggerType));
 
@@ -1996,7 +2172,9 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
                 consecutiveStatusTimeouts = 0;
                 statusTrackingAvailable = true;
                 intervalPhaseLocked = false;
-                universalState = UniversalState::SEND_STATUS;
+                // A verified model can answer a targeted read even if STATUS is unavailable.
+                universalState = managedMode&&(dualManualMask&(1U<<activeSlot))?UniversalState::READY:UniversalState::SEND_STATUS;
+                nextStatusCheckMs=now;
                 stateDueMs = now + 200;
                 break;
             }
@@ -2021,7 +2199,7 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
                     lastAnyAutomaticTxMs = now;
                     lastAutomaticTxMs = now;
                     lastWritePointer = pendingWritePointer;
-                    if(secondaryLocked){dualSlots[activeSlot].sent(pendingWritePointer,now);dualVisitDone=true;}
+                    if(managedMode){dualSlots[activeSlot].sent(pendingWritePointer,now);dualVisitDone=true;}
                     intervalPhaseLocked = true;
 
                     LOG_INFO("HOBO universal AUTO TX confirmed count=%lu pointer=0x%08lX interval=%u sec pointer_to_tx=%lu ms "
@@ -2124,7 +2302,8 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
             bleRecoveryCycles = 0;
             statusTrackingAvailable = true;
 
-            if(secondaryLocked){
+            if(managedMode){
+                retryUntil[activeSlot]=0;
                 auto &slot=dualSlots[activeSlot];bool prior=slot.baseline;slot.observe(currentWritePointer,loggerIntervalSeconds,now);
                 if(!haveStatusBaseline&&prior){haveStatusBaseline=true;lastWritePointer=slot.pointer;lastAutomaticTxMs=slot.lastTx;automaticTxCount=slot.count;}
                 dualVisitDone=true;
