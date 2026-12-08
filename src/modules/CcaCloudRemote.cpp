@@ -317,6 +317,7 @@ bool CcaCloudRemote::syncConfig()
         }
         http.addHeader("X-Ingest-Key", HOBO_HTTP_GATEWAY_INGEST_KEY);
         http.addHeader("X-CCA-Gateway-Version","14");
+        http.addHeader("X-CCA-Poll-Protocol","21");
         const int status = http.GET();
         operation.memory.response(status, client);
         lastCloudCode = status;
