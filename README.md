@@ -1,5 +1,15 @@
 # Heltec Gateway V20 — PMS5003 + AHT20 wired air monitoring
 
+## Station identity update — December 7, 2026 (MST)
+
+| Current display name | Previous display name | Node ID | Decimal node number |
+| --- | --- | --- | ---: |
+| Castle Creek at Castleton | Castle Valley 3 | `!26966f7a` | 647393146 |
+| Small Seed | Castle Valley 1 | `!6459c5bf` | 1683604927 |
+| DYP01 | Castle Valley 2 | `!55ca0677` | 1439303287 |
+
+Display names changed only; node identity, telemetry history, rating configuration, polling modes and intervals, and public/private visibility remain unchanged. Existing Heltec V20 R14 radio command aliases such as `CV3` remain valid; use `POLL CV3 READ ALL` or `SCHED 1 CV3 1HR HOBO` as documented. The rename does not require a firmware flash. The Castle Valley client/workspace and Castleton site name are unchanged.
+
 **Documentation updated December 7, 2026 (MST). Hardware: Heltec WiFi LoRa 32 V4 OLED / ESP32-S3, PlatformIO `heltec-v4`. Not the TFT board.**
 
 **Current application-only release R14; verified running on Moab Heltec on December 7, 2026 (MST). R13, R10 and R1 are historical releases.** The operator received `AQ V20` replies with valid AHT20 temperature/humidity and PMS5003 frames, including a clear particle response and subsequent decline. These observations confirm basic sensor operation, not calibration or a completed endurance test. Native Cloudflare ingestion and the private Moab dashboard were deployed December 2. The first automatic wired upload has not yet been confirmed in this documentation.
