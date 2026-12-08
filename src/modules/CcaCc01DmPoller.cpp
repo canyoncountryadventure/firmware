@@ -11,6 +11,7 @@
 #include "mesh/Throttle.h"
 #include "main.h"
 #include "gps/RTC.h"
+#include "../mesh/generated/meshtastic/telemetry.pb.h"
 #include <Preferences.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
@@ -21,7 +22,8 @@
 #include <esp_heap_caps.h>
 #include <esp_system.h>
 namespace {
-constexpr uint32_t CC01_POLL_NODE = 1695962694UL;
+constexpr uint32_t CC01_POLL_NODE = 1695962694UL; // historical MB7388 radio
+constexpr uint32_t SOUTH_COTTONWOOD_POLL_NODE = 1668198402UL;
 constexpr uint32_t MATHESON_POLL_NODE = 2004386937UL;
 constexpr uint32_t MILL_CREEK_POLL_NODE = 1252758033UL;
 constexpr uint32_t CASTLE_VALLEY1_POLL_NODE = 1683604927UL;
@@ -38,21 +40,24 @@ bool validPollIntervalMinutes(uint32_t minutes)
 }
 uint32_t pollNodeForName(const String &name)
 {
-    if (name == "COTTONWOOD" || name == "COTTONWOOD CREEK" || name == "CC01") return CC01_POLL_NODE;
+    if (name == "COTTONWOOD" || name == "COTTONWOOD CREEK" || name == "CC01" || name == "DYP2" || name == "DYP02" || name == "DYPA08 2") return SOUTH_COTTONWOOD_POLL_NODE;
     if (name == "MATHESON" || name == "MATHESON GROUNDWATER") return MATHESON_POLL_NODE;
     if (name == "MILL CREEK" || name == "MILL") return MILL_CREEK_POLL_NODE;
-    if (name == "CASTLE VALLEY 1" || name == "CV1") return CASTLE_VALLEY1_POLL_NODE;
-    if (name == "CASTLE VALLEY 2" || name == "CV2") return CASTLE_VALLEY2_POLL_NODE;
-    if (name == "CASTLE VALLEY 3" || name == "CV3") return CASTLE_VALLEY3_POLL_NODE;
+    if (name == "CASTLE VALLEY 1" || name == "CV1" || name == "SMALL SEED") return CASTLE_VALLEY1_POLL_NODE;
+    if (name == "CASTLE VALLEY 2" || name == "CV2" || name == "DYP1" || name == "DYP01" || name == "DYPA08 1") return CASTLE_VALLEY2_POLL_NODE;
+    if (name == "CASTLE VALLEY 3" || name == "CV3" || name == "CASTLE CREEK AT CASTLETON" || name == "CASTLE CREEK" || name == "CASTLETON") return CASTLE_VALLEY3_POLL_NODE;
     if (name == "PACK CREEK" || name == "PACK") return PACK_CREEK_POLL_NODE;
     if (name == "MILL CREEK POWER DAM" || name == "POWER DAM") return MILL_CREEK_POLL_NODE;
-    if (name == "SOUTH COTTONWOOD") return CC01_POLL_NODE;
+    if (name == "SOUTH COTTONWOOD") return SOUTH_COTTONWOOD_POLL_NODE;
     if (name == "COTTONWOOD RELAY" || name == "CC02") return 2425602407UL;
     if (name == "HIDDEN VALLEY") return 3044869407UL;
     if (name == "FISHLAKE" || name == "FISHLAKE HIGHTOP") return 1577197109UL;
     if (name == "SEED RELAY" || name == "SEED RELAY 1" || name == "SEED") return CASTLE_VALLEY3_POLL_NODE;
     if (name == "THOUSAND LAKE" || name == "THOUSAND LAKE MOUNTAIN") return 2650172798UL;
-    if (name == "MINI ME") return 4241345683UL;
+    if (name == "MINI ME" || name == "MOM'S RADIO" || name == "MOMS RADIO") return 4241345683UL;
+    if (name == "COTTONWOOD RELAY 2" || name == "CWR2") return 1222051909UL;
+    if (name == "WHITEPINE" || name == "WHITE PINE") return 3943979587UL;
+    if (name == "CLIFF SENSOR") return 3388602087UL;
 
     const char *number = name.c_str();
     int base = 10;
@@ -83,6 +88,26 @@ String popPollToken(String &value)
     value = value.substring(0, split);
     value.trim();
     return token;
+}
+bool dualLevel(uint32_t node) {
+    return node==PACK_CREEK_POLL_NODE || node==MILL_CREEK_POLL_NODE ||
+           node==CASTLE_VALLEY1_POLL_NODE || node==CASTLE_VALLEY3_POLL_NODE;
+}
+bool rawDyp(uint32_t node) {return node==CASTLE_VALLEY2_POLL_NODE||node==SOUTH_COTTONWOOD_POLL_NODE;}
+int modeForToken(uint32_t node,const String &mode) {
+    if(mode=="READ"||mode=="TEMP"||mode=="MXTEMP") return 0;
+    if(mode=="WATER"||mode=="ULTRASONIC"||mode=="DISTANCE")return 1;
+    if(mode=="BOTH")return 2;
+    if(mode=="MX2001"||mode=="STAGE"||mode=="LEVEL"||mode=="WATER TEMP"||mode=="WATER_TEMP")
+        return dualLevel(node)?3:node==MATHESON_POLL_NODE?0:
+               (rawDyp(node)&&mode!="WATER TEMP"&&mode!="WATER_TEMP"&&mode!="MX2001")?1:-1;
+    if(mode=="FLOW")return node==PACK_CREEK_POLL_NODE||node==MILL_CREEK_POLL_NODE?3:-1;
+    if(mode=="MX2501"||mode=="PH")return 4;
+    if(mode=="HOBO"||mode=="READ ALL")return 5;
+    if(mode=="ALL")return 6;
+    if(mode=="BATTERY"||mode=="BATT"||mode=="DEVICE")return 7;
+    if(mode=="AIR"||mode=="AIR TEMP"||mode=="AIR_TEMP"||mode=="AIR READ")return 8;
+    return -1;
 }
 }
 bool HoboHttpGatewayModule::sendCc01Text(uint32_t to, const char *command)
@@ -123,8 +148,8 @@ void HoboHttpGatewayModule::persistCc01Settings()
         prefs.putUShort("cc01_interval", cc01IntervalOverrideMinutes);
         prefs.putUShort("matheson_interval", mathesonIntervalMinutes);
         prefs.putBool("auto_dm_on", autoFallback.enabled);
-        prefs.putUShort("auto_dm_mask", autoFallback.pausedMask);
-        prefs.putBytes("auto_dm_int", autoFallback.intervalOverridesMinutes.data(),
+        prefs.putUInt("auto_dm_mask21", autoFallback.pausedMask);
+        prefs.putBytes("auto_dm_int21", autoFallback.intervalOverridesMinutes.data(),
                        sizeof(autoFallback.intervalOverridesMinutes));
         // V14 recurring settings have their own atomic NVS blob; leave V13 rollback keys unchanged.
         prefs.end();
@@ -316,7 +341,7 @@ String HoboHttpGatewayModule::scheduledStatusText() const
         const auto &p=configuredPolls[i];
         s+="\n"+String(i+1)+":";
         if(!p.node){s+="OFF";continue;}
-        s+="!"+String(p.node,HEX)+" "+String(p.intervalMinutes)+"m "+(p.mode==ConfiguredPollMode::Read?"R":p.mode==ConfiguredPollMode::Water?"W":p.mode==ConfiguredPollMode::Both?"B":p.mode==ConfiguredPollMode::Mx2001?"M":p.mode==ConfiguredPollMode::Mx2501?"P":p.mode==ConfiguredPollMode::AllHobo?"H":"A");
+        s+="!"+String(p.node,HEX)+" "+String(p.intervalMinutes)+"m "+(p.mode==ConfiguredPollMode::Read?"R":p.mode==ConfiguredPollMode::Water?"W":p.mode==ConfiguredPollMode::Both?"B":p.mode==ConfiguredPollMode::Mx2001?"M":p.mode==ConfiguredPollMode::Mx2501?"P":p.mode==ConfiguredPollMode::AllHobo?"H":p.mode==ConfiguredPollMode::Battery?"BAT":p.mode==ConfiguredPollMode::Air?"AIR":"A");
         if(p.started){const uint32_t elapsed=millis()-p.lastPollMs,interval=uint32_t(p.intervalMinutes)*60000UL;s+=" due"+String(elapsed>=interval?0:(interval-elapsed)/1000UL)+"s";}
     }
     return s;
@@ -416,7 +441,7 @@ bool HoboHttpGatewayModule::recentDm(uint32_t node,bool water,uint32_t now) cons
 {
     for(size_t i=0;i<autoFallback.watches.size();++i) {
         const auto &w=autoFallback.watches[i];
-        if(w.node==node&&(w.kind==cca_auto_fallback::Kind::Water)==water&&recentDmValid[i])
+        if(w.node==node&&(water?w.kind==cca_auto_fallback::Kind::Water:(w.kind==cca_auto_fallback::Kind::Mx2001||w.kind==cca_auto_fallback::Kind::Temperature))&&recentDmValid[i])
             return uint32_t(now-recentDmMs[i])<120000UL;
     }
     return false;
@@ -430,87 +455,127 @@ void HoboHttpGatewayModule::recordRecentDm(uint32_t node,bool water,uint32_t now
         }
     }
 }
+HoboHttpGatewayModule::ConfiguredPollPhase HoboHttpGatewayModule::nextPollPhase(uint8_t remaining)
+{
+    return remaining&2?ConfiguredPollPhase::Water:remaining&1?ConfiguredPollPhase::Read:
+           remaining&4?ConfiguredPollPhase::Ph:remaining&8?ConfiguredPollPhase::Battery:
+           remaining&16?ConfiguredPollPhase::Air:ConfiguredPollPhase::Done;
+}
+void HoboHttpGatewayModule::appendPollSummary(ConfiguredPoll &poll,const char *text)
+{
+    if(!poll.requester||!text)return;
+    const size_t used=strlen(poll.summary);
+    if(used<sizeof(poll.summary)-1)
+        snprintf(poll.summary+used,sizeof(poll.summary)-used,"%s%s",used?"; ":"",text);
+}
+void HoboHttpGatewayModule::finishPollPhase(ConfiguredPoll &poll,bool success)
+{
+    const uint8_t bit=poll.phase==ConfiguredPollPhase::Water?2:poll.phase==ConfiguredPollPhase::Ph?4:
+        poll.phase==ConfiguredPollPhase::Battery?8:poll.phase==ConfiguredPollPhase::Air?16:1;
+    poll.finishedMask|=bit;
+    if(success) {
+        poll.successMask|=bit;poll.lastReplyMs=millis();poll.hasReply=true;
+        // Per-stream reply age is separate from the AUTO clock.
+        for(size_t i=0;i<autoFallback.watches.size();++i) {
+            const auto &w=autoFallback.watches[i];
+            if(w.node!=poll.node)continue;
+            const bool matched=bit==2?w.kind==cca_auto_fallback::Kind::Water:
+                bit==4?w.kind==cca_auto_fallback::Kind::Mx2501:
+                bit==1?(w.kind==cca_auto_fallback::Kind::Mx2001||w.kind==cca_auto_fallback::Kind::Temperature):false;
+            if(matched){recentDmValid[i]=true;recentDmMs[i]=poll.lastReplyMs;}
+        }
+        if(configuredPollActive==AUTO_FALLBACK_POLL_SLOT)++autoFallbackReplies;
+    }
+    const uint8_t mask=cca_v14_schedule::mask(static_cast<uint8_t>(poll.mode));
+    poll.phase=nextPollPhase(mask & ~poll.finishedMask);
+    poll.attempts=0;poll.requestPacketId=0;
+    poll.result=poll.phase==ConfiguredPollPhase::Done?(poll.successMask==mask?2:3):(success?2:3);
+    setIntervalFromNow(0);
+}
+bool HoboHttpGatewayModule::sendBatteryRequest(ConfiguredPoll &poll)
+{
+    if(!router||!service||!poll.node)return false;
+    meshtastic_Telemetry request=meshtastic_Telemetry_init_zero;
+    request.which_variant=meshtastic_Telemetry_device_metrics_tag;
+    uint8_t encoded[16]={};
+    const size_t n=pb_encode_to_bytes(encoded,sizeof(encoded),&meshtastic_Telemetry_msg,&request);
+    if(!n||n>sizeof(encoded))return false;
+    auto *packet=router->allocForSending();
+    if(!packet)return false;
+    memcpy(packet->decoded.payload.bytes,encoded,n);packet->decoded.payload.size=n;
+    packet->decoded.portnum=meshtastic_PortNum_TELEMETRY_APP;
+    packet->decoded.want_response=true;
+    packet->to=poll.node;packet->channel=CC01_LONGFAST_CHANNEL;packet->want_ack=true;
+    packet->priority=meshtastic_MeshPacket_Priority_RELIABLE;
+    poll.requestPacketId=packet->id;
+    ++configuredPollRequests;
+    service->sendToMesh(packet,RX_SRC_LOCAL,true);
+    return true;
+}
 void HoboHttpGatewayModule::pollConfiguredStations()
 {
-    // A new pause command cancels outstanding rescue retries. Normal
-    // user-requested POLL jobs are deliberately unaffected.
     ConfiguredPoll &fallback = configuredPolls[AUTO_FALLBACK_POLL_SLOT];
     if (fallback.node && !autoFallback.nodeEnabled(fallback.node)) {
         fallback = ConfiguredPoll{};
-        if (configuredPollActive == AUTO_FALLBACK_POLL_SLOT)
-            configuredPollActive = -1;
+        if (configuredPollActive == AUTO_FALLBACK_POLL_SLOT) configuredPollActive = -1;
     }
-    // V8: failed-auto rescue uses the final one-shot slot. Dedicated V7
-    // unconditional pollers are retired, so this scheduler stands alone.
-    const uint32_t now = millis();
-    if (configuredPollActive < 0) {
-        for (uint8_t order = 0; order < CONFIGURED_POLL_SLOTS; ++order) {
-            const uint8_t i = order == 0 ? AUTO_FALLBACK_POLL_SLOT : order - 1;
-            ConfiguredPoll &candidate = configuredPolls[i];
-            if (!candidate.node || (!candidate.oneShot && !candidate.intervalMinutes))
-                continue;
-            const uint32_t interval = static_cast<uint32_t>(candidate.intervalMinutes) * 60UL * 1000UL;
-            if (candidate.oneShot || !candidate.started ||
-                !Throttle::isWithinTimespanMs(candidate.lastPollMs, interval)) {
-                candidate.started = true;
-                candidate.lastPollMs = now;
-                candidate.attempts = 0;
-                candidate.successMask = 0;
-                candidate.finishedMask = 0;
-                candidate.result = 0;
-                const uint8_t mask=cca_v14_schedule::mask(static_cast<uint8_t>(candidate.mode));
-                const bool wantWater=mask&2;
-                const bool wantRead=mask&1;
-                const bool wantPh=mask&4;
-                // Deliberate manual POLL stays independent. Only coalesce due recurring
-                // and rescue jobs if a valid matching DM was queued within two minutes.
-                const bool coalesce=i<CONFIGURED_POLL_PERSISTENT_SLOTS || i==AUTO_FALLBACK_POLL_SLOT;
-                const bool waterDone=wantWater&&coalesce&&recentDm(candidate.node,true,now);
-                const bool readDone=wantRead&&coalesce&&static_cast<uint8_t>(candidate.mode)<3&&recentDm(candidate.node,false,now);
-                if(waterDone) candidate.successMask|=2;
-                if(readDone) candidate.successMask|=1;
-                candidate.finishedMask=candidate.successMask;
-                candidate.phase=wantWater&&!waterDone?ConfiguredPollPhase::Water:
-                    wantRead&&!readDone?ConfiguredPollPhase::Read:wantPh?ConfiguredPollPhase::Ph:ConfiguredPollPhase::Done;
-                if(candidate.phase==ConfiguredPollPhase::Done) candidate.result=4;
-                configuredPollActive = static_cast<int8_t>(i);
-                LOG_INFO("CCA configured poll: node 0x%08lx mode=%u", static_cast<unsigned long>(candidate.node),
-                         static_cast<unsigned>(candidate.mode));
-                break;
-            }
+    const uint32_t now=millis();
+    if(configuredPollActive<0) {
+        for(uint8_t order=0;order<CONFIGURED_POLL_SLOTS;++order) {
+            const uint8_t i=order==0?CONFIGURED_POLL_PERSISTENT_SLOTS:order==1?AUTO_FALLBACK_POLL_SLOT:order-2;
+            auto &candidate=configuredPolls[i];
+            if(!candidate.node||candidate.node==CC01_POLL_NODE||(!candidate.oneShot&&!candidate.intervalMinutes))continue;
+            const uint32_t interval=uint32_t(candidate.intervalMinutes)*60000UL;
+            if(!candidate.oneShot&&candidate.started&&Throttle::isWithinTimespanMs(candidate.lastPollMs,interval))continue;
+            candidate.started=true;candidate.lastPollMs=now;candidate.attempts=0;candidate.successMask=0;candidate.finishedMask=0;candidate.result=0;
+            const uint8_t mask=cca_v14_schedule::mask(static_cast<uint8_t>(candidate.mode));
+            const bool coalesce=i!=CONFIGURED_POLL_PERSISTENT_SLOTS;
+            if((mask&2)&&coalesce&&recentDm(candidate.node,true,now))candidate.successMask|=2;
+            if((mask&1)&&coalesce&&static_cast<uint8_t>(candidate.mode)<3&&recentDm(candidate.node,false,now))candidate.successMask|=1;
+            candidate.finishedMask=candidate.successMask;
+            candidate.phase=nextPollPhase(mask&~candidate.finishedMask);
+            if(candidate.phase==ConfiguredPollPhase::Done)candidate.result=4;
+            configuredPollActive=static_cast<int8_t>(i);break;
         }
     }
-    if (configuredPollActive < 0) return;
-
-    ConfiguredPoll &poll = configuredPolls[configuredPollActive];
-    if (poll.phase == ConfiguredPollPhase::Done) {
-        if (poll.oneShot) poll = ConfiguredPoll{};
-        configuredPollActive = -1;
+    if(configuredPollActive<0)return;
+    auto &poll=configuredPolls[configuredPollActive];
+    if(poll.phase==ConfiguredPollPhase::Done) {
+        if(poll.requester) {
+            if(cc01HasDmSent&&Throttle::isWithinTimespanMs(cc01LastDmSendMs,CC01_DM_SPACING_MS))return;
+            char message[201]={};
+            const bool full=poll.successMask==cca_v14_schedule::mask(static_cast<uint8_t>(poll.mode));
+            snprintf(message,sizeof(message),"RESULT !%08lx %s: %s%s",(unsigned long)poll.node,
+                     full?"OK":poll.successMask?"PARTIAL":"TIMEOUT",poll.summary[0]?poll.summary:"No valid reply",
+                     poll.successMask?"; queued to cloud":"");
+            if(sendGatewayReply(poll.requester,poll.requesterChannel,message)) {
+                cc01LastDmSendMs=now;cc01HasDmSent=true;
+            }
+        }
+        if(poll.oneShot)poll=ConfiguredPoll{};
+        configuredPollActive=-1;
         return;
     }
-    if (cc01HasDmSent && Throttle::isWithinTimespanMs(cc01LastDmSendMs, CC01_DM_SPACING_MS)) return;
-    const uint32_t timeout=static_cast<uint8_t>(poll.mode)>=3 && poll.phase!=ConfiguredPollPhase::Water?125000UL:CC01_REPLY_TIMEOUT_MS;
-    if (poll.attempts > 0 && Throttle::isWithinTimespanMs(poll.requestMs, timeout)) return;
-    if (poll.attempts >= CC01_ATTEMPT_LIMIT) {
-        poll.result = 3;
-        poll.finishedMask|=poll.phase==ConfiguredPollPhase::Water?2:poll.phase==ConfiguredPollPhase::Ph?4:1;
-        const uint8_t remaining=cca_v14_schedule::mask(static_cast<uint8_t>(poll.mode)) & ~poll.finishedMask;
-        poll.phase=(remaining&2)?ConfiguredPollPhase::Water:(remaining&1)?ConfiguredPollPhase::Read:(remaining&4)?ConfiguredPollPhase::Ph:ConfiguredPollPhase::Done;
-        poll.attempts=0;
-        return;
+    if(cc01HasDmSent&&Throttle::isWithinTimespanMs(cc01LastDmSendMs,CC01_DM_SPACING_MS))return;
+    const bool logger=poll.phase==ConfiguredPollPhase::Read||poll.phase==ConfiguredPollPhase::Ph;
+    const uint32_t timeout=logger?125000UL:CC01_REPLY_TIMEOUT_MS;
+    if(poll.attempts>0&&Throttle::isWithinTimespanMs(poll.requestMs,timeout))return;
+    if(poll.attempts>=CC01_ATTEMPT_LIMIT) {
+        appendPollSummary(poll,poll.phase==ConfiguredPollPhase::Water?"Ultrasonic missing":
+            poll.phase==ConfiguredPollPhase::Ph?"pH missing":poll.phase==ConfiguredPollPhase::Battery?"Battery missing":
+            poll.phase==ConfiguredPollPhase::Air?"Air missing":"HOBO missing");
+        finishPollPhase(poll,false);return;
     }
-    const char *command = poll.phase == ConfiguredPollPhase::Water ? "WATER READ" :
-        poll.phase == ConfiguredPollPhase::Ph ? "READ MX2501" :
-        static_cast<uint8_t>(poll.mode)>=3 ? "READ MX2001" : "READ";
-    if (sendCc01Text(poll.node, command)) {
-        ++poll.attempts;
-        poll.requestMs = now;
-        poll.result = 1;
-        cc01LastDmSendMs = now;
-        cc01HasDmSent = true;
+    const char *command=poll.phase==ConfiguredPollPhase::Water?"WATER READ":
+        poll.phase==ConfiguredPollPhase::Ph?"READ MX2501":
+        poll.phase==ConfiguredPollPhase::Air?"AIR READ":
+        static_cast<uint8_t>(poll.mode)>=3?"READ MX2001":"READ";
+    const bool sent=poll.phase==ConfiguredPollPhase::Battery?sendBatteryRequest(poll):sendCc01Text(poll.node,command);
+    if(sent) {
+        ++poll.attempts;poll.requestMs=now;poll.result=1;
+        cc01LastDmSendMs=now;cc01HasDmSent=true;
     }
 }
-
 void HoboHttpGatewayModule::noteAutomaticSensor(uint32_t node, cca_auto_fallback::Kind kind)
 {
     if (!autoFallback.receivedAuto(node, kind, millis())) return;
@@ -520,7 +585,7 @@ void HoboHttpGatewayModule::noteAutomaticSensor(uint32_t node, cca_auto_fallback
     ConfiguredPoll &fallback = configuredPolls[AUTO_FALLBACK_POLL_SLOT];
     const ConfiguredPollMode mode = kind == cca_auto_fallback::Kind::Water ?
         ConfiguredPollMode::Water : kind == cca_auto_fallback::Kind::Mx2001 &&
-        (node == MILL_CREEK_POLL_NODE || node == CASTLE_VALLEY1_POLL_NODE) ?
+        dualLevel(node) ?
         ConfiguredPollMode::Mx2001 : ConfiguredPollMode::Read;
     const ConfiguredPollMode sensorMode = kind == cca_auto_fallback::Kind::Mx2501 ?
         ConfiguredPollMode::Mx2501 : mode;
@@ -548,7 +613,7 @@ void HoboHttpGatewayModule::pollMissingAutomatic()
     rescue.mode = watch.kind == cca_auto_fallback::Kind::Water ? ConfiguredPollMode::Water :
         watch.kind == cca_auto_fallback::Kind::Mx2501 ? ConfiguredPollMode::Mx2501 :
         watch.kind == cca_auto_fallback::Kind::Mx2001 &&
-        (watch.node == MILL_CREEK_POLL_NODE || watch.node == CASTLE_VALLEY1_POLL_NODE) ?
+        dualLevel(watch.node) ?
         ConfiguredPollMode::Mx2001 : ConfiguredPollMode::Read;
     rescue.oneShot = true;
     autoFallback.attemptedAt(static_cast<size_t>(index), now);
