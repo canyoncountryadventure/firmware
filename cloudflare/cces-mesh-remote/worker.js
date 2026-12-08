@@ -20,7 +20,7 @@ async function signedManifest(secret,version,url,sha){
   return [...new Uint8Array(signature)].map(b=>b.toString(16).padStart(2,"0")).join("");
 }
 function v14ValidSlots(s) {
-  const modes={1949224949:15,1695962694:2,1668198402:10,1252758033:13,1683604927:29,1439303287:10,2004386937:9,2425602407:9,3044869407:9,1577197109:9,647393146:29,2650172798:9,4241345683:9,1222051909:8,3943979587:8,3388602087:8};
+  const modes={1949224949:15,1695962694:2,1668198402:11,1252758033:13,1683604927:29,1439303287:10,2004386937:9,2425602407:9,3044869407:9,1577197109:9,647393146:29,2650172798:9,4241345683:9,1222051909:8,3943979587:8,3388602087:8};
   const mask=m=>m===0?1:m===1?2:m===2?3:m===3?1:m===4?4:m===5?5:m===6?7:m===7?8:m===8?16:0;
   if(!Array.isArray(s)||s.length!==4)return false;
   for(let i=0;i<4;i++){
@@ -221,7 +221,7 @@ export default {
           const validTiming=(dm.schema===1&&Number(dm.minimum_missing_minutes)===60)||
             (dm.schema===2&&dm.minimum_missing_minutes===null&&dm.trigger==="missed_tx"&&dm.clock_aligned===false);
           const valid=validTiming&&typeof dm.global_enabled==="boolean"&&
-            typeof dm.clock_synchronized==="boolean"&&Array.isArray(dm.watches)&&(dm.poll_protocol===21?dm.watches.length===17:[11,12,14].includes(dm.watches.length))&&
+            typeof dm.clock_synchronized==="boolean"&&Array.isArray(dm.watches)&&(dm.poll_protocol===21?[17,18].includes(dm.watches.length):[11,12,14].includes(dm.watches.length))&&
             Array.isArray(dm.configured_polls)&&dm.configured_polls.length<=4&&
             dm.watches.every(w=>allowed.has(w.node)&&Number.isInteger(w.kind)&&w.kind>=0&&w.kind<=3&&
               typeof w.enabled==="boolean"&&cadence.has(w.interval_minutes)&&typeof w.custom_interval==="boolean"&&
