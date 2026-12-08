@@ -25,6 +25,7 @@
 #include <cstring>
 #include <cstdint>
 #include <cctype>
+#include <cmath>
 
 #if defined(HELTEC_V4)
 extern void esp32FieldDiagEvent(uint8_t subsystem, uint8_t operation, uint32_t error);
@@ -193,24 +194,37 @@ HoboHttpGatewayModule::HoboHttpGatewayModule()
         resetForV9OptIn = !saved.getBool("v9_optin", false);
         applyV9ClockPresets = !saved.getBool("v9clk_preset", false);
         autoFallback.enabled = saved.getBool("auto_dm_on", false);
-        autoFallback.pausedMask = saved.getUShort("auto_dm_mask", cca_auto_fallback::Policy::ALL_MASK) & cca_auto_fallback::Policy::ALL_MASK;
+        const bool haveV21Mask = saved.isKey("auto_dm_mask21");
+        autoFallback.pausedMask = haveV21Mask ? saved.getUInt("auto_dm_mask21", cca_auto_fallback::Policy::ALL_MASK) & cca_auto_fallback::Policy::ALL_MASK
+            : (uint32_t(saved.getUShort("auto_dm_mask", 0xFFFFU)) | (7U<<14)) & cca_auto_fallback::Policy::ALL_MASK;
         // One compact, version-tolerant blob for per-stream interval values.
-        const size_t savedIntervalsBytes = saved.getBytesLength("auto_dm_int");
+        const char *intervalKey = saved.isKey("auto_dm_int21") ? "auto_dm_int21" : "auto_dm_int";
+        const size_t savedIntervalsBytes = saved.getBytesLength(intervalKey);
         const size_t currentIntervalsBytes = sizeof(autoFallback.intervalOverridesMinutes);
         const size_t legacyIntervalsBytes = 11 * sizeof(uint16_t);
         const size_t priorIntervalsBytes = 12 * sizeof(uint16_t);
-        if (savedIntervalsBytes == currentIntervalsBytes || savedIntervalsBytes == priorIntervalsBytes || savedIntervalsBytes == legacyIntervalsBytes) {
-            saved.getBytes("auto_dm_int", autoFallback.intervalOverridesMinutes.data(), savedIntervalsBytes);
+        if (savedIntervalsBytes == currentIntervalsBytes || savedIntervalsBytes == 14 * sizeof(uint16_t) || savedIntervalsBytes == priorIntervalsBytes || savedIntervalsBytes == legacyIntervalsBytes) {
+            saved.getBytes(intervalKey, autoFallback.intervalOverridesMinutes.data(), savedIntervalsBytes);
             autoFallback.sanitizeIntervals();
         }
         // Existing slot 3 remains replacement Mill Creek. Its pH watch adopts
         // the same saved interval and enable state; new CV2 stays opt-in.
-        if (savedIntervalsBytes != currentIntervalsBytes) {
+        if (savedIntervalsBytes < 14 * sizeof(uint16_t)) {
             autoFallback.intervalOverridesMinutes[12] = autoFallback.intervalOverridesMinutes[3];
-            if ((autoFallback.pausedMask & (1U << 3)) == 0) autoFallback.pausedMask &= static_cast<uint16_t>(~(1U << 12));
+            if ((autoFallback.pausedMask & (1U << 3)) == 0) autoFallback.pausedMask &= static_cast<uint32_t>(~(1U << 12));
             if (savedIntervalsBytes == legacyIntervalsBytes)
             autoFallback.setNodeEnabled(CASTLE_VALLEY1_NODE, false);
             autoFallback.setNodeEnabled(1439303287UL, false);
+        }
+        if (!haveV21Mask) {
+            // Preserve original per-stream settings. New pH watches inherit the paired level watch.
+            const unsigned paired[]={8,1,11};
+            for (unsigned k=0;k<3;++k) {
+                const unsigned dst=14+k, src=paired[k];
+                autoFallback.intervalOverridesMinutes[dst]=autoFallback.intervalOverridesMinutes[src];
+                if (!(autoFallback.pausedMask & (1U<<src))) autoFallback.pausedMask &= ~(1U<<dst);
+            }
+            autoFallback.setNodeEnabled(1668198402UL,false); // new DYP: opt in explicitly
         }
         for (uint8_t i = 0; i < CONFIGURED_POLL_PERSISTENT_SLOTS; ++i) {
             char key[18] = {};
@@ -256,8 +270,8 @@ HoboHttpGatewayModule::HoboHttpGatewayModule()
         if (clean.begin("cca_cc01", false)) {
             clean.putBool("v9_optin", true);
             clean.putBool("auto_dm_on", false);
-            clean.putUShort("auto_dm_mask", cca_auto_fallback::Policy::ALL_MASK);
-            clean.putBytes("auto_dm_int", autoFallback.intervalOverridesMinutes.data(),
+            clean.putUInt("auto_dm_mask21", cca_auto_fallback::Policy::ALL_MASK);
+            clean.putBytes("auto_dm_int21", autoFallback.intervalOverridesMinutes.data(),
                            sizeof(autoFallback.intervalOverridesMinutes));
             clean.putBool("water", false);
             clean.putBool("hobo", false);
@@ -296,8 +310,8 @@ HoboHttpGatewayModule::HoboHttpGatewayModule()
         Preferences clean;
         if (clean.begin("cca_cc01", false)) {
             clean.putBool("auto_dm_on", true);
-            clean.putUShort("auto_dm_mask", autoFallback.pausedMask);
-            clean.putBytes("auto_dm_int", autoFallback.intervalOverridesMinutes.data(),
+            clean.putUInt("auto_dm_mask21", autoFallback.pausedMask);
+            clean.putBytes("auto_dm_int21", autoFallback.intervalOverridesMinutes.data(),
                            sizeof(autoFallback.intervalOverridesMinutes));
             for (uint8_t i = 0; i < CONFIGURED_POLL_PERSISTENT_SLOTS; ++i) {
                 char key[18] = {};
@@ -334,7 +348,7 @@ bool HoboHttpGatewayModule::wantPacket(const meshtastic_MeshPacket *p)
         const bool mathesonReply = getFrom(p) == MATHESON_NODE && p->to == nodeDB->getNodeNum() &&
             (p->pki_encrypted ? p->channel == 0 : p->channel == CC01_LONGFAST_CHANNEL);
         const bool configuredReply = isConfiguredPollReply(getFrom(p)) && p->to == nodeDB->getNodeNum() &&
-            (p->pki_encrypted ? p->channel == 0 : p->channel == CC01_LONGFAST_CHANNEL);
+            (p->channel == 0 || p->channel == CC01_LONGFAST_CHANNEL);
         if (isGatewayControlDm(p, nodeDB->getNodeNum()))
             return true;
         const bool accepted = cca_cc01_dm::isCc01Reply(getFrom(p), p->to, nodeDB->getNodeNum(),
@@ -349,8 +363,7 @@ bool HoboHttpGatewayModule::wantPacket(const meshtastic_MeshPacket *p)
         // only when the response is addressed to this gateway and on the
         // expected decoded PKI/LongFast channel. The handler validates payload.
         const bool manualSensorReply = autoFallback.isKnownNode(getFrom(p)) &&
-            p->to == nodeDB->getNodeNum() &&
-            (p->pki_encrypted ? p->channel == 0 : p->channel == CC01_LONGFAST_CHANNEL);
+            p->to == nodeDB->getNodeNum() && (p->channel == 0 || p->channel == CC01_LONGFAST_CHANNEL);
         return accepted || mathesonReply || configuredReply || manualSensorReply;
     }
     if (p->decoded.portnum != meshtastic_PortNum_PRIVATE_APP &&
@@ -369,7 +382,7 @@ bool HoboHttpGatewayModule::wantPacket(const meshtastic_MeshPacket *p)
         from != MINI_ME_NODE && from != MATHESON_NODE && from != CLIFF_SENSOR_NODE &&
         from != CC01_NODE && from != CC02_NODE && from != MILL_CREEK_NODE &&
         from != SEED_RELAY_1_NODE && from != COTTONWOOD_RELAY_2_NODE &&
-        from != WHITEPINE_NODE && !CcaCloudRemote::isCloudNode(from))
+        from != WHITEPINE_NODE && from != 1668198402UL && from != 1439303287UL && !CcaCloudRemote::isCloudNode(from))
         return false;
 #if HOBO_HTTP_GATEWAY_FAVORITES_ONLY
     if (!nodeDB->isFavorite(from))
@@ -703,6 +716,10 @@ bool HoboHttpGatewayModule::enqueueEnvironment(const meshtastic_MeshPacket &mp)
     job.type = JobType::ENVIRONMENT;
     fillCommon(job, mp);
     job.temperatureC = decoded.variant.environment_metrics.temperature;
+    if (!std::isfinite(job.temperatureC) || job.temperatureC < -80 || job.temperatureC > 100) return false;
+    const auto &environment=decoded.variant.environment_metrics;
+    job.hasEnvironmentHumidity=environment.has_relative_humidity && std::isfinite(environment.relative_humidity) && environment.relative_humidity>=0 && environment.relative_humidity<=100;
+    job.environmentHumidity=environment.relative_humidity;
 
     if (!(job.cloudOnly ? cloudQueue : uploadQueue).enqueue(job, 0)) {
         LOG_WARN("CCA clean gateway: queue full; dropped environment packet 0x%08lx",
@@ -726,8 +743,9 @@ bool HoboHttpGatewayModule::enqueueDevice(const meshtastic_MeshPacket &mp)
         return false;
 
     const auto &device = decoded.variant.device_metrics;
-    if (!device.has_battery_level && !device.has_voltage)
-        return false;
+    if ((!device.has_battery_level && !device.has_voltage) ||
+        (device.has_voltage && (!std::isfinite(device.voltage)||device.voltage<0||device.voltage>30)) ||
+        (device.has_battery_level && device.battery_level>101)) return false;
 
     UploadJob job = {};
     job.type = JobType::DEVICE;
@@ -742,9 +760,22 @@ bool HoboHttpGatewayModule::enqueueDevice(const meshtastic_MeshPacket &mp)
     job.channelUtilization = device.channel_utilization;
     job.airUtilTx = device.air_util_tx;
     job.uptimeSeconds = device.uptime_seconds;
-
+    ConfiguredPoll *batteryPoll=nullptr;
+    if (configuredPollActive>=0 && nodeDB && mp.to==nodeDB->getNodeNum() && (mp.channel==0||mp.channel==CC01_LONGFAST_CHANNEL)) {
+        auto &candidate=configuredPolls[configuredPollActive];
+        if(candidate.phase==ConfiguredPollPhase::Battery && candidate.node==getFrom(&mp) && candidate.attempts &&
+            candidate.requestPacketId && mp.decoded.request_id==candidate.requestPacketId) batteryPoll=&candidate;
+    }
+    job.dmPollResult=batteryPoll!=nullptr;
     if (!(job.cloudOnly ? cloudQueue : uploadQueue).enqueue(job, 0))
         return false;
+    if(batteryPoll) {
+        char result[65]={};
+        if(job.hasDeviceVoltage && job.hasDeviceBatteryLevel) snprintf(result,sizeof(result),"Battery %lu%% / %.3f V",(unsigned long)job.deviceBatteryLevel,double(job.deviceVoltage));
+        else if(job.hasDeviceVoltage) snprintf(result,sizeof(result),"Battery %.3f V",double(job.deviceVoltage));
+        else snprintf(result,sizeof(result),"Battery %lu%%",(unsigned long)job.deviceBatteryLevel);
+        appendPollSummary(*batteryPoll,result);finishPollPhase(*batteryPoll,true);
+    }
     setIntervalFromNow(0);
     return true;
 }
@@ -936,10 +967,13 @@ String HoboHttpGatewayModule::serializeJob(const UploadJob &job) const
         if (job.hasUptimeSeconds) {
             if (!first) body += ',';
             body += "\"uptime_seconds\":" + String(job.uptimeSeconds);
+            first=false;
         }
+        if(job.dmPollResult) {if(!first)body+=',';body+="\"source\":\"heltec_dm\"";}
     } else {
         body += "\"temperature\":" + String(job.temperatureC, 3);
         body += ",\"temperature_c\":" + String(job.temperatureC, 3);
+        if(job.hasEnvironmentHumidity) body += ",\"relative_humidity\":" + String(job.environmentHumidity,2);
         if (job.dmPollResult) body += ",\"source\":\"heltec_dm\"";
         if (job.localBleSensor) {
             body += ",\"logger_model\":" + jsonQuoted(job.loggerModel);
@@ -1062,8 +1096,8 @@ String HoboHttpGatewayModule::autoDmSnapshotJson() const
     // This is actual runtime state, not the desired Cloudflare override list.
     // No dynamic modification of station policies or recurring DM schedules.
     String json;
-    json.reserve(2600);
-    json += "{\"schema\":2,\"global_enabled\":";
+    json.reserve(5000);
+    json += "{\"schema\":2,\"poll_protocol\":21,\"global_enabled\":";
     json += autoFallback.enabled ? "true" : "false";
     json += ",\"minimum_missing_minutes\":null,\"trigger\":\"missed_tx\",\"clock_aligned\":false,\"clock_synchronized\":";
     json += getValidTime(RTCQualityFromNet) ? "true" : "false";
@@ -1094,7 +1128,7 @@ String HoboHttpGatewayModule::autoDmSnapshotJson() const
         json += ",\"interval_minutes\":" + String(p.intervalMinutes);
         json += ",\"mode\":" + String(static_cast<uint8_t>(p.mode));
         json += ",\"success_mask\":" + String(p.successMask);
-        json += ",\"requested_mask\":" + String(cca_v14_schedule::mask(static_cast<uint8_t>(p.mode)));
+        json += ",\"requested_mask\":" + String(p.node?cca_v14_schedule::mask(static_cast<uint8_t>(p.mode)):0);
         json += ",\"last_request_age_seconds\":" + (p.requestMs ? String((now-p.requestMs)/1000UL) : String("null"));
         json += ",\"last_reply_age_seconds\":" + (p.hasReply ? String((now-p.lastReplyMs)/1000UL) : String("null"));
         const uint32_t elapsed=now-p.lastPollMs, interval=uint32_t(p.intervalMinutes)*60000UL;
