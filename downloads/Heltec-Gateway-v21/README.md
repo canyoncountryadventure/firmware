@@ -29,3 +29,6 @@ Monitor > System Administration > DM polling. Four scheduled slots; first poll a
 
 ## Validation and rollback
 Before approval: verify published BUILD.txt and SHA-256; confirm gateway heartbeat reports heltec-v21-poll and poll_protocol 21. Test one-time POLL from another radio, each station's installed sensors, typed battery, optional AIR, wrong destination, timeout and both HOBOs; verify received packets and actual dashboard records. Confirm saved CV3 schedule survives reboot. No radio flash or OTA approval is implied by publishing. Rollback: [V20 R14 verified-running BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/33f9a6693e23ff903919ba645ccbb11e6a11eb37/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-07-26-r14.bin). Preserve bootloader, partition layout, NVS and Wi-Fi. See [V20 hardware and OTA instructions](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v20).
+
+### South Cottonwood dual-sensor candidate
+The next verified publication adds `POLL CC01 MX2001`, `POLL CC01 WATER`, `POLL CC01 BOTH`, and independent 60-minute rescue watches controlled by `AUTO DM CC01 1HR`. The existing R2 image does not provide MX2001 polling. Do not approve until CI and the published BUILD.txt hash are verified. Older rating and node !65165646 remain archived.
