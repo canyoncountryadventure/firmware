@@ -48,6 +48,7 @@ jobs:
           g++ -std=c++11 -Wall -Wextra -Werror -I. test/test_seeed_v10/test_control.cpp -o /tmp/test_control
           /tmp/test_control
           python3 test/test_seeed_v10/test_integration.py
+          python3 test/test_seeed_v10/test_scheduler.py
 
       - name: Build Seeed XIAO nRF52840 + Wio-SX1262 (Chew can)
         uses: meshtastic/gh-action-firmware@39d0ffe8e0708beb3fb7b66f4c91aa941dc9764e
