@@ -23,14 +23,14 @@ public:
     static constexpr uint32_t DEFAULT_INTERVAL_MS = 60UL * 60UL * 1000UL;
     // One stream per independent data source. MX2001 READ contains BOTH
     // water level and temperature, so it has a single combined watchdog.
-    static constexpr size_t WATCH_COUNT = 17;
+    static constexpr size_t WATCH_COUNT = 18;
     static constexpr uint8_t FALLBACK_RETRIES = 3;
     static constexpr uint32_t REPLY_TIMEOUT_MS = 30000UL;
 
     // A bit per stream; station ON/OFF affects all streams of the same node.
-    // Compact enough for the existing ESP32 Preferences namespace (17 bits; V21 uses a separate 32-bit persisted mask).
+    // Compact enough for the existing ESP32 Preferences namespace (18 bits; V21 uses a separate 32-bit persisted mask).
     bool enabled = false;
-    uint32_t pausedMask = 0x1FFFFU; // actual boot presets applied once in gateway constructor
+    uint32_t pausedMask = 0x3FFFFU; // actual boot presets applied once in gateway constructor
     // The saved interval is both the expected AUTO interval and rescue cadence.
     std::array<uint16_t, WATCH_COUNT> intervalOverridesMinutes = {};
 
@@ -51,7 +51,8 @@ public:
         {1439303287UL, Kind::Water},      // DYP01 / former Castle Valley 2; opt-in only
         {647393146UL,  Kind::Mx2501},    // CV3 pH independently
         {1949224949UL, Kind::Mx2501},    // Pack Creek pH independently
-        {1683604927UL, Kind::Mx2501}     // CV1 pH independently
+        {1683604927UL, Kind::Mx2501},    // CV1 pH independently
+        {1668198402UL, Kind::Mx2001}     // South Cottonwood level + water temperature, appended for NVS compatibility
     }};
 
     static constexpr uint32_t ALL_MASK = (1U << WATCH_COUNT) - 1U;
@@ -118,6 +119,16 @@ public:
             const uint32_t bit = static_cast<uint32_t>(1U << i);
             if (allow) pausedMask &= static_cast<uint32_t>(~bit);
             else pausedMask |= bit;
+        }
+        return found;
+    }
+    bool nodeSettingsMatch(uint32_t node, bool allow, uint16_t minutes) const {
+        bool found = false;
+        for (size_t i = 0; i < watches.size(); ++i) {
+            if (watches[i].node != node) continue;
+            found = true;
+            const bool unpaused = (pausedMask & (1U << i)) == 0;
+            if (unpaused != allow || intervalOverridesMinutes[i] != minutes || (allow && !enabled)) return false;
         }
         return found;
     }
