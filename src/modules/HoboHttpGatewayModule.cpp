@@ -196,14 +196,14 @@ HoboHttpGatewayModule::HoboHttpGatewayModule()
         autoFallback.enabled = saved.getBool("auto_dm_on", false);
         const bool haveV21Mask = saved.isKey("auto_dm_mask21");
         autoFallback.pausedMask = haveV21Mask ? saved.getUInt("auto_dm_mask21", cca_auto_fallback::Policy::ALL_MASK) & cca_auto_fallback::Policy::ALL_MASK
-            : (uint32_t(saved.getUShort("auto_dm_mask", 0xFFFFU)) | (7U<<14)) & cca_auto_fallback::Policy::ALL_MASK;
+            : (uint32_t(saved.getUShort("auto_dm_mask", 0xFFFFU)) | (15U<<14)) & cca_auto_fallback::Policy::ALL_MASK;
         // One compact, version-tolerant blob for per-stream interval values.
         const char *intervalKey = saved.isKey("auto_dm_int21") ? "auto_dm_int21" : "auto_dm_int";
         const size_t savedIntervalsBytes = saved.getBytesLength(intervalKey);
         const size_t currentIntervalsBytes = sizeof(autoFallback.intervalOverridesMinutes);
         const size_t legacyIntervalsBytes = 11 * sizeof(uint16_t);
         const size_t priorIntervalsBytes = 12 * sizeof(uint16_t);
-        if (savedIntervalsBytes == currentIntervalsBytes || savedIntervalsBytes == 14 * sizeof(uint16_t) || savedIntervalsBytes == priorIntervalsBytes || savedIntervalsBytes == legacyIntervalsBytes) {
+        if (savedIntervalsBytes == currentIntervalsBytes || savedIntervalsBytes == 17 * sizeof(uint16_t) || savedIntervalsBytes == 14 * sizeof(uint16_t) || savedIntervalsBytes == priorIntervalsBytes || savedIntervalsBytes == legacyIntervalsBytes) {
             saved.getBytes(intervalKey, autoFallback.intervalOverridesMinutes.data(), savedIntervalsBytes);
             autoFallback.sanitizeIntervals();
         }
@@ -225,6 +225,11 @@ HoboHttpGatewayModule::HoboHttpGatewayModule()
                 if (!(autoFallback.pausedMask & (1U<<src))) autoFallback.pausedMask &= ~(1U<<dst);
             }
             autoFallback.setNodeEnabled(1668198402UL,false); // new DYP: opt in explicitly
+        }
+        if (savedIntervalsBytes != currentIntervalsBytes) {
+            autoFallback.intervalOverridesMinutes[17] = autoFallback.intervalOverridesMinutes[2];
+            if (autoFallback.pausedMask & (1U << 2)) autoFallback.pausedMask |= (1U << 17);
+            else autoFallback.pausedMask &= ~(1U << 17);
         }
         for (uint8_t i = 0; i < CONFIGURED_POLL_PERSISTENT_SLOTS; ++i) {
             char key[18] = {};
@@ -513,6 +518,7 @@ bool HoboHttpGatewayModule::enqueueMX2001(const meshtastic_MeshPacket &mp)
     UploadJob job = {};
     job.type = JobType::MX2001;
     fillCommon(job, mp);
+    if (job.from == 1668198402UL) job.cloudOnly = false; // MX2001 accepted by watershed ingest, not DYP-only endpoint
     job.sequence = readLE16(&payload[4]);
     if (n == 21) {
         const uint32_t rawStage = static_cast<uint32_t>(payload[6]) |
@@ -646,7 +652,7 @@ bool HoboHttpGatewayModule::enqueueWaterDistance(const meshtastic_MeshPacket &mp
                  static_cast<unsigned long>(job.from));
         return false;
     }
-    if (job.stageCalibrated)
+    if (job.stageCalibrated || (job.from == 1668198402UL && job.distanceValid))
         noteAutomaticSensor(job.from, cca_auto_fallback::Kind::Water);
     LOG_INFO("CCA clean gateway: queued water-distance from 0x%08lx stage_valid=%s",
              static_cast<unsigned long>(job.from), job.stageCalibrated ? "YES" : "NO");
@@ -1360,8 +1366,7 @@ int32_t HoboHttpGatewayModule::runOnce()
         bool changed = false;
         for (size_t i = 0; i < n; ++i) {
             if (!autoFallback.isKnownNode(values[i].node)) continue;
-            if (autoFallback.nodeEnabled(values[i].node) == values[i].enabled &&
-                autoFallback.nodeIntervalMinutes(values[i].node) == values[i].minutes) continue;
+            if (autoFallback.nodeSettingsMatch(values[i].node, values[i].enabled, values[i].minutes)) continue;
             autoFallback.setNodeIntervalMinutes(values[i].node, values[i].minutes);
             autoFallback.setNodeEnabled(values[i].node, values[i].enabled);
             if (values[i].enabled) {
@@ -1370,7 +1375,7 @@ int32_t HoboHttpGatewayModule::runOnce()
             } else missingAutoRescue.cancelNode(values[i].node, autoFallback);
             changed = true;
         }
-        if (changed) persistCc01Settings();
+        if (changed) { persistCc01Settings(); CcaCloudRemote::requestHealth(); }
         lastRemoteDmRevision = remoteRevision;
     }
     // Rescue each overdue sensor independently; captured replies queue offline.
