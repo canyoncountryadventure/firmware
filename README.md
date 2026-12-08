@@ -18,6 +18,10 @@ If replacing an MX2001 with an MX2501 on a previously locked radio, send `UNLOCK
 
 The actual callback admission prefix is compiled and tested against mocked BLE hardware for four distinct MACs, mismatches, unlocked discovery, expired attempts and stale handles. Hardware testing remains required. The download filenames stay the same; the corrected manifest must contain `MAC_CALLBACK_FIX=R2` and match the latest correction commit. Do not flash an older package lacking this marker.
 
+## Selecting the correct RAK image
+
+For two assigned loggers (MX2001 and MX2501), use the [dual-HOBO V11 corrected reference](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v11) or [V12 with persistent WATER OFF](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v12), subject to their documented physical acceptance limits. Safe V7 R2 remains the **single-logger** HOBO-only application; it has no ultrasonic or dual-slot command support. Check `VERSION`, `LOGGER`, `READ`, `AUTO STATUS`, `WATCHDOG` and `DIAG` before field use. Do not infer a second logger works from a successful single read.
+
 ## Supported loggers
 
 | Model | Manual READ | Automatic report on new logger record |
