@@ -748,115 +748,63 @@ bool HoboHttpGatewayModule::queuePhDm(const meshtastic_MeshPacket &mp,const char
 }
 void HoboHttpGatewayModule::handleConfiguredPollReply(const meshtastic_MeshPacket &mp)
 {
-    if (!isConfiguredPollReply(getFrom(&mp))) return;
+    if(!nodeDB||mp.to!=nodeDB->getNodeNum()||(mp.channel!=0&&mp.channel!=CC01_LONGFAST_CHANNEL)||
+       !isConfiguredPollReply(getFrom(&mp)))return;
     ++configuredPollReplies;
-    const size_t n = mp.decoded.payload.size;
-    if (!n || n >= 240) { ++configuredPollRejected; return; }
-    char reply[241] = {};
-    memcpy(reply, mp.decoded.payload.bytes, n);
-    ConfiguredPoll &poll = configuredPolls[configuredPollActive];
-    if (!poll.attempts) return; // Retain R12 acceptance of delayed same-target replies while the slot is active.
-    String normalized(reply); normalized.toUpperCase();
-    if (normalized.indexOf("HOBO UNAVAILABLE") >= 0) {
-        // The station was unreachable. Log locally; never wake Neon to report a failed DM.
-        ++configuredPollRejected;
-        // A failed sensor does not cancel other requested sensors.
-        poll.result=3;
-        poll.finishedMask|=poll.phase==ConfiguredPollPhase::Water?2:poll.phase==ConfiguredPollPhase::Ph?4:1;
-        const uint8_t remaining=cca_v14_schedule::mask(static_cast<uint8_t>(poll.mode)) & ~poll.finishedMask;
-        poll.phase=(remaining&2)?ConfiguredPollPhase::Water:(remaining&1)?ConfiguredPollPhase::Read:(remaining&4)?ConfiguredPollPhase::Ph:ConfiguredPollPhase::Done;
-        poll.attempts=0;
-        return;
-    }
-    if (normalized.startsWith("READ FAILED:")) {
-        // Preserve the retry timer and wait for the bounded re-request.
-        return;
-    }
-
+    const size_t n=mp.decoded.payload.size;
+    if(!n||n>=240){++configuredPollRejected;return;}
+    char reply[241]={};memcpy(reply,mp.decoded.payload.bytes,n);
+    auto &poll=configuredPolls[configuredPollActive];
+    if(!poll.attempts)return;
+    // Uncorrelated "HOBO unavailable" / "READ failed" can be a late reply to a
+    // previous phase. Never let it advance or cancel a different sensor.
+    // The bounded phase timeout/retry reports missing data.
     cca_cc01_dm::WaterReading water;
     cca_cc01_dm::HoboReading hobo;
-    cca_cc01_dm::HoboTemperatureReading hoboTemp;
-    UploadJob job = {};
-    const ConfiguredPollPhase originalPhase = poll.phase;
-    const bool cv1Mx2001Rescue = poll.node == CASTLE_VALLEY1_POLL_NODE && configuredPollActive == AUTO_FALLBACK_POLL_SLOT;
-    if (poll.phase==ConfiguredPollPhase::Ph ||
-        (!cv1Mx2001Rescue && poll.phase==ConfiguredPollPhase::Read && poll.mode==ConfiguredPollMode::Read && strncmp(reply,"MX2501\n",7)==0)) {
-        if (!queuePhDm(mp,reply)) { ++configuredPollRejected; return; }
-        const uint8_t bit=poll.phase==ConfiguredPollPhase::Ph?4:1;
-        poll.successMask|=bit;poll.finishedMask|=bit;
-        const uint8_t remaining=cca_v14_schedule::mask(static_cast<uint8_t>(poll.mode)) & ~poll.finishedMask;
-        poll.phase=(remaining&2)?ConfiguredPollPhase::Water:(remaining&1)?ConfiguredPollPhase::Read:(remaining&4)?ConfiguredPollPhase::Ph:ConfiguredPollPhase::Done;
-        poll.attempts=0;
-        poll.lastReplyMs=millis();poll.hasReply=true;
-        poll.result=(poll.phase==ConfiguredPollPhase::Done && poll.successMask!=cca_v14_schedule::mask(static_cast<uint8_t>(poll.mode)))?3:2;
-        ++configuredPollParsed;++configuredPollQueued;setIntervalFromNow(0);return;
+    cca_cc01_dm::HoboTemperatureReading temp;
+    cca_cc01_dm::AirReading air;
+    UploadJob job={};fillCommon(job,mp);job.dmPollResult=true;
+    char result[80]={};
+    if(poll.phase==ConfiguredPollPhase::Ph) {
+        cca_ph1::Reading ph={};
+        if(!cca_cc01_dm::parsePhRead(reply,ph)||!queuePhDm(mp,reply)){++configuredPollRejected;return;}
+        snprintf(result,sizeof(result),"pH %.2f, pH probe %.1f F",double(ph.ph),double(ph.temperatureC*1.8f+32));
+        appendPollSummary(poll,result);++configuredPollParsed;++configuredPollQueued;finishPollPhase(poll,true);return;
     }
-    const bool dyp = getFrom(&mp) == CASTLE_VALLEY2_POLL_NODE;
-    if (poll.phase == ConfiguredPollPhase::Water && (dyp ? cca_cc01_dm::parseRawDypRead(reply, water) : cca_cc01_dm::parseWaterRead(reply, water))) {
-        job.type = JobType::WATER_DISTANCE;
-        fillCommon(job, mp);
-        job.dmPollResult = true;
-        job.distanceValid = true;
-        if(dyp) job.cloudOnly = true; // Castle Valley 2 remains in monitor D1.
-        job.stageCalibrated = !dyp;
-        job.distanceSensorType = dyp ? 6 : getFrom(&mp) == CC01_POLL_NODE ? 5 :
-            getFrom(&mp) == PACK_CREEK_POLL_NODE ? 3 : 0;
-        job.distanceMm = water.distanceMm;
-        job.stageMm = static_cast<int32_t>(lroundf(water.stageFeet * 304.8f));
-        // Advance only after successful queue admission.
-    } else if (poll.phase == ConfiguredPollPhase::Read && cca_cc01_dm::parseHoboRead(reply, hobo)) {
-        // A temperature-only station can carry an MX2001 despite having no
-        // groundwater stage configured on its station dashboard. Preserve
-        // its rescue temperature as environmental telemetry in that case.
-        bool temperatureOnly = false;
-        {
-            for (const auto &watch : autoFallback.watches) {
-                if (watch.node == getFrom(&mp) && watch.kind == cca_auto_fallback::Kind::Temperature) {
-                    temperatureOnly = true;
-                    break;
-                }
-            }
-        }
-        // CV3's MX2001 mode carries water level as well as temperature.
-        // Other temperature-only relays keep their established environmental route.
-        job.type = temperatureOnly && getFrom(&mp) != CASTLE_VALLEY3_POLL_NODE ? JobType::ENVIRONMENT : JobType::MX2001;
-        fillCommon(job, mp);
-        job.dmPollResult = true;
-        job.waterLevelFt = hobo.levelFeet;
-        job.temperatureF = hobo.temperatureF;
-        job.temperatureC = (hobo.temperatureF - 32.0f) * (5.0f / 9.0f);
-        job.bleRssi = static_cast<int8_t>(hobo.bleRssi);
-        snprintf(job.loggerMac, sizeof(job.loggerMac), "%s", hobo.mac);
-        snprintf(job.loggerModel, sizeof(job.loggerModel), "MX2001");
-    } else if (poll.phase == ConfiguredPollPhase::Read && static_cast<uint8_t>(poll.mode)<3 && cca_cc01_dm::parseHoboTemperatureRead(reply, hoboTemp)) {
-        job.type = JobType::ENVIRONMENT;
-        fillCommon(job, mp);
-        job.dmPollResult = true;
-        job.temperatureC = (hoboTemp.temperatureF - 32.0f) * (5.0f / 9.0f);
-    } else {
-        ++configuredPollRejected;
-        LOG_WARN("CCA configured poll reply rejected: node=0x%08lx bytes=%u",
-                 static_cast<unsigned long>(getFrom(&mp)), static_cast<unsigned>(n));
-        return;
-    }
-    if (!(job.cloudOnly ? cloudQueue : uploadQueue).enqueue(job, 0)) {
-        ++cc01QueueFull;
-        return;
-    }
-    const bool wasWater=originalPhase==ConfiguredPollPhase::Water;
-    poll.successMask|=wasWater?2:1;
-    poll.finishedMask|=wasWater?2:1;
-    const uint8_t remaining=cca_v14_schedule::mask(static_cast<uint8_t>(poll.mode)) & ~poll.finishedMask;
-        poll.phase=(remaining&2)?ConfiguredPollPhase::Water:(remaining&1)?ConfiguredPollPhase::Read:(remaining&4)?ConfiguredPollPhase::Ph:ConfiguredPollPhase::Done;
-        poll.attempts=0;
-    poll.lastReplyMs=millis();poll.hasReply=true;
-    poll.result=(poll.phase==ConfiguredPollPhase::Done &&
-        (poll.successMask&cca_v14_schedule::mask(static_cast<uint8_t>(poll.mode)))!=cca_v14_schedule::mask(static_cast<uint8_t>(poll.mode)))?3:2;
-    recordRecentDm(poll.node,wasWater,poll.lastReplyMs);
-    if (configuredPollActive == AUTO_FALLBACK_POLL_SLOT) ++autoFallbackReplies;
-    ++configuredPollParsed;
-    ++configuredPollQueued;
-    setIntervalFromNow(0);
+    if(poll.phase==ConfiguredPollPhase::Water) {
+        const bool calibrated=cca_cc01_dm::parseWaterRead(reply,water);
+        const bool dyp=rawDyp(poll.node);
+        if(!calibrated&&!(dyp&&cca_cc01_dm::parseRawDypRead(reply,water))){++configuredPollRejected;return;}
+        job.type=JobType::WATER_DISTANCE;job.distanceValid=true;job.stageCalibrated=calibrated;
+        job.distanceSensorType=dyp?6:poll.node==PACK_CREEK_POLL_NODE?3:5;
+        if(dyp)job.cloudOnly=true;
+        job.distanceMm=water.distanceMm;
+        if(calibrated) {
+            job.stageMm=static_cast<int32_t>(lroundf(water.stageFeet*304.8f));
+            snprintf(result,sizeof(result),"Ultrasonic stage %.2f ft; distance %lu mm",double(water.stageFeet),(unsigned long)water.distanceMm);
+        } else snprintf(result,sizeof(result),"Raw distance %lu mm (not calibrated)",(unsigned long)water.distanceMm);
+    } else if(poll.phase==ConfiguredPollPhase::Read&&cca_cc01_dm::parseHoboRead(reply,hobo)) {
+        bool temperatureOnly=false;
+        for(const auto &watch:autoFallback.watches)
+            if(watch.node==poll.node&&watch.kind==cca_auto_fallback::Kind::Temperature){temperatureOnly=true;break;}
+        job.type=temperatureOnly?JobType::ENVIRONMENT:JobType::MX2001;
+        job.waterLevelFt=hobo.levelFeet;job.temperatureF=hobo.temperatureF;
+        job.temperatureC=(hobo.temperatureF-32.0f)*(5.0f/9.0f);job.bleRssi=static_cast<int8_t>(hobo.bleRssi);
+        snprintf(job.loggerMac,sizeof(job.loggerMac),"%s",hobo.mac);
+        snprintf(job.loggerModel,sizeof(job.loggerModel),"MX2001");
+        if(temperatureOnly)snprintf(result,sizeof(result),"Logger temp %.1f F",double(hobo.temperatureF));
+        else snprintf(result,sizeof(result),"Stage %.2f ft; water temp %.1f F",double(hobo.levelFeet),double(hobo.temperatureF));
+    } else if(poll.phase==ConfiguredPollPhase::Read&&static_cast<uint8_t>(poll.mode)<3&&
+              !dualLevel(poll.node)&&poll.node!=MATHESON_POLL_NODE&&cca_cc01_dm::parseHoboTemperatureRead(reply,temp)) {
+        job.type=JobType::ENVIRONMENT;job.temperatureC=(temp.temperatureF-32.0f)*(5.0f/9.0f);
+        snprintf(result,sizeof(result),"Logger temp %.1f F",double(temp.temperatureF));
+    } else if(poll.phase==ConfiguredPollPhase::Air&&cca_cc01_dm::parseAirRead(reply,air)) {
+        job.type=JobType::ENVIRONMENT;job.temperatureC=air.c;job.hasEnvironmentHumidity=true;job.environmentHumidity=air.rh;
+        snprintf(result,sizeof(result),"Air %.1f F; RH %.1f%%",double(air.c*1.8f+32),double(air.rh));
+    } else {++configuredPollRejected;return;}
+    if(!(job.cloudOnly?cloudQueue:uploadQueue).enqueue(job,0)){++cc01QueueFull;return;}
+    appendPollSummary(poll,result);++configuredPollParsed;++configuredPollQueued;
+    finishPollPhase(poll,true);
 }
 
 void HoboHttpGatewayModule::handleManualSensorReply(const meshtastic_MeshPacket &mp)
@@ -865,7 +813,7 @@ void HoboHttpGatewayModule::handleManualSensorReply(const meshtastic_MeshPacket 
     // therefore have no active poll slot. Admit only known monitored sources,
     // exact addressed-to-gateway DMs, and valid sensor-response formats.
     if (!nodeDB || mp.to != nodeDB->getNodeNum() ||
-        !(mp.pki_encrypted ? mp.channel == 0 : mp.channel == CC01_LONGFAST_CHANNEL))
+        !(mp.channel == 0 || mp.channel == CC01_LONGFAST_CHANNEL))
         return;
     const uint32_t source = getFrom(&mp);
     bool hasLevel = false, hasWater = false, temperatureOnly = false;
@@ -900,11 +848,11 @@ void HoboHttpGatewayModule::handleManualSensorReply(const meshtastic_MeshPacket 
         job.bleRssi = static_cast<int8_t>(hobo.bleRssi);
         snprintf(job.loggerMac, sizeof(job.loggerMac), "%s", hobo.mac);
         snprintf(job.loggerModel, sizeof(job.loggerModel), "MX2001");
-    } else if (hasWater && cca_cc01_dm::parseWaterRead(reply, water)) {
+    } else if (hasWater && (cca_cc01_dm::parseWaterRead(reply, water) || (rawDyp(source)&&cca_cc01_dm::parseRawDypRead(reply,water)))) {
         job.type = JobType::WATER_DISTANCE;
         job.distanceValid = true;
-        job.stageCalibrated = true;
-        job.distanceSensorType = source == CC01_POLL_NODE ? 5 :
+        job.stageCalibrated = cca_cc01_dm::parseWaterRead(reply,water);
+        job.distanceSensorType = rawDyp(source)?6:source == CC01_POLL_NODE ? 5 :
                                  source == PACK_CREEK_POLL_NODE ? 3 : 0;
         job.distanceMm = water.distanceMm;
         job.stageMm = static_cast<int32_t>(lroundf(water.stageFeet * 304.8f));
@@ -919,7 +867,8 @@ void HoboHttpGatewayModule::handleManualSensorReply(const meshtastic_MeshPacket 
     }
     fillCommon(job, mp); // Original remote node and packet ID for dedupe.
     job.dmPollResult = true; // Label as heltec_dm; never refresh AUTO clock.
-    if (!uploadQueue.enqueue(job, 0)) { ++cc01QueueFull; return; }
+    if(rawDyp(source))job.cloudOnly=true;
+    if (!(job.cloudOnly?cloudQueue:uploadQueue).enqueue(job, 0)) { ++cc01QueueFull; return; }
     ++manualDmQueued;
     setIntervalFromNow(0);
 }
@@ -957,7 +906,7 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
     if(handleAirQualityDm(text,sender,mp.channel))return;
 #endif
     if(text=="HELP") {
-        sendGatewayReply(sender,mp.channel,"V20: DIAG, STATUS, SYNC; AUTO DM <station> <interval|OFF>; DM STATUS <station>; POLL <station> [READ|TEMP|WATER|BOTH|MX2001|MX2501|HOBO|ALL]; SCHED STATUS");
+        sendGatewayReply(sender,mp.channel,"V21: POLL <station> STAGE|PH|WATER_TEMP|WATER|TEMP|HOBO|BATTERY|AIR; SCHED STATUS; AUTO DM <station> <interval|OFF>; DM STATUS <station>; AQ READ");
         return;
     }
     if(text=="DIAG"||text=="CRASHLOG"||text.startsWith("DIAG ")||text.startsWith("CRASHLOG ")) {
@@ -989,7 +938,7 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
     if(text.startsWith("SCHED ")) {
         String request=text.substring(6);request.trim();
         const int sp=request.indexOf(' ');
-        if(sp!=1||request[0]<'1'||request[0]>'4') {sendGatewayReply(sender,mp.channel,"SCHED <1-4> <station> <interval> READ|WATER|BOTH|MX2001|MX2501|HOBO|ALL, or OFF");return;}
+        if(sp!=1||request[0]<'1'||request[0]>'4') {sendGatewayReply(sender,mp.channel,"SCHED <1-4> <station> <interval> READ|WATER|MX2001|PH|HOBO|ALL|BATTERY|AIR, or OFF");return;}
         const uint8_t slot=uint8_t(request[0]-'1');request=request.substring(2);request.trim();
         cca_v14_schedule::Slot value;
         if(request!="OFF") {
@@ -1004,10 +953,11 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
             else if(interval=="12HR"||interval=="12H"||interval=="720MIN")mins=720;
             else if(interval=="24HR"||interval=="24H"||interval=="1440MIN")mins=1440;
             const uint32_t node=pollNodeForName(request);
-            if(!node||!mins||(mode!="READ"&&mode!="TEMP"&&mode!="MXTEMP"&&mode!="WATER"&&mode!="BOTH"&&mode!="MX2001"&&mode!="MX2501"&&mode!="HOBO"&&mode!="ALL")) {
-                sendGatewayReply(sender,mp.channel,"Invalid station, interval or mode. Try SCHED 1 MILL 3HR READ.");return;
+            const int parsed=modeForToken(node,mode);
+            if(!node||node==CC01_POLL_NODE||!mins||parsed<0||!cca_v14_schedule::valid(cca_v14_schedule::Slot{node,mins,static_cast<uint8_t>(parsed),0})) {
+                sendGatewayReply(sender,mp.channel,"Unsupported station, interval or sensor. Example: SCHED 1 CV3 1HR HOBO");return;
             }
-            value={node,mins,static_cast<uint8_t>(mode=="READ"||mode=="TEMP"||mode=="MXTEMP"?0:mode=="WATER"?1:mode=="BOTH"?2:mode=="MX2001"?3:mode=="MX2501"?4:mode=="HOBO"?5:6),0};
+            value={node,mins,static_cast<uint8_t>(parsed),0};
         }
         const bool ok=queueScheduleEdit(slot,value);
         sendGatewayReply(sender,mp.channel,ok?"SCHED change queued; applies when active radio job finishes. See SCHED STATUS.":"SCHED rejected: busy, unsupported mode or duplicate sensor.");
@@ -1108,41 +1058,35 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
 
     // One-time manual test remains available. No recurring POLL schedules.
     if (text.startsWith("POLL ")) {
-        String target = text.substring(5);
-        target.trim();
-        ConfiguredPollMode mode = ConfiguredPollMode::Read;
-        String last = popPollToken(target);
-        if (last == "ALL" && target.endsWith(" READ")) {
-            // Match the station's familiar READ ALL spelling for both HOBOs.
-            // Plain ALL keeps its existing all-sensors meaning.
-            target.remove(target.length() - 5);
-            mode = ConfiguredPollMode::AllHobo;
-        } else if (last == "WATER" || last == "READ" || last == "TEMP" || last == "MXTEMP" || last == "BOTH" || last == "MX2001" || last == "MX2501" || last == "HOBO" || last == "ALL") {
-            mode = last == "WATER" ? ConfiguredPollMode::Water :
-                   last == "BOTH" ? ConfiguredPollMode::Both : last == "MX2001" ? ConfiguredPollMode::Mx2001 :
-                   last == "MX2501" ? ConfiguredPollMode::Mx2501 : last == "HOBO" ? ConfiguredPollMode::AllHobo :
-                   last == "ALL" ? ConfiguredPollMode::AllSensors : ConfiguredPollMode::Read;
-        } else {
-            target = text.substring(5);
-            target.trim();
+        String target=text.substring(5);target.trim();
+        String mode="READ";
+        // Longest known suffix first. A full station name may contain spaces.
+        const char *suffixes[]={"READ ALL","READ MX2001","READ MX2501","WATER TEMP","AIR TEMP","AIR READ","WATER READ",
+            "WATER_TEMP","AIR_TEMP","ULTRASONIC","DISTANCE","MX2001","MX2501","BATTERY","DEVICE","BATT","STAGE","LEVEL","FLOW","PH","HOBO","BOTH","ALL","TEMP","MXTEMP","WATER","AIR","READ"};
+        for(const char *s:suffixes) {
+            const String suffix=String(" ")+s;
+            if(target.endsWith(suffix)) {target.remove(target.length()-suffix.length());target.trim();mode=s;break;}
         }
-        const uint32_t node = pollNodeForName(target);
-        if (!node || !autoFallback.isKnownNode(node) ||
-            !cca_v14_schedule::valid(cca_v14_schedule::Slot{node,60,static_cast<uint8_t>(mode),0})) {
-            sendGatewayReply(sender, mp.channel, "Use POLL <station> [READ|TEMP|WATER|BOTH|MX2001|MX2501|HOBO|ALL]");
+        if(mode=="READ MX2001")mode="MX2001";
+        else if(mode=="READ MX2501")mode="MX2501";
+        else if(mode=="WATER READ")mode="WATER";
+        const uint32_t node=pollNodeForName(target);
+        const int parsed=modeForToken(node,mode);
+        if(!node||node==CC01_POLL_NODE||parsed<0||
+           !cca_v14_schedule::valid(cca_v14_schedule::Slot{node,60,static_cast<uint8_t>(parsed),0})) {
+            sendGatewayReply(sender,mp.channel,"Unsupported station/sensor. Use POLL <station> STAGE|PH|WATER_TEMP|WATER|TEMP|HOBO|BATTERY|AIR. See Monitor polling guide.");
             return;
         }
-        ConfiguredPoll &manual = configuredPolls[CONFIGURED_POLL_PERSISTENT_SLOTS];
-        if (manual.node || configuredPollActive == CONFIGURED_POLL_PERSISTENT_SLOTS) {
-            sendGatewayReply(sender, mp.channel, "Manual poll busy; retry when current request finishes.");
-            return;
+        ConfiguredPoll &manual=configuredPolls[CONFIGURED_POLL_PERSISTENT_SLOTS];
+        if(manual.node||configuredPollActive==CONFIGURED_POLL_PERSISTENT_SLOTS) {
+            sendGatewayReply(sender,mp.channel,"Manual poll busy; retry when current request finishes.");return;
         }
-        manual = ConfiguredPoll{};
-        manual.node = node;
-        manual.mode = mode;
-        manual.oneShot = true;
-        sendGatewayReply(sender, mp.channel, "One-time manual sensor read queued. Check the station dashboard for results.");
-        return;
+        manual=ConfiguredPoll{};manual.node=node;manual.mode=static_cast<ConfiguredPollMode>(parsed);
+        manual.oneShot=true;manual.requester=sender;manual.requesterChannel=mp.channel;
+        sendGatewayReply(sender,mp.channel,mode=="FLOW"?
+            "Stage poll queued; flow is calculated from the station rating curve in Monitor, not measured by radio.":
+            "One-time manual sensor read queued. Results will return here and be queued for the dashboard.");
+        setIntervalFromNow(0);return;
     }
     sendCc01Text(sender, "Use AUTO DM <station> 15MIN|30MIN|1HR|24HR|OFF, AUTO DM STATUS");
 }
