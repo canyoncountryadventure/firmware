@@ -194,6 +194,7 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
         uint8_t attempts = 0;
         ConfiguredPollMode mode = ConfiguredPollMode::Read;
         ConfiguredPollPhase phase = ConfiguredPollPhase::Idle;
+        bool phaseSent = false;
         bool started = false;
         bool oneShot = false;
     };
