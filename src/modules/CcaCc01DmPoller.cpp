@@ -1047,7 +1047,12 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
         target.trim();
         ConfiguredPollMode mode = ConfiguredPollMode::Read;
         String last = popPollToken(target);
-        if (last == "WATER" || last == "READ" || last == "TEMP" || last == "MXTEMP" || last == "BOTH" || last == "MX2001" || last == "MX2501" || last == "HOBO" || last == "ALL") {
+        if (last == "ALL" && target.endsWith(" READ")) {
+            // Match the station's familiar READ ALL spelling for both HOBOs.
+            // Plain ALL keeps its existing all-sensors meaning.
+            target.remove(target.length() - 5);
+            mode = ConfiguredPollMode::AllHobo;
+        } else if (last == "WATER" || last == "READ" || last == "TEMP" || last == "MXTEMP" || last == "BOTH" || last == "MX2001" || last == "MX2501" || last == "HOBO" || last == "ALL") {
             mode = last == "WATER" ? ConfiguredPollMode::Water :
                    last == "BOTH" ? ConfiguredPollMode::Both : last == "MX2001" ? ConfiguredPollMode::Mx2001 :
                    last == "MX2501" ? ConfiguredPollMode::Mx2501 : last == "HOBO" ? ConfiguredPollMode::AllHobo :
@@ -1059,19 +1064,19 @@ void HoboHttpGatewayModule::handleCc01ControlDm(const meshtastic_MeshPacket &mp)
         const uint32_t node = pollNodeForName(target);
         if (!node || !autoFallback.isKnownNode(node) ||
             !cca_v14_schedule::valid(cca_v14_schedule::Slot{node,60,static_cast<uint8_t>(mode),0})) {
-            sendCc01Text(sender, "Use POLL <station> [READ|TEMP|WATER|BOTH|MX2001|MX2501|HOBO|ALL]");
+            sendGatewayReply(sender, mp.channel, "Use POLL <station> [READ|TEMP|WATER|BOTH|MX2001|MX2501|HOBO|ALL]");
             return;
         }
         ConfiguredPoll &manual = configuredPolls[CONFIGURED_POLL_PERSISTENT_SLOTS];
         if (manual.node || configuredPollActive == CONFIGURED_POLL_PERSISTENT_SLOTS) {
-            sendCc01Text(sender, "Manual poll busy; retry when current request finishes.");
+            sendGatewayReply(sender, mp.channel, "Manual poll busy; retry when current request finishes.");
             return;
         }
         manual = ConfiguredPoll{};
         manual.node = node;
         manual.mode = mode;
         manual.oneShot = true;
-        sendCc01Text(sender, "One-time manual sensor read queued.");
+        sendGatewayReply(sender, mp.channel, "One-time manual sensor read queued. Check the station dashboard for results.");
         return;
     }
     sendCc01Text(sender, "Use AUTO DM <station> 15MIN|30MIN|1HR|24HR|OFF, AUTO DM STATUS");
