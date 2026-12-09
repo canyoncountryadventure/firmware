@@ -1,4 +1,5 @@
 #include "HoboHttpGatewayModule.h"
+#include "CcaV21PollCommands.h"
 #include "CcaCc01DmParser.h"
 #include "CcaGatewayRebootDm.h"
 #include "CcaCloudRemote.h"
@@ -569,7 +570,8 @@ void HoboHttpGatewayModule::pollConfiguredStations()
     const char *command=poll.phase==ConfiguredPollPhase::Water?"WATER READ":
         poll.phase==ConfiguredPollPhase::Ph?"READ MX2501":
         poll.phase==ConfiguredPollPhase::Air?"AIR READ":
-        (static_cast<uint8_t>(poll.mode)>=3||dualLevel(poll.node))?"READ MX2001":"READ";
+        cca_v21_commands::primaryRead(poll.node,poll.attempts);
+    LOG_INFO("CCA V21 poll node=0x%08lx mode=%u phase=%u attempt=%u command=%s", static_cast<unsigned long>(poll.node), static_cast<unsigned>(poll.mode), static_cast<unsigned>(poll.phase), static_cast<unsigned>(poll.attempts)+1U, poll.phase==ConfiguredPollPhase::Battery?"DEVICE_METRICS":command);
     const bool sent=poll.phase==ConfiguredPollPhase::Battery?sendBatteryRequest(poll):sendCc01Text(poll.node,command);
     ++poll.attempts;poll.requestMs=now;poll.result=1;
     if(sent) {poll.phaseSent=true;cc01LastDmSendMs=now;cc01HasDmSent=true;}

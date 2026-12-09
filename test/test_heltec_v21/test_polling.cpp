@@ -3,7 +3,20 @@
 #include "src/modules/MissedTransmissionRescue.h"
 #include <cassert>
 #include <cmath>
+#include <cstring>
+#include <initializer_list>
+#include "src/modules/CcaV21PollCommands.h"
 int main(){
+ using cca_v21_commands::primaryRead;
+ for(unsigned attempt=0;attempt<3;++attempt){
+   assert(std::strcmp(primaryRead(1668198402,attempt),"READ")==0);
+   assert(std::strcmp(primaryRead(2004386937,attempt),"READ")==0);
+   for(uint32_t node : {2425602407UL,3044869407UL,1577197109UL,2650172798UL,4241345683UL})
+     assert(std::strcmp(primaryRead(node,attempt),"READ")==0);
+   for(uint32_t node : {1949224949UL,1252758033UL,1683604927UL,647393146UL})
+     assert(std::strcmp(primaryRead(node,attempt),attempt==1?"READ":"READ MX2001")==0);
+ }
+
  using namespace cca_v14_schedule;
  assert(valid(Slot{647393146,60,5}));
  assert(valid(Slot{647393146,60,7}));
