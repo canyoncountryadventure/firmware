@@ -2,7 +2,7 @@
 Heltec WiFi LoRa 32 V4 OLED (ESP32-S3, PlatformIO heltec-v4). Based on V20 R17 source; physical gateway remains V20 R14 until explicitly upgraded. V21 is a candidate; compile/host-test publication is not field acceptance.
 
 <!-- V21_RELEASE_LINKS_START -->
-[Download V21 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v21/downloads/Heltec-Gateway-v21/Heltec-Gateway-v21-12-08-26-r11.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v21/downloads/Heltec-Gateway-v21/Heltec-Gateway-v21-12-08-26-r11.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v21/downloads/Heltec-Gateway-v21/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/48171319931)
+[Download V21 application BIN](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v21/downloads/Heltec-Gateway-v21/Heltec-Gateway-v21-12-08-26-r12.bin) · [Companion ZIP](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v21/downloads/Heltec-Gateway-v21/Heltec-Gateway-v21-12-08-26-r12.zip) · [BUILD.txt (SHA-256 and exact source)](https://github.com/canyoncountryadventure/firmware/raw/refs/heads/Heltec-Gateway-v21/downloads/Heltec-Gateway-v21/BUILD.txt) · [CI run](https://github.com/canyoncountryadventure/firmware/actions/runs/48194861693)
 <!-- V21_RELEASE_LINKS_END -->
 
 
