@@ -18,7 +18,16 @@
 
 ## Firmware downloads
 
-Use the V12.1 artifact from a successful [RAK V12 build](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_rak_water_v12.yml?query=branch%3ARAK-Water-Distance-HOBO-v12). Each build names its USB UF2 and Nordic DFU ZIP with the build date and source commit. The archive includes a SHA-256 manifest. Verify the V12.1 label and source before using it. The December 6 V12 packages predate this repair.
+The [RAK build and package checks](https://github.com/canyoncountryadventure/firmware/actions/runs/48439731765) passed for source `6f1f99474649011d736d5375ea4fc26a108ff964`. These application-only files were published December 9, 2026. Both contain the same verified application.
+
+| Install method | Dated firmware |
+| --- | --- |
+| USB bootloader | [field-rak-water-hobo-v12-12-09-26-6f1f994-unified.uf2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/a33d2e96eea644c3baae982f319bc7ea1b34d192/downloads/RAK-HOBO-v12/field-rak-water-hobo-v12-12-09-26-6f1f994-unified.uf2) |
+| Nordic BLE DFU | [field-rak-water-hobo-v12-12-09-26-6f1f994-unified-OTA.zip](https://raw.githubusercontent.com/canyoncountryadventure/firmware/a33d2e96eea644c3baae982f319bc7ea1b34d192/downloads/RAK-HOBO-v12/field-rak-water-hobo-v12-12-09-26-6f1f994-unified-OTA.zip) |
+
+[SHA-256 checksums](https://raw.githubusercontent.com/canyoncountryadventure/firmware/a33d2e96eea644c3baae982f319bc7ea1b34d192/downloads/RAK-HOBO-v12/SHA256SUMS.txt) · [Corrected V11 rollback](README-V11.md)
+
+After flashing, `VERSION` should show **RAK WATER DISTANCE + HOBO V12.1** and source `6f1f994`. The December 6 V12 packages predate this repair.
 
 ## Ultrasonic controls
 
