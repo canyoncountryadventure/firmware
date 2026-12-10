@@ -416,8 +416,8 @@ void DistanceSensorModule::setWaterEnabled(bool enabled, uint32_t requester, uin
     const uint8_t pendingChannel = sampleChannel;
     waterEnabled = enabled;
     sampleJob = SampleJob::NONE;
+    // Keep the UART idle because the nRF52 core can wait forever in end().
     setDistanceSensorPower(false);
-    Serial1.end();
     activeDriver = nullptr;
     activeType = DistanceSensorType::NONE;
     reinitializeSensorPending = enabled;
@@ -622,7 +622,7 @@ void DistanceSensorModule::serviceSample(uint32_t now)
     // This work is quick; the eight-second deadline does not sleep this thread.
     if (static_cast<int32_t>(now - nextSampleMs) < 0) {
         if (activeType == DistanceSensorType::MB7388) {
-            while (Serial1.available() > 0)
+            for (int pending = Serial1.available(); pending > 0; --pending)
                 Serial1.read();
         }
         return;
@@ -1599,8 +1599,6 @@ int32_t DistanceSensorModule::runOnce()
         loadControl();
         if (waterEnabled)
             configureSensor(static_cast<DistanceSensorType>(cfg.sensorType), false);
-        else
-            Serial1.end();
         loadQC();
         now = millis(); // initialization can advance the clock
         const uint32_t intervalMs = cfg.reportIntervalSec * 1000UL;

@@ -61,13 +61,14 @@ struct Scan {bool running=false,startOk=true,resumeOk=true,stopOk=true;unsigned 
  bool stop(){stops++;if(stopOk)running=false;return stopOk;}
  bool resume(){resumes++;return resumeOk;}bool isRunning(){return running;}};
 struct BF {Scan Scanner;bool links[BLE_MAX_CONNECTION]={};bool phones[BLE_MAX_CONNECTION]={};
- std::vector<uint16_t> disconnects;bool connectOk=true;uint8_t addressType=0;
+ std::vector<uint16_t> disconnects;bool connectOk=true,disconnectOk=true;uint8_t addressType=0;
  struct CentralType {BF* bf;unsigned connected(){unsigned n=0;for(bool v:bf->links)n+=v;return n;}
  bool connected(uint16_t h){return h<BLE_MAX_CONNECTION && bf->links[h];}
  bool connect(ble_gap_evt_adv_report_t* r){bf->addressType=r->peer_addr.addr_type;return bf->connectOk;}}Central{this};
  struct PeriphType {BF* bf;unsigned connected(){unsigned n=0;for(bool v:bf->phones)n+=v;return n;}
  bool connected(uint16_t h){return h<BLE_MAX_CONNECTION&&bf->phones[h];}}Periph{this};
- bool disconnect(uint16_t h){disconnects.push_back(h);if(h<BLE_MAX_CONNECTION){phones[h]=false;links[h]=false;}return true;}
+ bool disconnect(uint16_t h){disconnects.push_back(h);if(!disconnectOk)return false;
+  if(h<BLE_MAX_CONNECTION){phones[h]=false;links[h]=false;}return true;}
 } Bluefruit;
 uint32_t cancelResult=NRF_SUCCESS;unsigned cancels=0;
 uint32_t sd_ble_gap_connect_cancel(){cancels++;return cancelResult;}
@@ -109,6 +110,9 @@ methods = "\n".join(
         "bool restartScanner(uint32_t now)",
         "void bleEventCallback(ble_evt_t *event)",
         "void scanCallback(ble_gap_evt_adv_report_t *report)",
+        "void requestLoggerDisconnect(uint16_t handle)",
+        "void finishLoggerDisconnect()",
+        "void serviceBleRecovery()",
         "void triggerBleRecovery(const char *reason)",
         "void connectCallback(uint16_t connHandle)",
         "void disconnectCallback(uint16_t connHandle, uint8_t reason)",
@@ -146,12 +150,13 @@ void reset(){connecting=false;connected=false;setupInProgress=false;recoveryPend
  bleRecoveryCycles=0;scanRestartRequested=false;connectTimedOut=false;scanRetryDueMs=0;
  universalState=UniversalState::IDLE;loggerLockEnabled=false;haveRejectedAddr=false;haveStatusBaseline=false;
  handshakeWakeActive=false;handshakeWakeDeadlineMs=0;handshakeWakeCooldownUntilMs=0;platformHoboAwake=false;
- Bluefruit.Scanner=Scan{};Bluefruit.disconnects.clear();Bluefruit.connectOk=true;
+ Bluefruit.Scanner=Scan{};Bluefruit.disconnects.clear();Bluefruit.connectOk=true;Bluefruit.disconnectOk=true;
  memset(Bluefruit.links,0,sizeof(Bluefruit.links));memset(Bluefruit.phones,0,sizeof(Bluefruit.phones));
  hoboService=Svc{};hoboCharacteristic=Chr{};cancels=0;cancelResult=NRF_SUCCESS;
  memset(candidateAddrRaw,0,6);memset(lockedAddrRaw,0,6);
  secondaryLocked=false;activeSlot=0;dualSwitchPending=false;memset(secondaryAddr,0,6);}
 void beginConnect(){connecting=true;Bluefruit.links[1]=true;connectCallback(1);}
+void deliverDisconnect(uint16_t handle,uint8_t reason){Bluefruit.links[handle]=false;disconnectCallback(handle,reason);}
 int main(){
  reset();assert(requestHandshakeWake(clockMs));assert(handshakeWakeActive&&platformHoboAwake);
  assert(handshakeWakeDeadlineMs==clockMs+HANDSHAKE_AWAKE_BUDGET_MS);
@@ -162,7 +167,7 @@ int main(){
  assert(requestHandshakeWake(clockMs));releaseHandshakeWake(true,clockMs);
  assert(!handshakeWakeActive&&!platformHoboAwake&&handshakeWakeCooldownUntilMs==0);
  haveStatusBaseline=true;connected=true;connectionHandle=1;Bluefruit.links[1]=true;
- disconnectCallback(1,0x13);assert(handshakeWakeActive&&platformHoboAwake);
+ deliverDisconnect(1,0x13);assert(handshakeWakeActive&&platformHoboAwake);
  // Regression: use the selected slot's address at BOTH scanner and connection callback.
  reset();loggerLockEnabled=true;secondaryLocked=true;activeSlot=1;
  lockedAddrRaw[0]=0x11;secondaryAddr[0]=0x22;candidateAddrRaw[0]=0x22;
@@ -184,13 +189,27 @@ int main(){
   beginConnect();assert(!setupInProgress);assert(recoveryPending);assert(universalState==UniversalState::IDLE);
   assert(Bluefruit.disconnects.size()==1);assert(haveRejectedAddr);
   if(stage==0)assert(strstr(lastBleFailure,"rsp=0 gatt=FFFF n=0"));
-  disconnectCallback(1,0x13);assert(!connected&&!recoveryPending);
+  deliverDisconnect(1,0x13);assert(!connected&&!recoveryPending);
   clockMs=scanRetryDueMs;assert(restartScanner(clockMs));assert(Bluefruit.Scanner.starts==1);
  }
  reset();hoboService.drop=true;beginConnect();assert(hoboService.calls==1);assert(!setupInProgress);
- disconnectCallback(1,0x08);assert(!connected);assert(!recoveryPending);
+ deliverDisconnect(1,0x08);assert(!connected);assert(!recoveryPending);
  reset();beginConnect();disconnectCallback(2,0x13);assert(connected&&connectionHandle==1);
- disconnectCallback(1,0x13);assert(!connected);
+ deliverDisconnect(1,0x13);assert(!connected);
+ reset();beginConnect();Bluefruit.phones[5]=true;
+ triggerBleRecovery("operator requested HOBO RESTART");
+ clockMs+=DISCONNECT_RETRY_MS-1;serviceBleRecovery();assert(recoveryPending&&connected);
+ clockMs++;serviceBleRecovery();assert(!recoveryPending&&!connected&&Bluefruit.phones[5]);
+ assert(Bluefruit.disconnects.size()==1);
+ beginConnect();disconnectCallback(1,0x13);
+ assert(connected&&Bluefruit.links[1]); // callback from the old connection arrived after reuse
+ reset();beginConnect();Bluefruit.disconnectOk=false;
+ triggerBleRecovery("operator requested HOBO RESTART");
+ triggerBleRecovery("operator requested HOBO RESTART");
+ assert(recoveryPending&&Bluefruit.disconnects.size()==1);
+ clockMs+=DISCONNECT_RETRY_MS;Bluefruit.disconnectOk=true;
+ serviceBleRecovery();assert(recoveryPending&&Bluefruit.disconnects.size()==2&&!Bluefruit.links[1]);
+ clockMs+=DISCONNECT_RETRY_MS;serviceBleRecovery();assert(!recoveryPending&&!connected);
  reset();connecting=false;Bluefruit.links[1]=true;connectCallback(1);assert(!connected);assert(Bluefruit.disconnects.size()==1);
  reset();connecting=true;triggerBleRecovery("connect timeout");assert(cancels==1&&!connecting);
  assert(scanRetryDueMs==5100);clockMs=scanRetryDueMs;assert(restartScanner(clockMs));

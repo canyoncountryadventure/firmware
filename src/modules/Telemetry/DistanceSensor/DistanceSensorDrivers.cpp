@@ -169,7 +169,7 @@ DistanceReading DFRobotUARTDistanceDriver::read()
 
     // These sensors stream continuously. Discard frames that accumulated while
     // the node was idle so READ/CAL/scheduled WATER samples use a fresh frame.
-    while (Serial1.available() > 0)
+    for (int pending = Serial1.available(); pending > 0; --pending)
         Serial1.read();
 
     // The A02YYUW/A01NYUB family emits 4-byte frames continuously:
@@ -182,7 +182,7 @@ DistanceReading DFRobotUARTDistanceDriver::read()
     bool sawChecksumError = false;
 
     while ((millis() - started) < UART_FRAME_TIMEOUT_MS) {
-        while (Serial1.available() > 0) {
+        for (int pending = Serial1.available(); pending > 0; --pending) {
             const uint8_t b = static_cast<uint8_t>(Serial1.read());
 
             if (index == 0) {
@@ -249,7 +249,7 @@ DistanceReading DYPA08ControlledDistanceDriver::read()
         return makeReading(DistanceReadStatus::NOT_READY);
 
     // Drop any older bytes before starting the new measurement.
-    while (Serial1.available() > 0)
+    for (int pending = Serial1.available(); pending > 0; --pending)
         Serial1.read();
     Serial1.write(static_cast<uint8_t>(0x00));
     Serial1.flush();
@@ -261,7 +261,7 @@ DistanceReading DYPA08ControlledDistanceDriver::read()
     bool sawHeader = false;
     bool sawChecksumError = false;
     while ((millis() - started) < UART_FRAME_TIMEOUT_MS) {
-        while (Serial1.available() > 0) {
+        for (int pending = Serial1.available(); pending > 0; --pending) {
             const uint8_t b = static_cast<uint8_t>(Serial1.read());
             if (index == 0) {
                 if (b != 0xFF)
@@ -310,7 +310,7 @@ DistanceReading MaxBotixMB7388DistanceDriver::read()
 
     // The module drains RX while the sensor warms up. Discard any
     // final partial/stale bytes, then capture the next fresh MB7388 frame.
-    while (Serial1.available() > 0)
+    for (int pending = Serial1.available(); pending > 0; --pending)
         Serial1.read();
 
     const uint32_t started = millis();
@@ -321,7 +321,7 @@ DistanceReading MaxBotixMB7388DistanceDriver::read()
     bool sawMalformedFrame = false;
 
     while ((millis() - started) < 3000UL) {
-        while (Serial1.available() > 0) {
+        for (int pending = Serial1.available(); pending > 0; --pending) {
             const char ch = static_cast<char>(Serial1.read());
 
             if (ch == 'R') {

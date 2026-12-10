@@ -23,13 +23,13 @@ assert all(
 ), "Invalid block numbering"
 minimum = min(b[3] for b in blocks)
 maximum = max(b[3] + b[4] for b in blocks)
-assert minimum == 0x26000 and maximum < 0xF4000, "Not an app-only RAK image"
+assert minimum == 0x26000 and maximum <= 0xED000, "RAK image crosses the application boundary"
 payload = b"".join(
     data[i + 32 : i + 32 + blocks[i // 512][4]] for i in range(0, len(data), 512)
 )
 assert source_sha in payload, "Image does not match source commit"
 for marker in (
-    b"RAK WATER DISTANCE + HOBO V12",
+    b"RAK WATER DISTANCE + HOBO V12.1",
     b"WATER OFF saved",
     b"WATER ON saved",
     b"/prefs/water_control_a.bin",

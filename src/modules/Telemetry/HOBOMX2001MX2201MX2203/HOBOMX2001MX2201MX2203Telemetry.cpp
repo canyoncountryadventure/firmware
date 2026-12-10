@@ -97,6 +97,7 @@ uint8_t consecutiveReadTimeouts = 0;
 uint32_t bootstrapStartedMs = 0;
 uint32_t scanRetryDueMs = 0;
 std::atomic<bool> recoveryPending{false};
+uint32_t lastDisconnectRequestMs = 0;
 std::atomic<bool> scanRestartRequested{false};
 std::atomic<bool> connectTimedOut{false};
 std::atomic<uint16_t> discoveryGattStatus{0xFFFF};
@@ -203,6 +204,7 @@ static constexpr uint32_t SERVICE_SETTLE_MS = 500;
 static constexpr uint32_t SERVICE_RETRY_DELAY_MS = 350;
 static constexpr uint8_t SERVICE_DISCOVERY_ATTEMPTS = 3;
 static constexpr uint32_t SCAN_RETRY_MS = 5000UL;
+static constexpr uint32_t DISCONNECT_RETRY_MS = 2000UL;
 static constexpr uint32_t BOOTSTRAP_TIMEOUT_MS = 30000UL;
 // Battery-mode startup needs enough uninterrupted CPU time for scan, GATT
 // discovery, model verification and the first STATUS response. A failed logger
@@ -386,6 +388,14 @@ bool saveHoboBleMode(bool enabled)
     return written == sizeof(record);
 }
 
+void requestLoggerDisconnect(uint16_t handle)
+{
+    lastDisconnectRequestMs = millis();
+    recoveryPending = true;
+    if (Bluefruit.Central.connected(handle) && !Bluefruit.disconnect(handle))
+        LOG_WARN("HOBO: central disconnect failed; will retry");
+}
+
 void stopHoboCentral()
 {
     releaseHandshakeWake(true, millis());
@@ -398,9 +408,9 @@ void stopHoboCentral()
     scanRetryDueMs = 0;
     recoveryPending = false;
 
-    if (connected && connectionHandle != BLE_CONN_HANDLE_INVALID) {
-        if (!Bluefruit.disconnect(connectionHandle))
-            LOG_WARN("HOBO BLE: central disconnect failed while disabling");
+    const uint16_t handle = connectionHandle;
+    if (connected && handle != BLE_CONN_HANDLE_INVALID) {
+        requestLoggerDisconnect(handle);
     } else if (connecting) {
         const uint32_t status = sd_ble_gap_connect_cancel();
         if (status != NRF_SUCCESS && status != NRF_ERROR_INVALID_STATE)
@@ -1163,17 +1173,12 @@ void connectCallback(uint16_t connHandle)
     LOG_INFO("HOBO universal: BLE command channel ready");
 }
 
-void disconnectCallback(uint16_t connHandle, uint8_t reason)
+void finishLoggerDisconnect()
 {
-    if (connHandle != connectionHandle)
-        return;
     const uint32_t now = millis();
     const bool hadVerifiedHandshake = haveStatusBaseline;
-    recoveryPending = false;
     scanRestartRequested = false;
     scanRetryDueMs = now + TRANSIENT_RETRY_MS;
-
-    LOG_WARN("HOBO universal: disconnected reason=0x%02X", reason);
 
     connected = false;
     connecting = false;
@@ -1213,6 +1218,35 @@ void disconnectCallback(uint16_t connHandle, uint8_t reason)
         scanRetryDueMs = now;
     } else if (hadVerifiedHandshake)
         requestHandshakeWake(now);
+
+    recoveryPending = false;
+}
+
+void disconnectCallback(uint16_t connHandle, uint8_t reason)
+{
+    concurrency::LockGuard guard(&bleLifecycleLock);
+    if (connHandle != connectionHandle || Bluefruit.Central.connected(connHandle))
+        return;
+    LOG_WARN("HOBO universal: disconnected reason=0x%02X", reason);
+    finishLoggerDisconnect();
+}
+
+void serviceBleRecovery()
+{
+    if (!recoveryPending || setupInProgress)
+        return;
+
+    concurrency::LockGuard guard(&bleLifecycleLock);
+    if (!recoveryPending || Throttle::isWithinTimespanMs(lastDisconnectRequestMs, DISCONNECT_RETRY_MS))
+        return;
+
+    const uint16_t handle = connectionHandle;
+    if (handle != BLE_CONN_HANDLE_INVALID && Bluefruit.Central.connected(handle)) {
+        requestLoggerDisconnect(handle);
+    } else {
+        LOG_WARN("HOBO: central link closed without a disconnect callback");
+        finishLoggerDisconnect();
+    }
 }
 
 void triggerBleRecovery(const char *reason)
@@ -1227,9 +1261,10 @@ void triggerBleRecovery(const char *reason)
     if (reason != lastBleFailure)
         snprintf(lastBleFailure, sizeof(lastBleFailure), "%s", reason ? reason : "BLE failure");
     LOG_WARN("HOBO universal: BLE recovery %u: %s", bleRecoveryCycles, lastBleFailure);
-    if (connected && connectionHandle != BLE_CONN_HANDLE_INVALID) {
-        recoveryPending = true;
-        Bluefruit.disconnect(connectionHandle);
+    const uint16_t handle = connectionHandle;
+    if (connected && handle != BLE_CONN_HANDLE_INVALID) {
+        if (!recoveryPending)
+            requestLoggerDisconnect(handle);
     } else if (connecting) {
         const uint32_t status = sd_ble_gap_connect_cancel();
         if (status != NRF_SUCCESS && status != NRF_ERROR_INVALID_STATE) {
@@ -1594,13 +1629,8 @@ ProcessMessage HOBOMX2001MX2201MX2203TelemetryModule::handleReceived(const mesht
                       "connection\nPersists after reboot");
         if (memcmp(candidateAddrRaw, lockedAddrRaw, 6) != 0) {
             haveRejectedAddr = false;
-            if (connected) {
-                recoveryPending = true;
-                if (!Bluefruit.disconnect(connectionHandle))
-                    LOG_ERROR("HOBO v5: target change disconnect failed");
-            } else if (connecting) {
-                triggerBleRecovery("target changed during connect");
-            }
+            if (connected || connecting)
+                triggerBleRecovery("target changed");
             scanRestartRequested = true;
         }
         return ProcessMessage::CONTINUE;
@@ -1837,6 +1867,8 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
         return 500;
     }
 
+    serviceBleRecovery();
+
     if (secondaryLocked) {
         if (dualManualMask && reached(now,dualManualDeadline)) {
             sendTextReply(dualManualRequester,dualManualChannel,"HOBO targeted READ timed out"); dualManualMask=0;
@@ -1850,12 +1882,16 @@ int32_t HOBOMX2001MX2201MX2203TelemetryModule::runOnce()
             // A completed visit is the only normal handover. Do not abort an active read on a healthy link.
             bool boundedFailure=expired && (!connected || universalState==UniversalState::READY || !haveStatusBaseline);
             if (!dualSwitchPending && ((dualVisitDone && !currentManual && (otherManual || otherDue) && universalState==UniversalState::READY) || boundedFailure)) {
-                if (connected && connectionHandle!=BLE_CONN_HANDLE_INVALID) {
-                    dualSwitchPending=true; recoveryPending=true;
-                    if(!Bluefruit.disconnect(connectionHandle)){dualSwitchPending=false;recoveryPending=false;}
+                if (connected && connectionHandle != BLE_CONN_HANDLE_INVALID) {
+                    concurrency::LockGuard guard(&bleLifecycleLock);
+                    const uint16_t handle = connectionHandle;
+                    dualSwitchPending = true;
+                    if (connected && handle != BLE_CONN_HANDLE_INVALID)
+                        requestLoggerDisconnect(handle);
                 } else if (connecting) {
                     triggerBleRecovery("dual visit timeout");
-                } else dualSwitchPending=true;
+                } else
+                    dualSwitchPending = true;
             }
             if (dualSwitchPending && !connected && !connecting) {
                 { concurrency::LockGuard guard(&bleLifecycleLock); Bluefruit.Scanner.stop(); activeSlot^=1; dualVisitStart=now; dualVisitDone=false; dualSwitchPending=false; haveRejectedAddr=false; scanRestartRequested=true; scanRetryDueMs=now; }

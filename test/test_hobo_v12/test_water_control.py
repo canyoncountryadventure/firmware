@@ -68,9 +68,9 @@ constexpr int FILE_O_READ=0,FILE_O_WRITE=1;
 uint32_t clockMs=10000;
 uint32_t millis(){return clockMs;}
 bool rail=false;
-unsigned powerOns=0,uartEnds=0;
+unsigned powerOns=0;
 void setDistanceSensorPower(bool on){rail=on;if(on)++powerOns;}
-struct Serial {void end(){++uartEnds;}} Serial1;
+struct Serial {void end(){assert(false && "Water control cannot wait on UART teardown");}} Serial1;
 namespace concurrency {struct Lock {};struct LockGuard{explicit LockGuard(Lock*){}};}
 concurrency::Lock storageLock;
 concurrency::Lock *spiLock=&storageLock;
@@ -166,7 +166,7 @@ void command(DistanceSensorModule&m,const char*text){
     meshtastic_MeshPacket p;p.decoded.payload.size=std::strlen(text);
     std::memcpy(p.decoded.payload.bytes,text,p.decoded.payload.size);m.handleReceived(p);
 }
-void reset(){FSCom={};rail=false;powerOns=uartEnds=0;clockMs=10000;}
+void reset(){FSCom={};rail=false;powerOns=0;clockMs=10000;}
 int main(){
     using M=DistanceSensorModule;using Job=M::SampleJob;
     // Old V11 installs have no new files: ON default, no writes on boot.
@@ -177,7 +177,7 @@ int main(){
         m.qc.accept(m.qcConfig,{1000,0,1000,1,1},true,1345);
         m.qc.dm.add({1000,0,1000,1,1});m.reinitializeSensorPending=true;rail=true;
         command(m,"WATER OFF");
-        assert(!m.waterEnabled&&!rail&&uartEnds==1&&m.sampleJob==Job::NONE&&!m.activeDriver&&!m.reinitializeSensorPending);
+        assert(!m.waterEnabled&&!rail&&m.sampleJob==Job::NONE&&!m.activeDriver&&!m.reinitializeSensorPending);
         assert(!m.latestStageValid&&m.latestReading.status==DistanceReadStatus::NO_SENSOR);
         assert(m.qc.count==0&&m.qc.dm.count==0&&!m.qc.baseline&&m.cfg.stageReferenceMm==2345&&m.cfg.flags==3&&m.cfg.sensorType==1);
         assert(!m.scheduleSample(Job::READ)&&!m.scheduleSample(Job::AUTO_PROBE)&&powerOns==0);
@@ -258,14 +258,12 @@ with tempfile.TemporaryDirectory(prefix="water-v12-") as directory:
     )
     subprocess.run([str(binary)], check=True)
 
-# Preserve the audited V11 logger implementation and sensor algorithms byte for byte.
+# Preserve the audited codecs, saved configuration types and QC algorithms.
 import hashlib
 
 preserved = {
-    "src/modules/Telemetry/DistanceSensor/DistanceSensorDrivers.cpp": "41dedb37717e21570b1b04c0ddc3b55f15ebcef222cc5c33394fd0f9bbc3d455",
     "src/modules/Telemetry/DistanceSensor/DistanceSensorDrivers.h": "22f2f5b4d1f906dc374e5107663fae15ef81c7b60efa613e6f0e6d5a6b40b040",
     "src/modules/Telemetry/DistanceSensor/WaterQC.h": "96a904ef2bca8afa089b399e578f4c43e457ab6370d8824722dfab9b3fedf655",
-    "src/modules/Telemetry/HOBOMX2001MX2201MX2203/HOBOMX2001MX2201MX2203Telemetry.cpp": "1e9be7dbda22272aa8a0995224bb64b082e5e2040c8a47243215ad0ef6ab0db9",
     "src/modules/Telemetry/HOBOMX2001MX2201MX2203/HOBOMX2001MX2201MX2203Telemetry.h": "71962ca74b2d773ac9fe72519fe8d5d00844e623673fbfdccc3e614e2b5ed8cb",
     "src/modules/Telemetry/HOBOMX2001MX2201MX2203/HOBOMX2001MX2201MX2203TelemetryRAK.cpp": "a598dd3ce98c93b6778344e234815590e3c2ce01728359a70697681b9847ac9c",
     "src/modules/Telemetry/HOBOMX2001MX2201MX2203/HoboDualSchedule.h": "194bf11b36aa0a4473895259e3af53aeedace45ced02316e7a430fab37d66e9d",
@@ -276,5 +274,5 @@ preserved = {
 for path, expected in preserved.items():
     assert hashlib.sha256((root / path).read_bytes()).hexdigest() == expected, path
 print(
-    "PASS: V11 dual-HOBO implementation, ultrasonic drivers and QC algorithms preserved"
+    "PASS: V11 logger codecs, sensor definitions and QC algorithms preserved"
 )

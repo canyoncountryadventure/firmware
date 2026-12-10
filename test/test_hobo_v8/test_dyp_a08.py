@@ -11,7 +11,7 @@ variant = (root / "variants/nrf52840/rak4631/platformio.ini").read_text()
 firmware_label = (root / "src/modules/Telemetry/HOBOSelfRecovery/HOBOSelfRecovery.cpp").read_text()
 
 assert "[env:rak4631_water_unified_v8]" in variant
-assert 'FIRMWARE_LABEL[] = "RAK WATER DISTANCE + HOBO V12"' in firmware_label
+assert 'FIRMWARE_LABEL[] = "RAK WATER DISTANCE + HOBO V12.1"' in firmware_label
 assert "DYP_A08_CONTROLLED = 6" in (root / "src/modules/Telemetry/DistanceSensor/DistanceSensorDriver.h").read_text()
 assert "DYPA08ControlledDistanceDriver a08Driver;" in head
 assert "requested = DistanceSensorType::DYP_A08_CONTROLLED;" in module
@@ -53,10 +53,11 @@ constexpr uint32_t UART_FRAME_TIMEOUT_MS = 450;
 struct FakeSerial {
     std::vector<uint8_t> queued, prepared;
     unsigned triggers = 0;
+    bool continuousNoise = false;
     uint8_t lastByte = 0xff;
     void begin(int baud) { assert(baud==9600); }
-    int available() { return (int)queued.size(); }
-    int read() { auto x=queued[0]; queued.erase(queued.begin()); return x; }
+    int available() { return continuousNoise ? 1 : (int)queued.size(); }
+    int read() { if(continuousNoise) return 0x23; auto x=queued[0]; queued.erase(queued.begin()); return x; }
     size_t write(uint8_t b) {
         assert(b==0); ++triggers; lastByte=b; queued=prepared; return 1;
     }
@@ -89,6 +90,11 @@ int main() {
     Serial1.prepared={0x13,0x00,0xFF,0x07,0xA1,0xA7}; // resync
     assert(d.read().valid());
     assert(Serial1.triggers==5);
+    clockMs+=200;
+    Serial1.continuousNoise=true;
+    auto start=clockMs;
+    assert(d.read().status==DistanceReadStatus::TIMEOUT);
+    assert(clockMs-start==UART_FRAME_TIMEOUT_MS);
     puts("PASS: live C++ DYP UART controlled protocol, 1953 mm, throttling, checksum, timeout and resync");
 }
 """
