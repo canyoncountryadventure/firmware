@@ -1,0 +1,2 @@
+USB-only loader offset: 0x650000 (16 MB Heltec V4)
+Do not write at 0x0; do not erase NVS or repartition.
