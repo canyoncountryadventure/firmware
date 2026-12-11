@@ -1460,24 +1460,16 @@ int32_t HoboHttpGatewayModule::runOnce()
 
 
 #if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
-bool HoboHttpGatewayModule::flPrivate(uint8_t ch) const {
-    if(ch>=channels.getNumChannels()||channels.isDefaultChannel(ch))return false;
-    const auto &c=channels.getByIndex(ch);
-    const auto &k=c.settings.psk;
-    if(c.role==meshtastic_Channel_Role_DISABLED||(k.size!=16&&k.size!=32))return false;
-    bool any=false;for(size_t i=0;i<k.size;i++)any|=k.bytes[i]!=0;return any;
-}
 bool HoboHttpGatewayModule::flWant(const meshtastic_MeshPacket *p){
-    if(!p||!nodeDB||p->which_payload_variant!=meshtastic_MeshPacket_decoded_tag||
-       p->decoded.portnum!=meshtastic_PortNum_TEXT_MESSAGE_APP||p->channel!=channels.getPrimaryIndex()||!flPrivate(p->channel))return false;
+    if(!p||!nodeDB||p->which_payload_variant!=meshtastic_MeshPacket_decoded_tag)return false;
     const uint32_t from=getFrom(p), me=nodeDB->getNodeNum();
-    if(!from||from==me)return false;
-    if(from==fishlake::NODE && (isBroadcast(p->to)||p->to==me))return true;
-    // Only actual direct messages to this gateway may invoke read-only control.
-    return p->to==me;
+    if(p->decoded.portnum==meshtastic_PortNum_PRIVATE_APP)
+        return fishlake::alarmRoute(from,p->to,me,p->channel,p->pki_encrypted);
+    if(p->decoded.portnum!=meshtastic_PortNum_TEXT_MESSAGE_APP)return false;
+    return fishlake::dmRoute(from,p->to,me,p->channel,p->pki_encrypted);
 }
 bool HoboHttpGatewayModule::flSend(uint32_t to,uint8_t channel,const char *text){
-    if(!nodeDB||!router||!service||!to||channel!=channels.getPrimaryIndex()||!flPrivate(channel)||!config.lora.tx_enabled||
+    if(!nodeDB||!router||!service||!to||channel>1||channel>=channels.getNumChannels()||!config.lora.tx_enabled||
        config.lora.region==meshtastic_Config_LoRaConfig_RegionCode_UNSET)return false;
     auto *p=router->allocForSending();if(!p)return false;
     p->to=to;p->channel=channel;p->want_ack=true;p->decoded.portnum=meshtastic_PortNum_TEXT_MESSAGE_APP;p->decoded.want_response=false;
@@ -1489,8 +1481,11 @@ ProcessMessage HoboHttpGatewayModule::flReceive(const meshtastic_MeshPacket &p){
     if(!flWant(&p))return ProcessMessage::CONTINUE;
     uint32_t now=millis(),from=getFrom(&p);
     fishlake::Alarm a{};
-    if(fishlake::parse(p.decoded.payload.bytes,p.decoded.payload.size,a)){
-        if(from!=fishlake::NODE||!p.id||(a.reason==fishlake::REASON_DM? p.to!=nodeDB->getNodeNum():!isBroadcast(p.to)))return ProcessMessage::CONTINUE;
+    const bool binary=p.decoded.portnum==meshtastic_PortNum_PRIVATE_APP;
+    const bool parsed=binary?fishlake::decodeWire(p.decoded.payload.bytes,p.decoded.payload.size,a):fishlake::parse(p.decoded.payload.bytes,p.decoded.payload.size,a);
+    if(parsed){
+        if(from!=fishlake::NODE||!p.id||!fishlake::alarmRoute(from,p.to,nodeDB->getNodeNum(),p.channel,p.pki_encrypted)||
+           (binary?a.reason==fishlake::REASON_DM:a.reason!=fishlake::REASON_DM))return ProcessMessage::CONTINUE;
         for(size_t i=0;i<64;i++)if(flSeenId[i]==p.id&&uint32_t(now-flSeenAt[i])<3600000UL)return ProcessMessage::CONTINUE;
         if(flCount==FL_CAPACITY){flHead=(flHead+1)%FL_CAPACITY;--flCount;++flDropped;}
         time_t wall=time(nullptr);
@@ -1502,7 +1497,7 @@ ProcessMessage HoboHttpGatewayModule::flReceive(const meshtastic_MeshPacket &p){
         LOG_INFO("Fishlake FLA1 state=%s reason=%s seq=%lu",fishlake::stateName(a.state),fishlake::reasonName(a.reason),(unsigned long)a.seq);
         return ProcessMessage::CONTINUE;
     }
-    if(p.to!=nodeDB->getNodeNum()||p.decoded.payload.size==0||p.decoded.payload.size>=80)return ProcessMessage::CONTINUE;
+    if(binary||p.to!=nodeDB->getNodeNum()||p.decoded.payload.size==0||p.decoded.payload.size>=80)return ProcessMessage::CONTINUE;
     char b[80]={};
     for(size_t i=0;i<p.decoded.payload.size;i++){unsigned char ch=p.decoded.payload.bytes[i];if(!ch)return ProcessMessage::CONTINUE;b[i]=char(std::toupper(ch));}
     String cmd(b);cmd.trim();if(cmd.startsWith("/"))cmd.remove(0,1);
@@ -1510,15 +1505,15 @@ ProcessMessage HoboHttpGatewayModule::flReceive(const meshtastic_MeshPacket &p){
     if(flControlSeen&&uint32_t(now-flLastControl)<3000UL)return ProcessMessage::CONTINUE;
     flLastControl=now;flControlSeen=true;
     String reply;
-    if(cmd=="VERSION")reply="Fishlake Sentinel Gateway V1 (Heltec V4)";
+    if(cmd=="VERSION")reply="Fishlake Sentinel Gateway V1 (Heltec V4; directed telemetry)";
     else if(cmd=="PING")reply="Fishlake gateway PONG";
     else if(cmd=="HELP")reply="VERSION STATUS DIAG PING SYNC HEALTH POLL FISHLAKE (alarm-only)";
     else if(cmd=="SYNC")reply=CcaCloudRemote::requestSync()?"Fishlake config sync requested":"Sync rate limited";
     else if(cmd=="HEALTH"){CcaCloudRemote::requestHealth();reply="Fishlake health report requested";}
     else if(cmd.startsWith("POLL")){
         if(flRequestSent&&uint32_t(now-flLastRequest)<10000UL)reply="Poll rate limited";
-        else if(flSend(fishlake::NODE,channels.getPrimaryIndex(),"ALARM READ")){flLastRequest=now;flRequestSent=true;++configuredPollRequests;reply="Fishlake ALARM READ submitted; see STATUS for result";}
-        else reply="Poll unavailable; check private channel and radio";
+        else if(flSend(fishlake::NODE,0,"ALARM READ")){flLastRequest=now;flRequestSent=true;++configuredPollRequests;reply="Fishlake ALARM READ submitted; see STATUS for result";}
+        else reply="Poll unavailable; check radio settings and node keys";
     }else{
         reply="Fishlake V1 state="+String(flHaveAny?fishlake::stateName(flLast.state):"UNKNOWN")+
           " rx_age_s="+(flHaveAny?String((now-flLastAny)/1000):String("none"))+
@@ -1566,7 +1561,7 @@ int32_t HoboHttpGatewayModule::flRun(){
     const uint32_t interval=uint32_t(flMinutes)*60000UL;
     const bool stale=uint32_t(now-(flHaveAuto?flLastAuto:flBoot))>=interval;
     if(flPolling&&stale&&(!flRequestSent||uint32_t(now-flLastRequest)>=(flAttempts<3?30000UL:interval))){
-        if(flSend(fishlake::NODE,channels.getPrimaryIndex(),"ALARM READ")){
+        if(flSend(fishlake::NODE,0,"ALARM READ")){
             flLastRequest=now;flRequestSent=true;++configuredPollRequests;
             if(flAttempts<3)++flAttempts;else flAttempts=1;
         }

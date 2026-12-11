@@ -4,9 +4,24 @@
 #include <cstring>
 namespace fishlake {
 constexpr uint32_t NODE = 1222051909UL;
+constexpr uint32_t HUB = 2454991152UL; // FSLKBSN !92543130, test gateway
+constexpr size_t WIRE_BYTES = 24;
+inline bool dmRoute(uint32_t from,uint32_t to,uint32_t self,uint8_t ch,bool pki){return from!=0&&from!=self&&to==self&&(pki?ch==0:ch<=1);}
+inline bool alarmRoute(uint32_t from,uint32_t to,uint32_t self,uint8_t ch,bool pki){return from==NODE&&to==self&&self==HUB&&ch==0&&pki;}
 enum State : uint8_t { STATE_NORMAL, STATE_ALARM, STATE_UNKNOWN };
 enum Reason : uint8_t { REASON_BOOT, REASON_CHANGE, REASON_HEARTBEAT, REASON_DM };
 struct Alarm { State state; Reason reason; uint32_t raw, seq, up_ms, changes, lost; };
+inline void put32(uint8_t *p,uint32_t v){for(unsigned i=0;i<4;++i)p[i]=uint8_t(v>>(8*i));}
+inline uint32_t get32(const uint8_t *p){uint32_t v=0;for(unsigned i=0;i<4;++i)v|=uint32_t(p[i])<<(8*i);return v;}
+inline bool encodeWire(const Alarm &a,uint8_t *b,size_t n){
+ if(!b||n!=WIRE_BYTES||a.state>STATE_UNKNOWN||a.reason>REASON_HEARTBEAT||a.raw>1)return false;
+ b[0]='F';b[1]='L';b[2]='A';b[3]=1;b[4]=uint8_t(a.state);b[5]=uint8_t(a.reason);b[6]=uint8_t(a.raw);b[7]=0;
+ put32(b+8,a.seq);put32(b+12,a.up_ms);put32(b+16,a.changes);put32(b+20,a.lost);return true;
+}
+inline bool decodeWire(const uint8_t *b,size_t n,Alarm &a){
+ if(!b||n!=WIRE_BYTES||b[0]!='F'||b[1]!='L'||b[2]!='A'||b[3]!=1||b[4]>STATE_UNKNOWN||b[5]>REASON_HEARTBEAT||b[6]>1||b[7]!=0)return false;
+ a={State(b[4]),Reason(b[5]),b[6],get32(b+8),get32(b+12),get32(b+16),get32(b+20)};return true;
+}
 inline const char *stateName(State s){return s==STATE_ALARM?"ALARM":s==STATE_NORMAL?"NORMAL":"UNKNOWN";}
 inline const char *reasonName(Reason r){return r==REASON_BOOT?"BOOT":r==REASON_CHANGE?"CHANGE":r==REASON_HEARTBEAT?"HEARTBEAT":"DM";}
 inline bool take(const char *&p,const char *s){size_t n=strlen(s);if(strncmp(p,s,n))return false;p+=n;return true;}

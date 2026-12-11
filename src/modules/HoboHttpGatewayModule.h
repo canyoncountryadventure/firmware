@@ -104,7 +104,6 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     ProcessMessage flReceive(const meshtastic_MeshPacket &p);
     int32_t flRun();
     bool flSend(uint32_t to,uint8_t channel,const char *text);
-    bool flPrivate(uint8_t channel) const;
     bool flUpload(const FlJob &job);
     String flStatus() const;
 #endif

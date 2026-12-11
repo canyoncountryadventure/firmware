@@ -29,10 +29,14 @@ jobs:
           from pathlib import Path
           s=Path("src/modules/HoboHttpGatewayModule.cpp").read_text()
           assert "return flWant(p);" in s and "return flReceive(mp);" in s and "return flRun();" in s
-          assert "from!=fishlake::NODE" in s and "p->to==me" in s
+          assert "from!=fishlake::NODE" in s and "fishlake::alarmRoute" in s and "fishlake::dmRoute" in s
+          assert "flPrivate" not in s and "meshtastic_PortNum_PRIVATE_APP" in s
           r=Path("src/modules/CcaCloudRemote.cpp").read_text()
           assert "heltec-moab" not in r and "id != 1222051909UL" in r
           assert "client.setInsecure()" not in r
+          import re,ssl,hashlib
+          roots=re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",Path("src/modules/fishlake_ca_bundle.h").read_text(),re.S)
+          assert {hashlib.sha256(ssl.PEM_cert_to_DER_cert(x)).hexdigest() for x in roots}=={"349dfa4058c5e263123b398ae795573c4e1313c83fe68f93556cd5e8031b3c7d","d947432abde7b7fa90fc2e6b59101b1280e0e1c7e4e40fa3c6887fff57a7f4cf","96bcec06264976f37460779acf28c5a7cfe8a3c0aae11a8ffcee05c0bddf08c6"}
           assert "secrets.HOBO_HTTP_GATEWAY_INGEST_KEY" not in Path(".github/workflows/build_firmware.yml").read_text()
           PY
   build-fishlake:
