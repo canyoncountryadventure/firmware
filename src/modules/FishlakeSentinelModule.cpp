@@ -8,6 +8,9 @@
 #include <Arduino.h>
 #include "Nrf52SaadcLock.h"
 #include "concurrency/LockGuard.h"
+#include "FSCommon.h"
+#include "SafeFile.h"
+#include "SPILock.h"
 static_assert(BATTERY_SENSE_RESOLUTION_BITS == 10, "Seeed shares 10-bit battery ADC configuration");
 #include <cctype>
 #include <cstdio>
@@ -19,6 +22,74 @@ constexpr uint32_t ALARM_REPORT_MS = 60000UL;
 constexpr uint32_t RETRY_MS = 5000UL;
 constexpr uint32_t MIN_EVENT_MS = 1000UL;
 constexpr uint32_t DM_COOLDOWN_MS = 3000UL;
+using Settings = fishlake::AnalogAlarm::Settings;
+constexpr const char *SLOTS[]={"/fishlake-v2-a","/fishlake-v2-b"};
+uint32_t settingsRevision=0;
+int settingsSlot=-1;
+bool storageError=false;
+uint32_t checksum(const uint32_t *w) {
+    uint32_t h=2166136261u;
+    for(unsigned i=0;i<6;++i) for(unsigned b=0;b<4;++b) {
+        h^=(w[i]>>(8*b))&255u;h*=16777619u;
+    }
+    return h;
+}
+bool readSettings(int slot,Settings &s,uint32_t &rev) {
+    concurrency::LockGuard guard(spiLock);
+    auto f=FSCom.open(SLOTS[slot],FILE_O_READ);
+    if(!f)return false;
+    uint32_t w[7]={};
+    for(unsigned i=0;i<7;++i)for(unsigned b=0;b<4;++b){
+        int v=f.read();if(v<0){f.close();return false;}
+        w[i]|=uint32_t(v)<<(8*b);
+    }
+    bool exact=f.read()<0;f.close();
+    if(!exact||w[0]!=0x464C5632u||w[6]!=checksum(w))return false;
+    Settings next;next.low=w[2];next.high=w[3];next.fault=w[4];next.hold=w[5];
+    if(!next.valid())return false;
+    s=next;rev=w[1];return true;
+}
+Settings loadSettings() {
+    Settings a,b;uint32_t ra=0,rb=0;
+    bool va=readSettings(0,a,ra),vb=readSettings(1,b,rb);
+    if(vb&&(!va||int32_t(rb-ra)>0)){settingsSlot=1;settingsRevision=rb;return b;}
+    if(va){settingsSlot=0;settingsRevision=ra;return a;}
+    {concurrency::LockGuard guard(spiLock);storageError=FSCom.exists(SLOTS[0])||FSCom.exists(SLOTS[1]);}
+    return Settings{};
+}
+bool saveSettings(const Settings &s) {
+    if(!s.valid())return false;
+    int slot=settingsSlot==0?1:0;
+    uint32_t w[7]={0x464C5632u,settingsRevision+1,s.low,s.high,s.fault,s.hold,0};
+    w[6]=checksum(w);
+    uint8_t bytes[28];
+    for(unsigned i=0;i<7;++i)for(unsigned b=0;b<4;++b)bytes[4*i+b]=uint8_t(w[i]>>(8*b));
+    SafeFile f(SLOTS[slot]);
+    size_t written=f.write(bytes,sizeof(bytes));
+    bool closed=f.close();
+    Settings check;uint32_t rev=0;
+    if(written!=sizeof(bytes)||!closed||!readSettings(slot,check,rev)||rev!=w[1]||
+        check.low!=s.low||check.high!=s.high||check.fault!=s.fault||check.hold!=s.hold){
+        storageError=true;return false;
+    }
+    settingsSlot=slot;settingsRevision=rev;storageError=false;return true;
+}
+bool authorized(const meshtastic_MeshPacket &mp) {
+    if(!mp.pki_encrypted||mp.public_key.size!=32)return false;
+    for(unsigned i=0;i<3;++i)if(config.security.admin_key[i].size==32&&
+        memcmp(mp.public_key.bytes,config.security.admin_key[i].bytes,32)==0)return true;
+    return false;
+}
+bool parseSettings(const char *p,Settings &s) {
+    uint32_t values[4]={};
+    for(unsigned i=0;i<4;++i){
+        if(!fishlake::number(p,values[i]))return false;
+        if(i!=3){if(*p!=' ')return false;while(*p==' ')++p;}
+    }
+    if(*p||values[0]>3600||values[1]>3600||values[2]>3600||values[3]>60)return false;
+    s.low=values[0];s.high=values[1];s.fault=values[2];s.hold=values[3]*1000;
+    return s.valid();
+}
 }
 FishlakeSentinelModule::FishlakeSentinelModule()
     : SinglePortModule("fishlake_sentinel", meshtastic_PortNum_TEXT_MESSAGE_APP),
@@ -106,9 +177,10 @@ int32_t FishlakeSentinelModule::runOnce()
     uint32_t now = millis();
     if (!initialized) {
         pinMode(PIN, INPUT); // driven isolated output; no internal pull-up
+        voltage.configure(loadSettings());
         initialized = true;
         lastAttempt = now - RETRY_MS;
-        LOG_INFO("Fishlake Sentinel V1: D0 analog, assert <=1800 mV, clear >=2500 mV");
+        LOG_INFO("Fishlake Sentinel V2: D0 analog thresholds loaded; storage_error=%u", unsigned(storageError));
     }
     uint32_t code;
     {
@@ -165,11 +237,41 @@ ProcessMessage FishlakeSentinelModule::handleReceived(const meshtastic_MeshPacke
     const bool version = !strcmp(cmd,"VERSION");
     const bool help = !strcmp(cmd,"HELP");
     const bool ping = !strcmp(cmd,"PING");
-    if (!(read || diag || volts || version || help || ping)) return ProcessMessage::CONTINUE;
+    const bool thresholds = !strcmp(cmd,"THRESHOLDS");
+    const bool set = !strncmp(cmd,"THRESHOLDS SET ",15);
+    const bool reset = !strcmp(cmd,"THRESHOLDS RESET");
+    const bool fault = !strcmp(cmd,"FAULT");
+    if (!(read || diag || volts || version || help || ping || thresholds || set || reset || fault)) return ProcessMessage::CONTINUE;
     const uint32_t now = millis();
     if (replied && uint32_t(now-lastReply) < DM_COOLDOWN_MS) return ProcessMessage::CONTINUE;
     bool ok = false;
     if (read) ok = report(mp.from,mp.channel,"DM");
+    else if (thresholds || set || reset || fault) {
+        char msg[180];
+        if(set||reset){
+            Settings next;
+            if(!initialized)ok=sendText(mp.from,mp.channel,"NOT READY; retry after boot");
+            else if(!authorized(mp))ok=sendText(mp.from,mp.channel,"DENIED: PKI DM from configured Admin Key required");
+            else if(set&&!parseSettings(cmd+15,next))ok=sendText(mp.from,mp.channel,"INVALID: THRESHOLDS SET low high fault hold_s; mV; fault=0 disables; hold 1-60s");
+            else if(!saveSettings(next))ok=sendText(mp.from,mp.channel,"ERROR: settings not saved; old active settings retained");
+            else {
+                voltage.configure(next);
+                if(input.sample(now,fishlake::AnalogAlarm::UNRESOLVED))enqueue(now,resolvedOnce?"CHANGE":"BOOT");
+                snprintf(msg,sizeof(msg),"SAVED rev=%lu low=%lu high=%lu fault=%lu hold=%lus",(unsigned long)settingsRevision,
+                    (unsigned long)next.low,(unsigned long)next.high,(unsigned long)next.fault,(unsigned long)(next.hold/1000));
+                ok=sendText(mp.from,mp.channel,msg);
+            }
+        } else {
+            const auto &v=voltage.settings;
+            const bool fresh=voltage.fresh(now);
+            snprintf(msg,sizeof(msg),"low=%lu high=%lu fault=%lu hold=%lus rev=%lu avg=%u fresh=%u wiring=%s evidence=%lums storage_error=%u",
+                (unsigned long)v.low,(unsigned long)v.high,(unsigned long)v.fault,(unsigned long)(v.hold/1000),
+                (unsigned long)settingsRevision,unsigned(voltage.average),unsigned(fresh),
+                !fresh?"UNKNOWN":!v.fault?"DISABLED":voltage.faultConfirmed?"SUSPECTED":voltage.faultPending?"PENDING":"NOT_DETECTED",
+                (unsigned long)voltage.faultEvidence,unsigned(storageError));
+            ok=sendText(mp.from,mp.channel,msg);
+        }
+    }
     else if (diag || volts) {
         char msg[180];
         const bool fresh=voltage.fresh(now);
@@ -178,9 +280,9 @@ ProcessMessage FishlakeSentinelModule::handleReceived(const meshtastic_MeshPacke
             unsigned(voltage.latest),unsigned(voltage.count),unsigned(fresh),unsigned(input.rawActive?0:1),
             (unsigned long)(now-voltage.lastSample),(unsigned long)voltage.maxGap,(unsigned long)voltage.gapResets,(unsigned long)input.transitions);
         ok=sendText(mp.from,mp.channel,msg);
-    } else if (version) ok=sendText(mp.from,mp.channel,"Fishlake Sentinel V1 (Seeed XIAO; analog D0 timing fix; directed telemetry)");
-    else if (ping) ok = sendText(mp.from,mp.channel,"Fishlake Sentinel V1 PONG");
-    else ok = sendText(mp.from,mp.channel,"DM commands: READ, STATUS, ALARM READ, ALARM STATUS, DIAG, VOLTAGE, VERSION, PING, HELP, TELEMETRY NOW. Read-only.");
+    } else if (version) ok=sendText(mp.from,mp.channel,"Fishlake Sentinel V2 (Seeed XIAO; analog D0; configurable thresholds)");
+    else if (ping) ok = sendText(mp.from,mp.channel,"Fishlake Sentinel V2 PONG");
+    else ok = sendText(mp.from,mp.channel,"READ STATUS DIAG VOLTAGE FAULT THRESHOLDS VERSION PING HELP; admin PKI: THRESHOLDS SET low high fault hold_s; THRESHOLDS RESET");
     if (ok) { lastReply=now; replied=true; }
     return ProcessMessage::CONTINUE;
 }
