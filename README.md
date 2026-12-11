@@ -1,5 +1,17 @@
 # Fishlake Sentinel Gateway V1 — CCES
 
+## Current status / rollback — December 11, 2026
+
+**Historical V1 gateway documentation.** December 11, 2026 MST: Fishlake gateway !92543130 reported `FISHLAKE-GATEWAY-V2`, installed release `fishlake-sentinel-gateway-v2-bridge1`, loader ready, polling protocol 4 and registry revision 11 acknowledged at 15:20:27 MST. Doctor Creek's sole applied station is Seeed !c22d7fec; gateway alarm rescue enabled at 5 min and pump rescue disabled. No new automatic or DM readings reported in that heartbeat; no FLP2 pump rows yet. The live server presently permits one station (or an empty registry); the firmware protocol supports up to four, but multi-station service is not commissioned.
+
+- [V2 application BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3e8d90dfbd5334092a084f9df737903cdf90a2f5/downloads/Fishlake-Sentinel-Gateway-v1/Fishlake-Sentinel-Gateway-v2.bin) (immutable V1-compatible OTA bridge; SHA-256 `f97f1a4a1a2df0130ea0bdc1af67d1c59525d5dca7ed837b64e0c56b66b2ed41`).
+- [Native V2 packages and manifest](https://github.com/canyoncountryadventure/firmware/tree/Fishlake-Sentinel-Gateway-v2/downloads/Fishlake-Sentinel-Gateway-v2) (build source `cf9dfb538f7c9cef6b7ae6d23ae47f89b6c77ec6`, CI run [48882976253](https://github.com/canyoncountryadventure/firmware/actions/runs/48882976253)).
+- [Protocol and FLP2 design](https://github.com/canyoncountryadventure/firmware/blob/Fishlake-Sentinel-Gateway-v2/docs/FISHLAKE_GATEWAY_V2.md).
+- [Fishlake administration](https://fishlake.canyoncountryecological.com/#admin) and [email settings](https://fishlake.canyoncountryecological.com/#notifications).
+
+V1's fixed original RAK test node !48d70845 is historical, not the currently approved Fishlake station. Use the version-specific V1 package only for deliberate rollback and revalidate the server mapping and alarm path. Do not overwrite the signed loader. The original V1 notes below describe earlier test stages, not the current cloud deployment.
+
+
 Dedicated Heltec WiFi LoRa 32 V4 OLED / ESP32-S3 gateway. Based on the Moab V20 application and independent CCA_PULL_1 OTA loader. **Test candidate, not commissioned.** No changes to Moab firmware, other radio mappings, client alarms or watershed data. Screenless or TFT hardware requires a separate validation.
 
 ## Test radio
