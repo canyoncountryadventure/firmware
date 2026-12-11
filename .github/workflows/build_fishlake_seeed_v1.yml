@@ -26,6 +26,8 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -Isrc/modules test/test_fishlake_sentinel/test_alarm.cpp -o /tmp/test-fishlake
           /tmp/test-fishlake
+          g++ -std=c++17 -Wall -Wextra -Werror -Isrc/modules test/test_fishlake_sentinel/test_analog.cpp -o /tmp/test-analog
+          /tmp/test-analog
           g++ -std=c++17 -Wall -Wextra -Werror -Isrc/modules test/test_fishlake_sentinel/test_protocol.cpp -o /tmp/test-fla1
           /tmp/test-fla1
           python3 - <<'PY'
@@ -34,6 +36,8 @@ jobs:
           assert "meshtastic_PortNum_PRIVATE_APP" in s and "p->pki_encrypted=true" in s
           assert "sendEvent(fishlake::HUB" in s and "report(fishlake::HUB" in s
           assert "NODENUM_BROADCAST" not in s and "privateChannel" not in s
+          assert "analogRead(PIN)" in s and "nrf52SaadcLock" in s and "pinMode(PIN, INPUT)" in s
+          assert "INPUT_PULLUP" not in s and "digitalRead(PIN)" not in s
           PY
   build:
     needs: source-tests
@@ -59,7 +63,7 @@ jobs:
           cp "$uf2_path" export/Fishlake-Sentinel-Seeed-v1.uf2
           cp "$ota_path" export/Fishlake-Sentinel-Seeed-v1-OTA.zip
           python3 test/test_seeed_v7/verify_package.py export/Fishlake-Sentinel-Seeed-v1.uf2 export/Fishlake-Sentinel-Seeed-v1-OTA.zip
-          printf 'Version: Fishlake Sentinel Seeed V1\nSource commit: %s\nTarget: seeed_xiao_fishlake_sentinel_v1\nWorkflow run: %s\nBuilt UTC: %s\nPhysical acceptance: pending\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$(date -u +%FT%TZ)" > export/BUILD.txt
+          printf 'Version: Fishlake Sentinel Seeed V1 (analog D0)\nSource commit: %s\nTarget: seeed_xiao_fishlake_sentinel_v1\nWorkflow run: %s\nBuilt UTC: %s\nPhysical acceptance: pending\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$(date -u +%FT%TZ)" > export/BUILD.txt
           (cd export && sha256sum *.uf2 *.zip) > export/SHA256SUMS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

@@ -35,6 +35,12 @@ public:
         if (state != old) { ++transitions; stateSince = now; return true; }
         return false;
     }
+    bool invalidate(uint32_t now) {
+        const bool changed=state!=UNKNOWN;
+        state=UNKNOWN;rawActive=false;started=false;burst=false;
+        if(changed){++transitions;stateSince=now;}
+        return changed;
+    }
     const char *name() const {
         return state == ALARM ? "ALARM" : state == NORMAL ? "NORMAL" : "UNKNOWN";
     }

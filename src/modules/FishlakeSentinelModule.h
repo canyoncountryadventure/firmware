@@ -4,6 +4,7 @@
 #include "SinglePortModule.h"
 #include "concurrency/OSThread.h"
 #include "FishlakeAlarmInput.h"
+#include "FishlakeAnalogInput.h"
 
 class FishlakeSentinelModule final : public SinglePortModule, public concurrency::OSThread {
 public:
@@ -14,6 +15,7 @@ protected:
 private:
     static constexpr uint8_t PIN = D0;
     fishlake::AlarmInput input;
+    fishlake::AnalogAlarm voltage;
     bool initialized = false, everQueued = false, resolvedOnce = false;
     struct Event { fishlake::AlarmInput::State state; bool rawActive; const char *reason; uint32_t at, changes; };
     static constexpr uint8_t CAPACITY = 16;

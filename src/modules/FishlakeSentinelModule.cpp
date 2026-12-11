@@ -6,6 +6,9 @@
 #include "NodeDB.h"
 #include "Channels.h"
 #include <Arduino.h>
+#include "Nrf52SaadcLock.h"
+#include "concurrency/LockGuard.h"
+static_assert(BATTERY_SENSE_RESOLUTION_BITS == 10, "Seeed shares 10-bit battery ADC configuration");
 #include <cctype>
 #include <cstdio>
 #include <cstring>
@@ -94,19 +97,31 @@ bool FishlakeSentinelModule::sendEvent(uint32_t dest, uint8_t channel, const Eve
 }
 bool FishlakeSentinelModule::report(uint32_t dest, uint8_t channel, const char *reason)
 {
-    return sendEvent(dest, channel, {input.state, input.rawActive, reason, millis(), input.transitions});
+    const uint32_t now=millis();
+    const bool fresh=voltage.count==fishlake::AnalogAlarm::N && uint32_t(now-voltage.lastSample)<=fishlake::AnalogAlarm::MAX_GAP_MS;
+    return sendEvent(dest, channel, {fresh?input.state:fishlake::AlarmInput::UNKNOWN, fresh&&input.rawActive, reason, now, input.transitions});
 }
 int32_t FishlakeSentinelModule::runOnce()
 {
-    const uint32_t now = millis();
+    uint32_t now = millis();
     if (!initialized) {
-        pinMode(PIN, INPUT_PULLUP);
+        pinMode(PIN, INPUT); // driven isolated output; no internal pull-up
         initialized = true;
         lastAttempt = now - RETRY_MS;
-        LOG_INFO("Fishlake Sentinel V1: D0 active-low");
+        LOG_INFO("Fishlake Sentinel V1: D0 analog, assert <=1800 mV, clear >=2500 mV");
     }
-    const bool changed = input.sample(now, digitalRead(PIN) == LOW);
-    if (changed && (resolvedOnce || input.state != fishlake::AlarmInput::UNKNOWN)) {
+    uint32_t code;
+    {
+        concurrency::LockGuard guard(concurrency::nrf52SaadcLock);
+        analogReference(AR_INTERNAL);
+        analogReadResolution(BATTERY_SENSE_RESOLUTION_BITS);
+        code=analogRead(PIN);
+    }
+    now=millis();
+    const auto decision=voltage.sample(now,fishlake::AnalogAlarm::toMv(code));
+    const bool changed=decision==fishlake::AnalogAlarm::UNRESOLVED?
+        input.invalidate(now):input.sample(now,decision==fishlake::AnalogAlarm::ACTIVE);
+    if (changed || (!resolvedOnce && voltage.count==fishlake::AnalogAlarm::N)) {
         enqueue(now, resolvedOnce ? "CHANGE" : "BOOT");
         resolvedOnce = true;
     }
@@ -147,23 +162,26 @@ ProcessMessage FishlakeSentinelModule::handleReceived(const meshtastic_MeshPacke
     const bool read = !strcmp(cmd,"READ") || !strcmp(cmd,"ALARM READ") ||
         !strcmp(cmd,"TELEMETRY NOW") || !strcmp(cmd,"ALARM STATUS") || !strcmp(cmd,"STATUS");
     const bool diag = !strcmp(cmd,"DIAG") || !strcmp(cmd,"ALARM DIAG");
+    const bool volts = !strcmp(cmd,"VOLTAGE") || !strcmp(cmd,"ALARM VOLTAGE");
     const bool version = !strcmp(cmd,"VERSION");
     const bool help = !strcmp(cmd,"HELP");
     const bool ping = !strcmp(cmd,"PING");
-    if (!(read || diag || version || help || ping)) return ProcessMessage::CONTINUE;
+    if (!(read || diag || volts || version || help || ping)) return ProcessMessage::CONTINUE;
     const uint32_t now = millis();
     if (replied && uint32_t(now-lastReply) < DM_COOLDOWN_MS) return ProcessMessage::CONTINUE;
     bool ok = false;
     if (read) ok = report(mp.from,mp.channel,"DM");
-    else if (diag) {
+    else if (diag || volts) {
         char msg[180];
-        snprintf(msg,sizeof(msg),"Fishlake Sentinel V1 | D0 active-low | state=%s raw=%u queued=%lu changes=%lu up_ms=%lu",
-            input.name(), unsigned(input.rawActive?0:1), (unsigned long)queued,
-            (unsigned long)input.transitions,(unsigned long)now);
-        ok = sendText(mp.from,mp.channel,msg);
-    } else if (version) ok = sendText(mp.from,mp.channel,"Fishlake Sentinel V1 (Seeed XIAO; directed telemetry)");
+        const bool fresh=voltage.count==fishlake::AnalogAlarm::N && uint32_t(now-voltage.lastSample)<=fishlake::AnalogAlarm::MAX_GAP_MS;
+        snprintf(msg,sizeof(msg),"D0 analog state=%s avg=%umV min=%umV max=%umV now=%umV n=%u fresh=%u trip=1800 clear=2500 raw=%u tx=%lu changes=%lu",
+            fresh?input.name():"UNKNOWN",unsigned(voltage.average),unsigned(voltage.minimum),unsigned(voltage.maximum),
+            unsigned(voltage.latest),unsigned(voltage.count),unsigned(fresh),unsigned(input.rawActive?0:1),
+            (unsigned long)queued,(unsigned long)input.transitions);
+        ok=sendText(mp.from,mp.channel,msg);
+    } else if (version) ok=sendText(mp.from,mp.channel,"Fishlake Sentinel V1 (Seeed XIAO; analog D0; directed telemetry)");
     else if (ping) ok = sendText(mp.from,mp.channel,"Fishlake Sentinel V1 PONG");
-    else ok = sendText(mp.from,mp.channel,"DM commands: READ, STATUS, ALARM READ, ALARM STATUS, DIAG, VERSION, PING, HELP, TELEMETRY NOW. Read-only.");
+    else ok = sendText(mp.from,mp.channel,"DM commands: READ, STATUS, ALARM READ, ALARM STATUS, DIAG, VOLTAGE, VERSION, PING, HELP, TELEMETRY NOW. Read-only.");
     if (ok) { lastReply=now; replied=true; }
     return ProcessMessage::CONTINUE;
 }
