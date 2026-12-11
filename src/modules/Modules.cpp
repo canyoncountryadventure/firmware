@@ -264,7 +264,9 @@ void setupModules()
     ccaCloudRemote = new CcaCloudRemote();
 #endif
 #if defined(ARCH_ESP32) && defined(HELTEC_V4) && !MESHTASTIC_EXCLUDE_BLUETOOTH
+#if !defined(FISHLAKE_SENTINEL_GATEWAY_V1)
     new HoboBleSensorModule();
+#endif
 #endif
 #if defined(HAS_HARDWARE_WATCHDOG)
     watchdogThread = new WatchdogThread();
