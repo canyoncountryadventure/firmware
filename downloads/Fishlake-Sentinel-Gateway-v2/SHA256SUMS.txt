@@ -1,0 +1,3 @@
+e3e38b8b522f5e01e579ca3bf11be4f6376e53ac77e406c77b2beeedf4150e5e  CCA-Heltec-Remote-Loader.bin
+f97f1a4a1a2df0130ea0bdc1af67d1c59525d5dca7ed837b64e0c56b66b2ed41  Fishlake-Sentinel-Gateway-v2.bin
+18b9552d64162732812741c8c0388f4ccc4790bbe310c0838e5313f5538c9f37  Fishlake-Sentinel-Gateway-v2.zip
