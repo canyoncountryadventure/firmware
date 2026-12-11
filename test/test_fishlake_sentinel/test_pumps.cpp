@@ -44,7 +44,7 @@ int main() {
     assert(r.pumps[0].v[CYCLE_MAX]>=r.pumps[0].v[CYCLE_AVG]);
     assert(valid(r));
     // Uncalibrated channels never invent amperage or an off state.
-    Monitor u;u.begin(1,53);
+    Monitor u;u.begin(1,53);assert(u.setIntervalMinutes(5));
     for(uint32_t t=11;t<=300011;t+=10) { u.sample(0,t,14000);u.sample(1,t,2000); }
     assert(u.closeDue(300011)&&u.next(300016,r));
     assert(r.pumps[0].running==0 && (r.pumps[0].quality&2));
