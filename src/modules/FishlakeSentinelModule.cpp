@@ -13,7 +13,7 @@ namespace {
 constexpr uint32_t NORMAL_REPORT_MS = 300000UL;
 constexpr uint32_t ALARM_REPORT_MS = 60000UL;
 constexpr uint32_t RETRY_MS = 5000UL;
-constexpr uint32_t MIN_EVENT_MS = 5000UL;
+constexpr uint32_t MIN_EVENT_MS = 1000UL;
 constexpr uint32_t DM_COOLDOWN_MS = 3000UL;
 }
 FishlakeSentinelModule::FishlakeSentinelModule()
@@ -52,17 +52,32 @@ bool FishlakeSentinelModule::sendText(uint32_t dest, uint8_t channel, const char
     ++queued; // local submit only, never a claim of RF delivery
     return true;
 }
-bool FishlakeSentinelModule::report(uint32_t dest, uint8_t channel, const char *reason)
+void FishlakeSentinelModule::enqueue(uint32_t now, const char *reason)
 {
-    char msg[160];
+    if (count == CAPACITY) {
+        // Preserve the most recent state; explicitly expose overflow rather than imply completeness.
+        head = (head + 1) % CAPACITY; --count; ++dropped;
+    }
+    events[(head + count) % CAPACITY] = {input.state, input.rawActive, reason, now, input.transitions};
+    ++count;
+}
+bool FishlakeSentinelModule::sendEvent(uint32_t dest, uint8_t channel, const Event &event)
+{
+    char msg[180];
+    const char *state = event.state == fishlake::AlarmInput::ALARM ? "ALARM" :
+                        event.state == fishlake::AlarmInput::NORMAL ? "NORMAL" : "UNKNOWN";
     const uint32_t next = sequence + 1;
-    snprintf(msg, sizeof(msg), "FLA1 state=%s raw=%u reason=%s seq=%lu up_ms=%lu changes=%lu",
-        input.name(), unsigned(input.rawActive ? 0 : 1), reason,
-        (unsigned long)next, (unsigned long)millis(), (unsigned long)input.transitions);
+    snprintf(msg, sizeof(msg), "FLA1 state=%s raw=%u reason=%s seq=%lu up_ms=%lu changes=%lu lost=%lu",
+        state, unsigned(event.rawActive ? 0 : 1), event.reason,
+        (unsigned long)next, (unsigned long)event.at, (unsigned long)event.changes, (unsigned long)dropped);
     if (!sendText(dest, channel, msg)) return false;
     sequence = next;
     LOG_INFO("Fishlake Sentinel %s", msg);
     return true;
+}
+bool FishlakeSentinelModule::report(uint32_t dest, uint8_t channel, const char *reason)
+{
+    return sendEvent(dest, channel, {input.state, input.rawActive, reason, millis(), input.transitions});
 }
 int32_t FishlakeSentinelModule::runOnce()
 {
@@ -74,21 +89,23 @@ int32_t FishlakeSentinelModule::runOnce()
         LOG_INFO("Fishlake Sentinel V1: IO1 GPIO17 active-low");
     }
     const bool changed = input.sample(now, digitalRead(PIN) == LOW);
-    if (changed) {
-        pending = true;
-        pendingReason = !everQueued ? "BOOT" : "CHANGE";
+    if (changed && (resolvedOnce || input.state != fishlake::AlarmInput::UNKNOWN)) {
+        enqueue(now, resolvedOnce ? "CHANGE" : "BOOT");
+        resolvedOnce = true;
     }
     const uint32_t period = input.state == fishlake::AlarmInput::NORMAL ? NORMAL_REPORT_MS : ALARM_REPORT_MS;
-    // First report waits for a resolved state; a later sampling interruption can report UNKNOWN.
-    const bool due = (!everQueued ? input.state != fishlake::AlarmInput::UNKNOWN :
-        (pending && uint32_t(now - lastQueued) >= MIN_EVENT_MS) ||
-        uint32_t(now - lastQueued) >= period);
-    if (due && uint32_t(now - lastAttempt) >= RETRY_MS) {
+    const bool due = count || (everQueued && uint32_t(now - lastQueued) >= period);
+    // Preserve confirmed edges during short RF/configuration delays; do not overwrite a brief alarm with CLEAR.
+    const uint32_t gap = count ? MIN_EVENT_MS : RETRY_MS;
+    if (due && uint32_t(now - lastAttempt) >= gap) {
         lastAttempt = now;
-        if (report(NODENUM_BROADCAST, channels.getPrimaryIndex(), pending ? pendingReason : "HEARTBEAT")) {
+        const uint8_t channel = channels.getPrimaryIndex();
+        const bool sent = count ? sendEvent(NODENUM_BROADCAST, channel, events[head]) :
+                                  report(NODENUM_BROADCAST, channel, "HEARTBEAT");
+        if (sent) {
+            if (count) { head = (head + 1) % CAPACITY; --count; }
             lastQueued = now;
             everQueued = true;
-            pending = false;
         }
     }
     return 5;
@@ -124,7 +141,7 @@ ProcessMessage FishlakeSentinelModule::handleReceived(const meshtastic_MeshPacke
     if (read) ok = report(mp.from,mp.channel,"DM");
     else if (diag) {
         char msg[180];
-        snprintf(msg,sizeof(msg),"FISHLake Sentinel V1 | GPIO17 active-low | state=%s raw=%u queued=%lu changes=%lu up_ms=%lu",
+        snprintf(msg,sizeof(msg),"Fishlake Sentinel V1 | GPIO17 active-low | state=%s raw=%u queued=%lu changes=%lu up_ms=%lu",
             input.name(), unsigned(input.rawActive?0:1), (unsigned long)queued,
             (unsigned long)input.transitions,(unsigned long)now);
         ok = sendText(mp.from,mp.channel,msg);
