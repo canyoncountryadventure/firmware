@@ -55,4 +55,23 @@ int main(){
     q.sample(0,AnalogAlarm::ACTIVE);
     q.sample(900,AnalogAlarm::ACTIVE);
     assert(q.state==AlarmInput::UNKNOWN); // 900 ms gap only contributes 50 ms evidence
+    // V2: defaults retain V1 semantics; opt-in low voltage fault becomes UNKNOWN.
+    AnalogAlarm f;AnalogQualifier fa;
+    AnalogAlarm::Settings settings;
+    assert(settings.valid()&&settings.fault==0);
+    settings.fault=800;settings.hold=1000;
+    assert(settings.valid());f.configure(settings);
+    for(uint32_t t=0;t<900;t+=5)step(f,fa,t,1100);
+    assert(fa.state==AlarmInput::ALARM&&!f.faultPending);
+    for(uint32_t t=900;t<1500;t+=5)step(f,fa,t,100);
+    assert(fa.state==AlarmInput::UNKNOWN&&f.faultPending&&!f.faultConfirmed);
+    for(uint32_t t=1500;t<2300;t+=5)step(f,fa,t,100);
+    assert(f.faultConfirmed&&fa.state==AlarmInput::UNKNOWN);
+    for(uint32_t t=2300;t<3200;t+=5)step(f,fa,t,1100);
+    assert(!f.faultPending&&!f.faultConfirmed&&fa.state==AlarmInput::ALARM);
+    for(uint32_t t=3200;t<5600;t+=5)step(f,fa,t,3300);
+    assert(fa.state==AlarmInput::NORMAL);
+    settings.fault=1800;assert(!settings.valid());
+    settings.fault=800;settings.low=1000;settings.high=1050;assert(!settings.valid());
+    settings.high=2500;settings.hold=0;assert(!settings.valid());
 }
