@@ -1,0 +1,6 @@
+Version: Fishlake Sentinel Seeed V2 (analog D0 configurable thresholds and wiring-fault detection)
+Source commit: 8c6fa6fbc009e8bb324690a7c15819c0a788c03c
+Target: seeed_xiao_fishlake_sentinel_v1
+Workflow run: 48855132297
+Built UTC: 2026-12-11T19:12:28Z
+Physical acceptance: pending
