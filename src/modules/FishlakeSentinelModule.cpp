@@ -347,12 +347,14 @@ bool FishlakeSentinelModule::pumpCommand(const meshtastic_MeshPacket &mp,const c
         return sendText(mp.from,mp.channel,"PUMP STATUS|DIAG|READ; PUMP 1|2 STATUS; admin: PUMP 1|2 ZERO, CAL <known_mA>, LIMITS <on off fault_mA>; PUMP INTERVAL <minutes>");
     if(!strncmp(cmd,"PUMP INTERVAL ",14)) {
         unsigned long minutes=0;char trailing=0;
-        if(sscanf(cmd+14,"%lu %c",&minutes,&trailing)!=1 || !pumps.setIntervalMinutes(uint32_t(minutes)))
+        if(sscanf(cmd+14,"%lu %c",&minutes,&trailing)!=1 ||
+           !(minutes==5||minutes==10||minutes==15||minutes==30||minutes==60))
             return sendText(mp.from,mp.channel,"INVALID: PUMP INTERVAL 5|10|15|30|60");
         if(!authorized(mp))return sendText(mp.from,mp.channel,"DENIED: configured PKI Admin Key required");
         auto state=pumpSettings;state.minutes=uint32_t(minutes);
         if(!pumpStore.save(state))return sendText(mp.from,mp.channel,"ERROR: pump settings not saved");
         pumpSettings=state;
+        pumps.setIntervalMinutes(uint32_t(minutes));
         snprintf(reply,sizeof(reply),"SAVED pump interval=%lu min rev=%lu",minutes,(unsigned long)pumpStore.revision);
         return sendText(mp.from,mp.channel,reply);
     }
