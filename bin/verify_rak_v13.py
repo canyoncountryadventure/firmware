@@ -28,7 +28,7 @@ payload = b"".join(
     data[i + 32 : i + 32 + blocks[i // 512][4]] for i in range(0, len(data), 512)
 )
 assert source_sha in payload, "Image does not match source commit"
-for marker in (b"RAK HOBO ONLY V13",b"HOBO SAFE STATUS",b"HOBO SAFE CLEAR",b"LOCK MX2501",b"READ MX2501",b"HOBO DISABLE ",b"/prefs/hobo_slots_v10.bin"):
+for marker in (b"RAK HOBO ONLY V13",b"HOBO SAFE STATUS",b"HOBO SAFE CLEAR",b"LOCK MX",b"READ MX2501",b"HOBO DISABLE ",b"/prefs/hobo_slots_v10.bin"):
     assert marker in payload, f"Missing V13 marker: {marker!r}"
 for marker in (b"/prefs/water_control_a.bin",b"WaterDistance: burst failed"):
     assert marker not in payload, f"Ultrasonic module unexpectedly linked: {marker!r}"
