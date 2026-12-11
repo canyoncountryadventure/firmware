@@ -373,7 +373,11 @@ bool CcaCloudRemote::syncConfig()
 
     uint32_t proposedForce=0;
     JSONValue *forcePoll=root->Child("force_poll_revision");
-    if(forcePoll&&!numericValue(forcePoll,proposedForce))return false;
+    if(forcePoll){
+        if(!forcePoll->IsNumber()||forcePoll->AsNumber()<0||forcePoll->AsNumber()>4294967295.0||
+           forcePoll->AsNumber()!=static_cast<uint32_t>(forcePoll->AsNumber()))return false;
+        proposedForce=static_cast<uint32_t>(forcePoll->AsNumber());
+    }
     CcaRemoteDmSetting proposedDm[MAX_DM_OVERRIDES] = {};
     size_t newDmCount = 0;
     JSONValue *dm = root->Child("auto_dm");
