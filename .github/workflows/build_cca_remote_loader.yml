@@ -49,7 +49,7 @@ jobs:
           python -c 'from pathlib import Path; import sys; b=Path(sys.argv[1]).read_bytes(); assert b[0]==0xe9 and b"CCA_PULL_1" in b' "$bin"
           mkdir -p loader-release
           cp "$bin" loader-release/CCA-Heltec-V10-Remote-Loader-11-25-26.bin
-          sha256sum loader-release/*.bin > loader-release/SHA256SUMS.txt
+          (cd loader-release && sha256sum *.bin > SHA256SUMS.txt)
           echo 'USB-only loader offset: 0x650000 (16 MB Heltec V4)' > loader-release/INSTALL-NOTE.txt
           echo 'Do not write at 0x0; do not erase NVS or repartition.' >> loader-release/INSTALL-NOTE.txt
       - name: Publish verified loader as build artifact (not an automatic flash)
