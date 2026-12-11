@@ -1,12 +1,17 @@
 #include "HoboHttpGatewayModule.h"
 #include "CcaCc01DmParser.h"
 #include "CcaCloudRemote.h"
+#include "CcaRemoteOtaStage.h"
 #include "CcaGatewayRebootDm.h"
 #include "CcaTlsMemory.h"
 
 #if defined(ARCH_ESP32) && HAS_WIFI && HOBO_HTTP_GATEWAY_ENABLED
 
 #include "NodeDB.h"
+#include "MeshService.h"
+#include "Router.h"
+#include "Channels.h"
+#include <time.h>
 #include "gps/RTC.h"
 #include "main.h"
 #include "../mesh/generated/meshtastic/telemetry.pb.h"
@@ -175,6 +180,14 @@ HoboHttpGatewayModule::HoboHttpGatewayModule()
       concurrency::OSThread("cca_sensor_http_gateway"),
       uploadQueue(UPLOAD_QUEUE_SIZE), cloudQueue(UPLOAD_QUEUE_SIZE)
 {
+#if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
+    isPromiscuous=true;
+    flBoot=millis();
+    setInterval(100);
+    LOG_INFO("Fishlake Sentinel Gateway V1: only node 0x48d70845");
+    return;
+#endif
+
     isPromiscuous = true;
     uploadQueue.setReader(this);
     Preferences saved;
@@ -321,6 +334,10 @@ HoboHttpGatewayModule::HoboHttpGatewayModule()
 
 bool HoboHttpGatewayModule::wantPacket(const meshtastic_MeshPacket *p)
 {
+#if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
+    return flWant(p);
+#endif
+
     if (p == nullptr || p->which_payload_variant != meshtastic_MeshPacket_decoded_tag)
         return false;
     // Decode only CC01's LongFast DMs addressed to Heltec; never ingest chat.
@@ -444,6 +461,10 @@ void HoboHttpGatewayModule::fillLocalCommon(UploadJob &job, uint16_t sequence)
 bool HoboHttpGatewayModule::queueLocalEnvironment(float temperatureC, const char *loggerModel, const char *loggerMac,
                                                    int8_t bleRssi, uint16_t sequence)
 {
+#if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
+    return false;
+#endif
+
     UploadJob job = {};
     job.type = JobType::ENVIRONMENT;
     fillLocalCommon(job, sequence);
@@ -465,6 +486,10 @@ bool HoboHttpGatewayModule::queueLocalMX2001(float waterLevelFt, float temperatu
                                               uint16_t temperatureRaw, const char *loggerMac, int8_t bleRssi,
                                               uint16_t sequence)
 {
+#if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
+    return false;
+#endif
+
     UploadJob job = {};
     job.type = JobType::MX2001;
     fillLocalCommon(job, sequence);
@@ -751,6 +776,10 @@ bool HoboHttpGatewayModule::enqueueDevice(const meshtastic_MeshPacket &mp)
 
 ProcessMessage HoboHttpGatewayModule::handleReceived(const meshtastic_MeshPacket &mp)
 {
+#if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
+    return flReceive(mp);
+#endif
+
     if (isDuplicate(mp)) {
         if (mp.decoded.portnum == meshtastic_PortNum_TEXT_MESSAGE_APP)
             ++cc01Duplicates;
@@ -1059,6 +1088,10 @@ bool HoboHttpGatewayModule::upload(const UploadJob &job)
 
 String HoboHttpGatewayModule::autoDmSnapshotJson() const
 {
+#if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
+    return flStatus();
+#endif
+
     // This is actual runtime state, not the desired Cloudflare override list.
     // No dynamic modification of station policies or recurring DM schedules.
     String json;
@@ -1107,6 +1140,10 @@ String HoboHttpGatewayModule::autoDmSnapshotJson() const
 
 String HoboHttpGatewayModule::statusJson()
 {
+#if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
+    return "{\"fishlake\":"+flStatus()+",\"remote\":"+CcaCloudRemote::statusJson()+"}";
+#endif
+
     const char *state = cc01Phase == Cc01Phase::Water ? "waiting_water" :
                         cc01Phase == Cc01Phase::Hobo ? "waiting_hobo" :
                         cc01Phase == Cc01Phase::Done ? "done" : "idle";
@@ -1315,6 +1352,10 @@ bool HoboHttpGatewayModule::handleAirQualityDm(const String &text,uint32_t sende
 
 int32_t HoboHttpGatewayModule::runOnce()
 {
+#if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
+    return flRun();
+#endif
+
     ++healthLoopCycles;
     // Apply Cloudflare overrides only when a new signed-in remote config
     // version arrives. All legacy V9 Clock station policies remain otherwise.
@@ -1416,5 +1457,127 @@ int32_t HoboHttpGatewayModule::runOnce()
               static_cast<unsigned long>(job.packetId));
     return 1000;
 }
+
+
+#if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
+bool HoboHttpGatewayModule::flPrivate(uint8_t ch) const {
+    if(ch>=channels.getNumChannels()||channels.isDefaultChannel(ch))return false;
+    const auto &c=channels.getByIndex(ch);
+    const auto &k=c.settings.psk;
+    if(c.role==meshtastic_Channel_Role_DISABLED||(k.size!=16&&k.size!=32))return false;
+    bool any=false;for(size_t i=0;i<k.size;i++)any|=k.bytes[i]!=0;return any;
+}
+bool HoboHttpGatewayModule::flWant(const meshtastic_MeshPacket *p){
+    if(!p||!nodeDB||p->which_payload_variant!=meshtastic_MeshPacket_decoded_tag||
+       p->decoded.portnum!=meshtastic_PortNum_TEXT_MESSAGE_APP||!flPrivate(p->channel))return false;
+    const uint32_t from=getFrom(p), me=nodeDB->getNodeNum();
+    if(!from||from==me)return false;
+    if(from==fishlake::NODE && (isBroadcast(p->to)||p->to==me))return true;
+    // Only actual direct messages to this gateway may invoke read-only control.
+    return p->to==me;
+}
+bool HoboHttpGatewayModule::flSend(uint32_t to,uint8_t channel,const char *text){
+    if(!nodeDB||!router||!service||!to||!flPrivate(channel)||!config.lora.tx_enabled||
+       config.lora.region==meshtastic_Config_LoRaConfig_RegionCode_UNSET)return false;
+    auto *p=router->allocForSending();if(!p)return false;
+    p->to=to;p->channel=channel;p->want_ack=true;p->decoded.portnum=meshtastic_PortNum_TEXT_MESSAGE_APP;p->decoded.want_response=false;
+    size_t n=strlen(text);if(n>sizeof(p->decoded.payload.bytes))n=sizeof(p->decoded.payload.bytes);
+    memcpy(p->decoded.payload.bytes,text,n);p->decoded.payload.size=n;
+    service->sendToMesh(p,RX_SRC_LOCAL,true);return true;
+}
+ProcessMessage HoboHttpGatewayModule::flReceive(const meshtastic_MeshPacket &p){
+    if(!flWant(&p))return ProcessMessage::CONTINUE;
+    uint32_t now=millis(),from=getFrom(&p);
+    fishlake::Alarm a{};
+    if(fishlake::parse(p.decoded.payload.bytes,p.decoded.payload.size,a)){
+        if(from!=fishlake::NODE||!p.id||(a.reason==fishlake::DM? p.to!=nodeDB->getNodeNum():!isBroadcast(p.to)))return ProcessMessage::CONTINUE;
+        for(size_t i=0;i<64;i++)if(flSeenId[i]==p.id&&uint32_t(now-flSeenAt[i])<3600000UL)return ProcessMessage::CONTINUE;
+        if(flCount==FL_CAPACITY){flHead=(flHead+1)%FL_CAPACITY;--flCount;++flDropped;}
+        time_t wall=time(nullptr);
+        flQueue[(flHead+flCount)%FL_CAPACITY]={a,p.id,now,wall>=1700000000&&wall<=UINT32_MAX?uint32_t(wall):0,p.rx_rssi,p.rx_snr};
+        ++flCount;flSeenId[flSeenPos]=p.id;flSeenAt[flSeenPos]=now;flSeenPos=(flSeenPos+1)%64;
+        flHaveAny=true;flLastAny=now;flLast=a;
+        if(a.reason==fishlake::DM){flHaveReply=true;flLastReply=now;flAttempts=0;}
+        else{flHaveAuto=true;flLastAuto=now;flAttempts=0;}
+        LOG_INFO("Fishlake FLA1 state=%s reason=%s seq=%lu",fishlake::stateName(a.state),fishlake::reasonName(a.reason),(unsigned long)a.seq);
+        return ProcessMessage::CONTINUE;
+    }
+    if(p.to!=nodeDB->getNodeNum()||p.decoded.payload.size==0||p.decoded.payload.size>=80)return ProcessMessage::CONTINUE;
+    char b[80]={};
+    for(size_t i=0;i<p.decoded.payload.size;i++){unsigned char ch=p.decoded.payload.bytes[i];if(!ch)return ProcessMessage::CONTINUE;b[i]=char(std::toupper(ch));}
+    String cmd(b);cmd.trim();if(cmd.startsWith("/"))cmd.remove(0,1);
+    if(cmd!="VERSION"&&cmd!="STATUS"&&cmd!="DIAG"&&cmd!="HELP"&&cmd!="PING"&&cmd!="SYNC"&&cmd!="HEALTH"&&cmd!="POLL"&&cmd!="POLL FISHLAKE"&&cmd!="POLL DOCTOR CREEK"&&cmd!="POLL READ"&&cmd!="POLL ALARM")return ProcessMessage::CONTINUE;
+    if(flControlSeen&&uint32_t(now-flLastControl)<3000UL)return ProcessMessage::CONTINUE;
+    flLastControl=now;flControlSeen=true;
+    String reply;
+    if(cmd=="VERSION")reply="Fishlake Sentinel Gateway V1 (Heltec V4)";
+    else if(cmd=="PING")reply="Fishlake gateway PONG";
+    else if(cmd=="HELP")reply="VERSION STATUS DIAG PING SYNC HEALTH POLL FISHLAKE (alarm-only)";
+    else if(cmd=="SYNC")reply=CcaCloudRemote::requestSync()?"Fishlake config sync requested":"Sync rate limited";
+    else if(cmd=="HEALTH"){CcaCloudRemote::requestHealth();reply="Fishlake health report requested";}
+    else if(cmd.startsWith("POLL")){
+        if(flRequestSent&&uint32_t(now-flLastRequest)<10000UL)reply="Poll rate limited";
+        else if(flSend(fishlake::NODE,channels.getPrimaryIndex(),"ALARM READ")){flLastRequest=now;flRequestSent=true;++configuredPollRequests;reply="Fishlake ALARM READ submitted; see STATUS for result";}
+        else reply="Poll unavailable; check private channel and radio";
+    }else{
+        reply="Fishlake V1 state="+String(flHaveAny?fishlake::stateName(flLast.state):"UNKNOWN")+
+          " rx_age_s="+(flHaveAny?String((now-flLastAny)/1000):String("none"))+
+          " queue="+String(flCount)+" lost="+String(flDropped)+" HTTP="+String(lastHttpStatus)+
+          " WiFi="+String(WiFi.isConnected()?"ON":"OFF")+" cfg="+String(CcaCloudRemote::configVersion())+
+          " OTA="+String(CcaRemoteOtaStage::loaderReady()?"ready":"loader needed");
+    }
+    flSend(from,p.channel,reply.c_str());return ProcessMessage::CONTINUE;
+}
+String HoboHttpGatewayModule::flStatus() const {
+    const uint32_t now=millis();
+    return "{\"schema\":1,\"node\":"+String(fishlake::NODE)+",\"poll_enabled\":"+(flPolling?String("true"):String("false"))+
+        ",\"interval_minutes\":"+String(flMinutes)+",\"last_auto_age_seconds\":"+(flHaveAuto?String((now-flLastAuto)/1000):String("null"))+
+        ",\"last_reply_age_seconds\":"+(flHaveReply?String((now-flLastReply)/1000):String("null"))+
+        ",\"last_rx_age_seconds\":"+(flHaveAny?String((now-flLastAny)/1000):String("null"))+
+        ",\"state\":\""+String(flHaveAny?fishlake::stateName(flLast.state):"UNKNOWN")+"\",\"queue\":"+String(flCount)+
+        ",\"dropped\":"+String(flDropped)+",\"requests\":"+String(configuredPollRequests)+",\"http\":"+String(lastHttpStatus)+"}";
+}
+bool HoboHttpGatewayModule::flUpload(const FlJob &j){
+    if(!strlen(fishlake::key())||!WiFi.isConnected()||time(nullptr)<1700000000)return false;
+    CcaV13UploadOp op(true);CcaTlsMemory::Client client(op.memory);client.setCACert(FISHLAKE_CA_BUNDLE);client.setHandshakeTimeout(8);
+    HTTPClient http;http.setConnectTimeout(8000);http.setTimeout(8000);
+    if(!http.begin(client,HOBO_HTTP_GATEWAY_URL)){lastHttpStatus=-101;return false;}
+    http.addHeader("Content-Type","application/json");http.addHeader("X-Ingest-Key",fishlake::key());
+    String body="{\"gateway\":\"heltec-fishlake\",\"node\":"+String(fishlake::NODE)+",\"packet_id\":"+String(j.packet)+
+      ",\"state\":\""+fishlake::stateName(j.alarm.state)+"\",\"reason\":\""+fishlake::reasonName(j.alarm.reason)+"\",\"raw\":"+String(j.alarm.raw)+
+      ",\"seq\":"+String(j.alarm.seq)+",\"up_ms\":"+String(j.alarm.up_ms)+",\"changes\":"+String(j.alarm.changes)+
+      ",\"lost\":"+String(j.alarm.lost)+",\"gateway_dropped\":"+String(flDropped)+",\"received_utc\":"+String(j.receivedUtc)+
+      ",\"age_ms\":"+String(uint32_t(millis()-j.at))+",\"rssi\":"+String(j.rssi)+",\"snr\":"+String(j.snr,2)+"}";
+    ++healthPostAttempts;
+    const int status=http.POST(body);op.memory.response(status,client);lastHttpStatus=status;
+    CcaCloudRemote::recordUploadResponse(true,status);http.end();
+    if(status==200||status==201){++uploadedJobs;return true;}return false;
+}
+int32_t HoboHttpGatewayModule::flRun(){
+    ++healthLoopCycles;const uint32_t now=millis();
+    static bool ntpStarted=false;
+    if(WiFi.isConnected()&&!ntpStarted){configTime(0,0,"time.cloudflare.com","pool.ntp.org");ntpStarted=true;}
+    const uint32_t rev=CcaCloudRemote::remoteDmRevision();
+    if(rev&&rev!=flLastRemote){
+        CcaRemoteDmSetting s[1]={};size_t n=CcaCloudRemote::readRemoteDmSettings(s,1);
+        if(n==1&&s[0].node==fishlake::NODE){flPolling=s[0].enabled;flMinutes=s[0].minutes;}
+        flLastRemote=rev;
+    }
+    const uint32_t interval=uint32_t(flMinutes)*60000UL;
+    const bool stale=uint32_t(now-(flHaveAuto?flLastAuto:flBoot))>=interval;
+    if(flPolling&&stale&&(!flRequestSent||uint32_t(now-flLastRequest)>=(flAttempts<3?30000UL:interval))){
+        if(flSend(fishlake::NODE,channels.getPrimaryIndex(),"ALARM READ")){
+            flLastRequest=now;flRequestSent=true;++configuredPollRequests;
+            if(flAttempts<3)++flAttempts;else flAttempts=1;
+        }
+    }
+    if(flCount&&WiFi.isConnected()&&strlen(fishlake::key())&&time(nullptr)>=1700000000&&
+       (int32_t(now-flNextUpload)>=0)&&CcaTlsMemory::canAttempt(5)){
+        if(flUpload(flQueue[flHead])){flHead=(flHead+1)%FL_CAPACITY;--flCount;flRetry=5000;flNextUpload=millis()+100;}
+        else{flNextUpload=millis()+flRetry;flRetry=flRetry<150000UL?flRetry*2:300000UL;}
+    }
+    return 100;
+}
+#endif
 
 #endif // ARCH_ESP32 && HAS_WIFI && HOBO_HTTP_GATEWAY_ENABLED
