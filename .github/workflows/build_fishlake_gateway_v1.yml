@@ -11,6 +11,8 @@ on:
       - 'README.md'
       - '.github/workflows/build_firmware.yml'
       - '.github/workflows/build_fishlake_gateway_v1.yml'
+      - '.github/workflows/build_cca_remote_loader.yml'
+      - 'tools/cca_remote_ota/**'
   workflow_dispatch:
 concurrency:
   group: fishlake-sentinel-gateway-v1
@@ -45,9 +47,11 @@ jobs:
       version: fishlake-sentinel-gateway-v1-${{ github.run_number }}
       pio_env: heltec-v4
       platform: esp32s3
+  build-loader:
+    uses: ./.github/workflows/build_cca_remote_loader.yml
   publish:
     if: github.ref == 'refs/heads/Fishlake-Sentinel-Gateway-v1'
-    needs: [protocol-tests, build-fishlake]
+    needs: [protocol-tests, build-fishlake, build-loader]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -59,7 +63,11 @@ jobs:
           pattern: firmware-esp32s3-heltec-v4-fishlake-sentinel-gateway-v1-*
           path: firmware-output
           merge-multiple: true
-      - name: Verify and publish app and USB companion package
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cca-heltec-v10-remote-loader
+          path: loader-output
+      - name: Verify and publish app, USB companion and independent recovery loader
         run: |
           set -euo pipefail
           dir=downloads/Fishlake-Sentinel-Gateway-v1
@@ -74,6 +82,9 @@ jobs:
           assert b'Fishlake Sentinel Gateway V1' in b
           PY
           cp "$src" "$dir/Fishlake-Sentinel-Gateway-v1.bin"
+          (cd loader-output && sha256sum -c SHA256SUMS.txt)
+          cp loader-output/CCA-Heltec-V10-Remote-Loader-11-25-26.bin "$dir/CCA-Heltec-Remote-Loader.bin"
+          cp loader-output/INSTALL-NOTE.txt "$dir/LOADER-INSTALL.txt"
           (cd firmware-output && zip -q -r "../$dir/Fishlake-Sentinel-Gateway-v1.zip" . -x '*.elf')
           printf 'Source commit: %s\nRun: %s\nHardware: Heltec WiFi LoRa 32 V4 OLED\nPhysical acceptance: pending\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$dir/BUILD.txt"
           (cd "$dir" && sha256sum *.bin *.zip) > "$dir/SHA256SUMS.txt"

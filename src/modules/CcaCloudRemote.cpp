@@ -416,7 +416,7 @@ bool CcaCloudRemote::syncConfig()
     }
     JSONValue *verbose = root->Child("verbose_diagnostics");
     if (verbose && !verbose->IsBool()) return false;
-    // OTA is a signed manifest CHECK only in V10. It cannot install unattended.
+    // A signed, Fishlake-scoped manifest may stage only with the independent loader and an empty upload queue.
     JSONValue *ota = root->Child("ota");
     bool approved = false;
     String authorizedVersion, authorizedUrl, authorizedHash;
@@ -461,7 +461,7 @@ bool CcaCloudRemote::syncConfig()
     preventiveHours = newHours;
     if (configChanged || controlsChanged) requestedHealth = true;
     portEXIT_CRITICAL(&cloudLock);
-    snprintf(otaReason, sizeof(otaReason), "%s", approved ? "signed manifest verified; install disabled" : "not authorized");
+    snprintf(otaReason, sizeof(otaReason), "%s", approved ? "signed manifest verified; waiting to stage" : "not authorized");
 
     if (configChanged || controlsChanged) {
         Preferences p;

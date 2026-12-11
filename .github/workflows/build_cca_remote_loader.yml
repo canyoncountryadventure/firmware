@@ -6,6 +6,7 @@ on:
       - 'tools/cca_remote_ota/**'
       - '.github/workflows/build_cca_remote_loader.yml'
   workflow_dispatch:
+  workflow_call:
 permissions: read-all
 jobs:
   self-update-loader:
@@ -45,6 +46,7 @@ jobs:
           size=$(stat -c %s "$bin")
           echo "Loader application size: $size bytes"
           test "$size" -lt 655360 || { echo "::error::Loader too large for reserved OTA_1 region"; exit 1; }
+          python -c 'from pathlib import Path; import sys; b=Path(sys.argv[1]).read_bytes(); assert b[0]==0xe9 and b"CCA_PULL_1" in b' "$bin"
           mkdir -p loader-release
           cp "$bin" loader-release/CCA-Heltec-V10-Remote-Loader-11-25-26.bin
           sha256sum loader-release/*.bin > loader-release/SHA256SUMS.txt
