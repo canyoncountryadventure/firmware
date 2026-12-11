@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import {webcrypto} from "node:crypto";
+import {readFile} from "node:fs/promises";
+globalThis.crypto=webcrypto;
+const code=await readFile("cloudflare/cces-fishlake-sentinel/worker.js","utf8");
+const {default:worker,validAlarm}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
+const root="https://example.invalid";
+const key="fl_"+"A".repeat(27); // synthetic test key, never deployed
+const row={revision:1,poll_enabled:1,poll_minutes:5,reboot_hours:0,verbose:0,ota_enabled:0};
+let writes=[];
+const DB={prepare(sql){return {bind(...args){return {async first(){return row},async run(){writes.push({sql,args});return {success:true}}}}}}};
+const env={DB,FISHLAKE_GATEWAY_KEY:key};
+const sample={gateway:"heltec-fishlake",node:1222051909,packet_id:1,state:"ALARM",reason:"CHANGE",raw:0,seq:2,up_ms:1000,changes:1,lost:0,gateway_dropped:0,received_utc:0,age_ms:1,rssi:-40,snr:8};
+const request=(path,d,k=key)=>new Request(root+path,{method:d?"POST":"GET",headers:{"X-Ingest-Key":k,"content-type":"application/json"},...(d?{body:JSON.stringify(d)}:{})});
+assert(validAlarm(sample));assert(!validAlarm({...sample,node:1}));assert(!validAlarm({...sample,state:"INVALID"}));
+assert.equal((await worker.fetch(request("/v10/config"),{DB})).status,503);
+assert.equal((await worker.fetch(request("/v10/config",null,"bad"),env)).status,401);
+const config=await (await worker.fetch(request("/v10/config"),env)).json();
+assert.equal(config.nodes.length,1);assert.equal(config.nodes[0].id,1222051909);assert.equal(config.ota.enabled,false);
+assert.equal((await worker.fetch(request("/v1/alarm",{...sample,node:123}),env)).status,422);assert.equal(writes.length,0);
+assert.equal((await worker.fetch(request("/v1/alarm",sample),env)).status,200);
+assert.match(writes[0].sql,/fishlake_sentinel_test_packets/);
+assert.equal((await worker.fetch(request("/v1/alarm",{...sample,state:"UNKNOWN",raw:1}),env)).status,200);
+assert.equal(writes.length,2);assert.equal(writes[1].args[4],"UNKNOWN");
+assert.equal((await worker.fetch(request("/v10/health",{firmware:"FISHLAKE-GATEWAY-V1",uptime_seconds:30,config_version:1,queue_depth:0,auto_dm_state:{node:1222051909}}),env)).status,200);
+assert.match(writes[2].sql,/fishlake_sentinel_health/);
