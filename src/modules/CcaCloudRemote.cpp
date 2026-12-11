@@ -12,6 +12,7 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <cstdio>
+#include <time.h>
 #include <cstring>
 #include <esp_heap_caps.h>
 #include <esp_system.h>
@@ -35,11 +36,11 @@ constexpr size_t MAX_CLOUD_NODES = 24;
 constexpr size_t MAX_DM_OVERRIDES = 16;
 constexpr uint32_t CONFIG_INTERVAL_MS = 300000UL; // five minutes
 constexpr uint32_t BOOT_DELAY_MS = 20000UL;
-const uint32_t INITIAL_CLOUD_NODES[] = {1439303287UL, 1668198402UL}; // DYPA08 1 and 2
+const uint32_t INITIAL_CLOUD_NODES[] = {1222051909UL}; // Fishlake test only
 
 portMUX_TYPE cloudLock = portMUX_INITIALIZER_UNLOCKED;
-uint32_t cloudNodes[MAX_CLOUD_NODES] = {1439303287UL, 1668198402UL};
-size_t cloudCount = 2;
+uint32_t cloudNodes[MAX_CLOUD_NODES] = {1222051909UL};
+size_t cloudCount = 1;
 uint32_t cloudVersion = 0;
 CcaRemoteDmSetting dmOverrides[MAX_DM_OVERRIDES] = {};
 size_t dmCount = 0;
@@ -50,7 +51,7 @@ std::atomic<bool> requestedHealth{false};
 std::atomic<bool> requestedSync{false};
 bool forcedSyncUsed = false;
 uint32_t lastForcedSync = 0;
-uint16_t preventiveHours = 12;
+uint16_t preventiveHours = 0;
 char bootToken[17]={};
 cca_v14_schedule::Remote remoteSchedule;
 char otaVersion[64] = {};
@@ -123,15 +124,15 @@ CcaCloudRemote::CcaCloudRemote() : concurrency::OSThread("cca_cloud_remote")
     bootAt = millis();
     snprintf(bootToken,sizeof(bootToken),"%08lx%08lx",static_cast<unsigned long>(esp_random()),static_cast<unsigned long>(esp_random()));
     Preferences p;
-    if (p.begin("cca_cf_remote", true)) {
+    if (p.begin("fl_remote_v1", true)) {
         const uint8_t count = p.getUChar("count", 0);
-        const uint16_t hours = p.getUShort("reboot_hours", 12);
+        const uint16_t hours = p.getUShort("reboot_hours", 0);
         if (hours == 0 || hours == 12 || hours == 24 || hours == 168) preventiveHours = hours;
         verboseHealth = p.getBool("verbose", false);
-        if (count > 0 && count <= MAX_CLOUD_NODES &&
+        if (count == 1 &&
             p.getBytesLength("nodes") == count * sizeof(uint32_t)) {
             uint32_t stored[MAX_CLOUD_NODES] = {};
-            if (p.getBytes("nodes", stored, count * sizeof(uint32_t)) == count * sizeof(uint32_t)) {
+            if (p.getBytes("nodes", stored, count * sizeof(uint32_t)) == count * sizeof(uint32_t) && stored[0] == 1222051909UL) {
                 portENTER_CRITICAL(&cloudLock);
                 memcpy(cloudNodes, stored, count * sizeof(uint32_t));
                 cloudCount = count;
@@ -213,7 +214,7 @@ String CcaCloudRemote::statusJson()
     revision = dmRevision;
     canStage = otaAvailable;
     portEXIT_CRITICAL(&cloudLock);
-    String s = "{\"build\":\"heltec-gateway-v20-cv3\",\"remote_config_version\":" + String(v) +
+    String s = "{\"build\":\"fishlake-sentinel-gateway-v1\",\"remote_config_version\":" + String(v) +
                ",\"cloud_nodes\":" + String(stations) +
                ",\"remote_dm_revision\":" + String(revision) +
                ",\"sync_ok\":" + String(successCount) +
@@ -239,19 +240,14 @@ bool CcaCloudRemote::verifyOtaManifest(const String &version, const String &url,
     // Check/approve manifests here, but never overwrite its loader partition.
     // An installer must be validated against the Heltec V4 OTA partition
     // scheme before OTA install is enabled in a later audited release.
-    if (version.isEmpty() || version.length() > 63 || sha.length() != 64 ||
+    if (!version.startsWith("fishlake-sentinel-gateway-") || version.length() > 63 || sha.length() != 64 ||
         signature.length() != 64) return false;
-    const String cloudPrefix = "https://cces-mesh-remote.raspy-lake-a7f4.workers.dev/v10/firmware/";
-    bool cloudAllowed = url.startsWith(cloudPrefix) && url.length() == cloudPrefix.length() + 64;
-    if (cloudAllowed) {
-        for (size_t i = cloudPrefix.length(); i < url.length(); ++i) {
-            uint8_t unused = 0;
-            if (!hexDigit(url[i], unused)) { cloudAllowed = false; break; }
-        }
-    }
-    if (!cloudAllowed &&
-        !url.startsWith("https://raw.githubusercontent.com/canyoncountryadventure/firmware/") &&
-        !url.startsWith("https://github.com/canyoncountryadventure/firmware/")) return false;
+    const String prefix = "https://raw.githubusercontent.com/canyoncountryadventure/firmware/";
+    if (!url.startsWith(prefix)) return false;
+    const String tail=url.substring(prefix.length());
+    if(tail.length()<41||tail[40]!='/'||!tail.substring(41).startsWith("downloads/Fishlake-Sentinel-Gateway-v1/")||!tail.endsWith(".bin"))return false;
+    for(size_t i=0;i<40;i++){uint8_t unused=0;if(!hexDigit(tail[i],unused))return false;}
+    if(tail.indexOf("..")>=0||tail.indexOf('?')>=0||tail.indexOf('#')>=0)return false;
     for (size_t i = 0; i < sha.length(); ++i) {
         uint8_t unused = 0;
         if (!hexDigit(sha[i], unused)) return false;
@@ -269,7 +265,7 @@ static void probeLegacyTransport()
 {
     CcaV13TlsOp operation(4);
     CcaTlsMemory::Client client(operation.memory);
-    client.setInsecure();
+    client.setCACert(FISHLAKE_CA_BUNDLE);
     client.setHandshakeTimeout(8);
     HTTPClient http;
     http.setConnectTimeout(8000);
@@ -287,7 +283,7 @@ static void probeLegacyTransport()
 
 bool CcaCloudRemote::syncConfig()
 {
-    if (!WiFi.isConnected() || strlen(HOBO_HTTP_GATEWAY_INGEST_KEY) == 0) {
+    if (!WiFi.isConnected() || time(nullptr)<1700000000 || strlen(HOBO_HTTP_GATEWAY_INGEST_KEY) == 0) {
         snprintf(lastConfigError, sizeof(lastConfigError), "WiFi disconnected or gateway key missing");
         lastCloudCode = -100;
         return false;
@@ -302,7 +298,7 @@ bool CcaCloudRemote::syncConfig()
     {
         CcaV13TlsOp operation(1); // Cloudflare config GET + response parse.
         CcaTlsMemory::Client client(operation.memory);
-        client.setInsecure(); // Mirrors V9 gateway transport.
+        client.setCACert(FISHLAKE_CA_BUNDLE); // Mirrors V9 gateway transport.
         client.setHandshakeTimeout(12); // seconds, independent of HTTP read timeout
         HTTPClient http;
         client.setTimeout(12000);
@@ -346,18 +342,18 @@ bool CcaCloudRemote::syncConfig()
     JSONValue *gateway = root->Child("gateway");
     JSONValue *v = root->Child("version");
     JSONValue *nodes = root->Child("nodes");
-    if (!gateway || !gateway->IsString() || gateway->AsString() != "heltec-moab" ||
+    if (!gateway || !gateway->IsString() || gateway->AsString() != "heltec-fishlake" ||
         !nodes || !nodes->IsArray() || !v || !v->IsNumber()) return false;
     const uint32_t version = static_cast<uint32_t>(v->AsNumber());
     if (version == 0 || v->AsNumber() != version) return false;
     const JSONArray &items = nodes->AsArray();
-    if (items.empty() || items.size() > MAX_CLOUD_NODES) return false;
+    if (items.size() != 1) return false;
     uint32_t proposed[MAX_CLOUD_NODES] = {};
     size_t count = 0;
     for (JSONValue *item : items) {
         if (!item || !item->IsObject()) return false;
         uint32_t id = 0;
-        if (!numericValue(item->Child("id"), id)) return false;
+        if (!numericValue(item->Child("id"), id) || id != 1222051909UL) return false;
         JSONValue *dest = item->Child("destination");
         if (!dest || !dest->IsString() || dest->AsString() != "cloudflare") return false;
         bool duplicate = false;
@@ -371,7 +367,7 @@ bool CcaCloudRemote::syncConfig()
     JSONValue *dm = root->Child("auto_dm");
     if (dm && dm->IsArray()) {
         const JSONArray &arr = dm->AsArray();
-        if (arr.size() > MAX_DM_OVERRIDES) return false;
+        if (arr.size() > 1) return false;
         for (JSONValue *item : arr) {
             if (!item || !item->IsObject()) return false;
             uint32_t id = 0;
@@ -380,8 +376,7 @@ bool CcaCloudRemote::syncConfig()
             JSONValue *interval = item->Child("interval_minutes");
             if (!enabled || !enabled->IsBool() || !interval || !interval->IsNumber()) return false;
             const uint32_t minutes = static_cast<uint32_t>(interval->AsNumber());
-            if ((minutes != 15 && minutes != 30 && minutes != 45 &&
-                 minutes != 60 && minutes != 360 && minutes != 720 && minutes != 1440) ||
+            if ((minutes != 5 && minutes != 10 && minutes != 15 && minutes != 30 && minutes != 60) ||
                 interval->AsNumber() != minutes) return false;
             proposedDm[newDmCount++] = {id, static_cast<uint16_t>(minutes), enabled->AsBool()};
         }
@@ -389,7 +384,8 @@ bool CcaCloudRemote::syncConfig()
 
     cca_v14_schedule::Remote scheduled;
     JSONValue *schedule = root->Child("scheduled");
-    if (schedule) {
+    if (schedule) { return false; // no watershed schedule imports
+
         if (!schedule->IsObject() || !numericValue(schedule->Child("revision"), scheduled.revision)) return false;
         JSONValue *force=schedule->Child("force_revision"), *slots=schedule->Child("slots");
         if (!force || !force->IsNumber() || force->AsNumber()<0 ||
@@ -469,7 +465,7 @@ bool CcaCloudRemote::syncConfig()
 
     if (configChanged || controlsChanged) {
         Preferences p;
-        if (p.begin("cca_cf_remote", false)) {
+        if (p.begin("fl_remote_v1", false)) {
             if (configChanged) {
                 p.putBytes("nodes", proposed, count * sizeof(uint32_t));
                 p.putUChar("count", count);
@@ -485,7 +481,7 @@ bool CcaCloudRemote::syncConfig()
     // Only an explicitly authorized signed manifest may start staging. The
     // new loader is independently attested before any flash is written.
     // The default Cloudflare ota_enabled=0 prevents staging until approved.
-    if (approved) {
+    if (approved && hoboHttpGatewayModule && hoboHttpGatewayModule->healthQueueUsed()==0) {
         String stageReason;
         CcaRemoteOtaStage::stageAndReboot(authorizedVersion, authorizedUrl,
                                           authorizedHash, stageReason);
@@ -503,7 +499,7 @@ bool CcaCloudRemote::postHealth(bool full)
     if (!WiFi.isConnected() || strlen(HOBO_HTTP_GATEWAY_INGEST_KEY) == 0) return false;
     CcaV13TlsOp operation(2); // Cloudflare health POST.
     CcaTlsMemory::Client client(operation.memory);
-    client.setInsecure();
+    client.setCACert(FISHLAKE_CA_BUNDLE);
     client.setHandshakeTimeout(8);
     HTTPClient http;
     http.setConnectTimeout(8000);
@@ -514,11 +510,11 @@ bool CcaCloudRemote::postHealth(bool full)
     http.addHeader("X-Ingest-Key", HOBO_HTTP_GATEWAY_INGEST_KEY);
     const uint32_t queue = hoboHttpGatewayModule ? hoboHttpGatewayModule->healthQueueUsed() : 0;
     const int httpStatus = hoboHttpGatewayModule ? hoboHttpGatewayModule->healthLastHttpStatus() : 0;
-    String body = "{\"firmware\":\"HELTEC-GATEWAY-V14\",\"uptime_seconds\":" +
+    String body = "{\"firmware\":\"FISHLAKE-GATEWAY-V1\",\"uptime_seconds\":" +
         String(millis() / 1000UL) + ",\"queue_depth\":" + String(queue) +
         ",\"last_http_status\":" + String(httpStatus) +
         ",\"config_version\":" + String(configVersion()) +
-        ",\"note\":" + safeJsonString(String("build=heltec-v20-cv3; ") + CcaRemoteOtaStage::healthNote() + "; " +
+        ",\"note\":" + safeJsonString(String("build=fishlake-sentinel-gateway-v1; ") + CcaRemoteOtaStage::healthNote() + "; " +
                                              ccaHeltecGatewaySupervisorHealthNote());
     body += ",\"boot\":" + String(CcaTlsMemory::bootNumber());
     body += ",\"boot_token\":" + safeJsonString(bootToken);
