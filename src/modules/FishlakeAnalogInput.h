@@ -5,6 +5,18 @@ namespace fishlake {
 class AnalogAlarm {
 public:
     static constexpr uint16_t LOW_MV=1800,HIGH_MV=2500;
+    struct Settings {
+        uint32_t low=LOW_MV, high=HIGH_MV, fault=0, hold=10000;
+        bool valid() const { return low>=100 && low<high && high<=3600 && high-low>=100 &&
+            (fault==0 || (fault>=50 && fault+100<=low)) && hold>=1000 && hold<=60000; }
+    };
+    Settings settings;
+    bool faultPending=false, faultConfirmed=false;
+    uint32_t faultEvidence=0;
+    void configure(const Settings &s) {
+        settings=s; count=0;pos=0;sum=0;decision=UNRESOLVED;
+        faultPending=false;faultConfirmed=false;faultEvidence=0;
+    }
     static constexpr uint8_t N=40;
     static constexpr uint32_t MAX_GAP_MS=1000;
     static constexpr uint32_t MAX_EVIDENCE_MS=50;
@@ -18,11 +30,13 @@ public:
         return uint16_t((code*3600UL+512)/1024);
     }
     Decision sample(uint32_t now,uint16_t mv){
+        const uint32_t dt=count?now-lastSample:0;
         if(count){
-            const uint32_t gap=now-lastSample;
+            const uint32_t gap=dt;
             if(gap>maxGap)maxGap=gap;
             if(gap>MAX_GAP_MS){
                 count=0;pos=0;sum=0;decision=UNRESOLVED;++gapResets;
+                faultPending=false;faultConfirmed=false;faultEvidence=0;
             }
         }
         lastSample=now;latest=mv;
@@ -35,8 +49,16 @@ public:
             if(values[i]>maximum)maximum=values[i];
         }
         if(count==N){
-            if(average<=LOW_MV)decision=ACTIVE;
-            else if(average>=HIGH_MV)decision=INACTIVE;
+            if(settings.fault && average<settings.fault){
+                if(!faultPending)faultEvidence=0;
+                else if(faultEvidence<settings.hold)faultEvidence+=dt>MAX_EVIDENCE_MS?MAX_EVIDENCE_MS:dt;
+                faultPending=true;faultConfirmed=faultEvidence>=settings.hold;
+                decision=UNRESOLVED;
+            } else {
+                faultPending=false;faultConfirmed=false;faultEvidence=0;
+                if(average<=settings.low)decision=ACTIVE;
+                else if(average>=settings.high)decision=INACTIVE;
+            }
         }
         return decision;
     }
