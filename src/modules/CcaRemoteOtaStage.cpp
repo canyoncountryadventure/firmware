@@ -1,6 +1,9 @@
 #include "CcaRemoteOtaStage.h"
 #if defined(ARCH_ESP32) && HAS_WIFI && defined(HELTEC_V4)
 #include "CcaTlsMemory.h"
+#if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
+#include "fishlake_ca_bundle.h"
+#endif
 
 #include <HTTPClient.h>
 #include <Preferences.h>
@@ -209,7 +212,11 @@ bool stageAndReboot(const String &version, const String &url, const String &sha2
     // mandatory. Generic Arduino Update.begin() would destroy our loader.
     CcaTlsMemory::Scope memory(6);
     CcaTlsMemory::Client client(memory);
+    #if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
+    client.setCACert(FISHLAKE_CA_BUNDLE);
+    #else
     client.setInsecure(); // Transport hash is cryptographically pinned by the signed manifest.
+    #endif
     HTTPClient http;
     http.setTimeout(10000);
     http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
