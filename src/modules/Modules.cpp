@@ -8,7 +8,11 @@
 #include "modules/SeeedRemoteDfuModule.h"
 #endif
 #if defined(ARCH_NRF52) && defined(RAK_4631)
+#if defined(FISHLAKE_SENTINEL_V1)
+#include "modules/FishlakeSentinelModule.h"
+#else
 #include "modules/RAKRemoteDfuModule.h"
+#endif
 #endif
 #if !MESHTASTIC_EXCLUDE_REPLYBOT
 #include "ReplyBotModule.h"
@@ -63,7 +67,7 @@
 #if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT)
 #include "modules/Telemetry/HOBOMX2201MX2001/HOBOMX2201MX2001Telemetry.h"
 #endif
-#if defined(ARCH_NRF52) && defined(RAK_4631)
+#if defined(ARCH_NRF52) && defined(RAK_4631) && !defined(FISHLAKE_SENTINEL_V1)
 #include "modules/Telemetry/MX2001Diagnostic.h"
 #endif
 #if HAS_SENSOR && !MESHTASTIC_EXCLUDE_ENVIRONMENTAL_SENSOR
@@ -133,7 +137,11 @@ void setupModules()
     new SeeedRemoteDfuModule();
 #endif
 #if defined(ARCH_NRF52) && defined(RAK_4631)
+#if defined(FISHLAKE_SENTINEL_V1)
+    new FishlakeSentinelModule();
+#else
     new RAKRemoteDfuModule();
+#endif
 #endif
 #if !MESHTASTIC_EXCLUDE_REPLYBOT
     new ReplyBotModule();
@@ -209,7 +217,7 @@ void setupModules()
 #if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT)
     new HOBOMX2201MX2001TelemetryModule();
 #endif
-#if defined(ARCH_NRF52) && defined(RAK_4631)
+#if defined(ARCH_NRF52) && defined(RAK_4631) && !defined(FISHLAKE_SENTINEL_V1)
     new MX2001DiagnosticModule();
 #endif
 #if HAS_TELEMETRY && HAS_SENSOR && !MESHTASTIC_EXCLUDE_ENVIRONMENTAL_SENSOR
