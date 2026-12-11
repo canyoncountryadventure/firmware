@@ -56,3 +56,5 @@ Either lock order works. Wait for final result, not queued ACK. READ ALL can tak
 
 ## Acceptance tests
 CI: codec, independent configuration, scheduler with fake BLE, journal interruption, lifecycle latch/deadlines, source assertions, real PlatformIO target build and package verification. Physical validation not done. Test both lock orders, legacy update, both logger reads, missing each logger separately, both missing, forced disconnect, repeated handovers, watchdog safe boot, power cycle, phone BLE and LoRa DMs. Run at least 48 h at real hourly logger intervals off USB power; check automatic reports, reset evidence and gateway receipts. No physical radio flash or OTA approval by this source change.
+
+Build target: `rak4631_hobo_only_v13`. Verify the source SHA against the firmware's VERSION response; old V12 binaries are not compatible candidates for this validation.
