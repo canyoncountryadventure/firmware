@@ -1,5 +1,29 @@
 # Fishlake Sentinel Gateway V1 — CCES
 
+## Current V2 release and commissioning guide — December 11, 2026
+
+**Gateway V2 is published and running.** December 11, 2026 MST: Fishlake gateway !92543130 reported `FISHLAKE-GATEWAY-V2`, installed release `fishlake-sentinel-gateway-v2-bridge1`, loader ready, polling protocol 4 and registry revision 11 acknowledged at 15:20:27 MST. Doctor Creek's sole applied station is Seeed !c22d7fec; gateway alarm rescue enabled at 5 min and pump rescue disabled. No new automatic or DM readings reported in that heartbeat; no FLP2 pump rows yet. The live server presently permits one station (or an empty registry); the firmware protocol supports up to four, but multi-station service is not commissioned.
+
+- [V2 application BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3e8d90dfbd5334092a084f9df737903cdf90a2f5/downloads/Fishlake-Sentinel-Gateway-v1/Fishlake-Sentinel-Gateway-v2.bin) (immutable V1-compatible OTA bridge; SHA-256 `f97f1a4a1a2df0130ea0bdc1af67d1c59525d5dca7ed837b64e0c56b66b2ed41`).
+- [Native V2 packages and manifest](https://github.com/canyoncountryadventure/firmware/tree/Fishlake-Sentinel-Gateway-v2/downloads/Fishlake-Sentinel-Gateway-v2) (build source `cf9dfb538f7c9cef6b7ae6d23ae47f89b6c77ec6`, CI run [48882976253](https://github.com/canyoncountryadventure/firmware/actions/runs/48882976253)).
+- [Protocol and FLP2 design](https://github.com/canyoncountryadventure/firmware/blob/Fishlake-Sentinel-Gateway-v2/docs/FISHLAKE_GATEWAY_V2.md).
+- [Fishlake administration](https://fishlake.canyoncountryecological.com/#admin) and [email settings](https://fishlake.canyoncountryecological.com/#notifications).
+
+### Setup and verification
+
+1. Use the dedicated Heltec V4 OLED with US915 antenna, matching LongFast channel/frequency slot, private PKI keys, Fishlake-only cloud credential, Wi-Fi and TLS/NTP. Preserve identity, Wi-Fi, NVS and the independently installed CCA_PULL_1 loader. See inherited V1 setup below for USB provisioning; do not flash a generic Moab image.
+2. Existing V1 loader must use the immutable bridge URL when approved for signed OTA. Compare the SHA-256. Native V2 companion ZIP is for the matching USB manifest; not Nordic DFU. Never overwrite the loader during application-only update.
+3. Admin > Approved node registry lists gateway-applied station and pending desired replacement, with editable make metadata. Use the commissioning form to save the one station ID or explicitly remove it. Confirm matching desired/applied registry revisions and node ID in a fresh heartbeat. A change is not applied just because the form saved.
+4. Direct DM `VERSION`, `STATUS` / `DIAG`, `SYNC`, `HEALTH`, `PING`, `HELP`; targeted `POLL !xxxxxxxx` and `STATUS !xxxxxxxx` work for approved IDs. Independent pump rescue is optional; leave disabled until a compatible pump node exists. `PUMP READ` requests replay of its latest completed interval, not a new measurement. Verify actual reply and cloud receipt.
+5. Test replacement/removal, invalid source rejection, reboot persistence, alarm state changes and recovery. Do not remove the active station in a live monitoring period without arranging independent coverage.
+
+### Pump limitations
+
+Cloud receiver and dashboard are deployed for FLP2; no actual pump samples yet. RAK V3 pump acquisition/encoder and remote calibration writes are not released. The dashboard records calibration and thresholds but does not push them to the RAK. Retain existing local alarm; software/OTA evidence is not physical commissioning. Gateway queues are bounded RAM, not a durable outage spool.
+
+The inherited V1 reference below is historical and does not define V2's current node allowlist.
+
+
 Dedicated Heltec WiFi LoRa 32 V4 OLED / ESP32-S3 gateway. Based on the Moab V20 application and independent CCA_PULL_1 OTA loader. **Test candidate, not commissioned.** No changes to Moab firmware, other radio mappings, client alarms or watershed data. Screenless or TFT hardware requires a separate validation.
 
 ## Test radio
