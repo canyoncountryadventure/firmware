@@ -29,6 +29,7 @@ class CcaCloudRemote : private concurrency::OSThread {
     static uint32_t preventiveRebootMs();
     static uint16_t preventiveRebootHours();
     static uint32_t remoteDmRevision();
+    static uint32_t fishlakeForcePollRevision();
     static size_t readRemoteDmSettings(CcaRemoteDmSetting *out, size_t capacity);
   protected:
     int32_t runOnce() override;

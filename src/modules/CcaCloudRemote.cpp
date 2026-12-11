@@ -45,6 +45,7 @@ uint32_t cloudVersion = 0;
 CcaRemoteDmSetting dmOverrides[MAX_DM_OVERRIDES] = {};
 size_t dmCount = 0;
 uint32_t dmRevision = 0;
+uint32_t forcePollRevision = 0;
 bool otaAvailable = false;
 bool verboseHealth = false;
 std::atomic<bool> requestedHealth{false};
@@ -159,6 +160,14 @@ uint32_t CcaCloudRemote::configVersion()
 {
     portENTER_CRITICAL(&cloudLock);
     const uint32_t v = cloudVersion;
+    portEXIT_CRITICAL(&cloudLock);
+    return v;
+}
+
+uint32_t CcaCloudRemote::fishlakeForcePollRevision()
+{
+    portENTER_CRITICAL(&cloudLock);
+    const uint32_t v=forcePollRevision;
     portEXIT_CRITICAL(&cloudLock);
     return v;
 }
@@ -362,6 +371,9 @@ bool CcaCloudRemote::syncConfig()
     }
     if (count!=items.size() || proposed[0]!=fishlake::NODE || (count==2&&proposed[1]!=fishlake::SEEED) || version < configVersion()) return false;
 
+    uint32_t proposedForce=0;
+    JSONValue *forcePoll=root->Child("force_poll_revision");
+    if(forcePoll&&!numericValue(forcePoll,proposedForce))return false;
     CcaRemoteDmSetting proposedDm[MAX_DM_OVERRIDES] = {};
     size_t newDmCount = 0;
     JSONValue *dm = root->Child("auto_dm");
@@ -448,6 +460,7 @@ bool CcaCloudRemote::syncConfig()
     memcpy(cloudNodes, proposed, count * sizeof(uint32_t));
     cloudCount = count;
     cloudVersion = version;
+    forcePollRevision = proposedForce;
     bool dmChanged = dmRevision == 0 || dmCount != newDmCount;
     for (size_t i=0;!dmChanged && i<newDmCount;++i)
         dmChanged = dmOverrides[i].node!=proposedDm[i].node || dmOverrides[i].minutes!=proposedDm[i].minutes ||

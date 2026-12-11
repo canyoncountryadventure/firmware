@@ -104,6 +104,8 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     FlStation flStations[fishlake::NODE_COUNT]={};
     uint16_t flHead=0,flCount=0;
     uint32_t flDropped=0,flBoot=0,flNextUpload=0,flLastControl=0,flRetry=5000,flLastRemote=0,flLastPollTx=0;
+    uint32_t flForceRevision=0,flForceSent=0;
+    uint8_t flForceStatus=0;
     bool flControlSeen=false,flPollTxSeen=false;
     bool flPoll(size_t index,uint32_t now);
     bool flWant(const meshtastic_MeshPacket *p);
