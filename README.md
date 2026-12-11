@@ -17,14 +17,14 @@ No GPS, E-ink hardware, ultrasonic, HOBO or secondary sensor hardware on IO1. Th
 ## Initial setup (isolated low-voltage test only)
 
 1. Preserve settings; install the verified application-only package. Attach appropriate US915 antenna. Pair by standard Meshtastic BLE.
-2. Set region US, TX enabled, CLIENT role, power-saving/deep-sleep disabled, matching modem preset/frequency slot on receiver and sender. Use a dedicated private primary channel with a unique random 16- or 32-byte PSK. Do not reuse the public/default channel. V1 refuses custom data and commands on short, zero or default PSKs. Configure the matching receiver/Heltec channel, not a production watershed gateway. Keep keys private.
+2. Set region US, TX enabled, CLIENT role, power-saving/deep-sleep disabled, matching modem preset/frequency slot on receiver and sender. Use a dedicated matching LongFast primary channel with a unique random 16- or 32-byte PSK. Do not reuse the public/default channel. V1 refuses custom data and commands on short, zero or default PSKs. Configure the matching receiver/Heltec channel, not a production watershed gateway. Keep keys private.
 3. Send direct messages to the node (not a broadcast). Wait at least 3 seconds between commands. Confirm VERSION and DIAG.
 4. With **no mains connection**, use a simple isolated low-voltage switch or jumper between IO1 and RAK GND. Open = NORMAL after 2 seconds. Closed = ALARM after about 400 ms of sustained/recurring activity. Open again = NORMAL after 2 seconds without activity. Verify alarm and clear broadcasts in a second Meshtastic radio/app. Confirm READ and DIAG during both states.
 5. Repeat boot with the input already active, a short noise pulse, and quick alarm/clear. Verify normal and active periodic broadcasts and BLE/DM responsiveness. Observe actual RF timing. Test the AC detector separately in a verified enclosed fixture before connecting its isolated low-voltage output.
 
 ## DM commands
 
-Case-insensitive, optional slash prefix, whitespace trimmed. DMs only; no remote setting changes or shutdown. Replies limited globally to one every 3 seconds. All commands remain on the private channel.
+Case-insensitive, optional slash prefix, whitespace trimmed. DMs only; no remote setting changes or shutdown. Replies limited globally to one every 3 seconds. All commands remain on the matching LongFast channel.
 
 | Command | Response |
 | --- | --- |
@@ -39,14 +39,14 @@ Case-insensitive, optional slash prefix, whitespace trimmed. DMs only; no remote
 ## Sampling and automatic transmission
 
 - Sample GPIO every 5 ms, no blocking sensor/BLE polling. Assert after 400 ms of recurring active samples (up to 120 ms gaps); clear after 2 seconds without activity. A scheduler gap exceeding 250 ms re-enters UNKNOWN; initial state is UNKNOWN until qualified.
-- Automatically broadcast a qualified boot state and each confirmed state change. A 16-entry RAM FIFO preserves short alarm/clear pairs during local submission delays. A full queue drops oldest and reports the cumulative lost count. Queue, state, and counters are volatile; no offline event persistence across reboots.
+- Automatically direct telemetry a qualified boot state and each confirmed state change. A 16-entry RAM FIFO preserves short alarm/clear pairs during local submission delays. A full queue drops oldest and reports the cumulative lost count. Queue, state, and counters are volatile; no offline event persistence across reboots.
 - Normal heartbeat every 300 s; alarm or unknown heartbeat every 60 s. Event submissions spaced at least 1 s; RF airtime, queue pressure and retransmissions can delay delivery. A local queue submission is NOT proof of RF reception. No email SLA claimed.
-- Public/default/short/zero PSK channels are refused; US region and TX must be configured. V1 checks configured key length, not its entropy: use a newly generated private PSK. The receiver must have the same channel and RF settings.
+- Public/default/short/zero PSK channels are refused; US region and TX must be configured. V1 checks configured key length, not its entropy: use a newly generated matching PSK. The receiver must have the same channel and RF settings.
 - A disconnected/failed optocoupler or absent panel power can look NORMAL on this active-low circuit. A distinct power-loss input or supervised loop is future work. Communications loss must be evaluated separately by the server. The original local high-water alarm stays independent.
 
 ## Packet contract for next gateway/database work
 
-Meshtastic TEXT_MESSAGE_APP, automatic reports broadcast to the private primary channel. READ/STATUS replies are unicast. Example format (illustrative, not a real reading):
+Meshtastic TEXT_MESSAGE_APP, automatic reports direct telemetry to the matching LongFast primary channel. READ/STATUS replies are unicast. Example format (illustrative, not a real reading):
 
 `FLA1 state=ALARM raw=0 reason=CHANGE seq=3 up_ms=12450 changes=2 lost=0`
 
@@ -57,3 +57,6 @@ Cloudflare check: `cces-monitor` already contains Fishlake NF / Fishlake / Docto
 ## Verification
 
 The workflow compiles the actual RAK4631 target, runs native alarm-filter tests, checks that the UF2 and Nordic DFU ZIP contain the same application-only bytes, and publishes the manifest/checksums only on success. A successful CI build does not establish physical radio operation or electrical safety. Verify real bench transitions, DMs, reboot, RF loss, local alarm independence and cloud receipt before field use.
+
+## In-place V1 routing correction (December 10, 2026)
+Flash both updated V1 applications together. Automatic BOOT, CHANGE and HEARTBEAT now use the 24-byte FLA1 PRIVATE_APP binary format, addressed only to Fishlake Heltec FSLKBSN !92543130 (2454991152), with explicit PKI and requested mesh acknowledgment. No ordinary alarm chat broadcasts. Default LongFast channel works for DMs as in Moab V20 R14 (PKI channel 0 or legacy decoded channel 0/1; direct to this radio only). Exchange node public keys first; the RAK holds queued edges until the hub key is known, subject to the bounded FIFO. Diagnostic/read replies are ordinary direct text; the gateway only ingests a valid PKI read reply from the configured test RAK !48d70845. The RF ACK is not a Cloudflare delivery guarantee. This is a two-radio test mapping; future production hub ID changes require an explicit mapping update. No hardware acceptance yet.

@@ -25,6 +25,15 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -Isrc/modules test/test_fishlake_sentinel/test_alarm.cpp -o /tmp/test-fishlake
           /tmp/test-fishlake
+          g++ -std=c++17 -Wall -Wextra -Werror -Isrc/modules test/test_fishlake_sentinel/test_protocol.cpp -o /tmp/test-fla1
+          /tmp/test-fla1
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path("src/modules/FishlakeSentinelModule.cpp").read_text()
+          assert "meshtastic_PortNum_PRIVATE_APP" in s and "p->pki_encrypted=true" in s
+          assert "sendEvent(fishlake::HUB" in s and "report(fishlake::HUB" in s
+          assert "NODENUM_BROADCAST" not in s and "privateChannel" not in s
+          PY
   build:
     needs: source-tests
     runs-on: ubuntu-latest

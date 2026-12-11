@@ -1,6 +1,7 @@
 #include "configuration.h"
 #if defined(ARCH_NRF52) && defined(RAK_4631) && defined(FISHLAKE_SENTINEL_V1)
 #include "FishlakeSentinelModule.h"
+#include "FishlakeAlarmProtocol.h"
 #include "MeshService.h"
 #include "NodeDB.h"
 #include "Channels.h"
@@ -22,21 +23,9 @@ FishlakeSentinelModule::FishlakeSentinelModule()
 {
     setIntervalFromNow(5);
 }
-bool FishlakeSentinelModule::privateChannel(uint8_t channel)
-{
-    if (channel >= channels.getNumChannels()) return false;
-    const auto &ch = channels.getByIndex(channel);
-    // Require a private, explicitly provisioned full-length PSK; no public/default/short PSK.
-    if (ch.role == meshtastic_Channel_Role_DISABLED || channels.isDefaultChannel(channel)) return false;
-    const auto &key = ch.settings.psk;
-    if (key.size != 16 && key.size != 32) return false;
-    bool nonzero = false;
-    for (size_t i = 0; i < key.size; ++i) nonzero |= key.bytes[i] != 0;
-    return nonzero;
-}
 bool FishlakeSentinelModule::sendText(uint32_t dest, uint8_t channel, const char *text)
 {
-    if (!privateChannel(channel) || !service || !nodeDB || !router || !text ||
+    if (channel > 1 || channel >= channels.getNumChannels() || !dest || isBroadcast(dest) || !service || !nodeDB || !router || !text ||
         config.lora.region == meshtastic_Config_LoRaConfig_RegionCode_UNSET || !config.lora.tx_enabled) return false;
     const size_t n = strlen(text);
     if (!n) return false;
@@ -71,7 +60,34 @@ bool FishlakeSentinelModule::sendEvent(uint32_t dest, uint8_t channel, const Eve
     snprintf(msg, sizeof(msg), "FLA1 state=%s raw=%u reason=%s seq=%lu up_ms=%lu changes=%lu lost=%lu",
         state, unsigned(event.rawActive ? 0 : 1), event.reason,
         (unsigned long)next, (unsigned long)event.at, (unsigned long)event.changes, (unsigned long)dropped);
-    if (!sendText(dest, channel, msg)) return false;
+    if (!strcmp(event.reason,"DM")) {
+        if (!sendText(dest,channel,msg)) return false;
+    } else {
+        // Like the watershed DS1/MX2 packets: direct PRIVATE_APP, not chat.
+        // Explicit PKI prevents falling back to the public channel key.
+        if(dest!=fishlake::HUB||channel!=0||!service||!nodeDB||!router||
+           !config.lora.tx_enabled||config.lora.region==meshtastic_Config_LoRaConfig_RegionCode_UNSET||
+           config.security.private_key.size!=32) return false;
+        const auto *peer=nodeDB->getMeshNode(dest);
+        if(!peer||peer->user.public_key.size!=32)return false;
+        fishlake::Alarm a{
+            event.state==fishlake::AlarmInput::ALARM?fishlake::STATE_ALARM:
+            event.state==fishlake::AlarmInput::NORMAL?fishlake::STATE_NORMAL:fishlake::STATE_UNKNOWN,
+            !strcmp(event.reason,"BOOT")?fishlake::REASON_BOOT:
+            !strcmp(event.reason,"CHANGE")?fishlake::REASON_CHANGE:fishlake::REASON_HEARTBEAT,
+            unsigned(event.rawActive?0:1),next,event.at,event.changes,dropped};
+        uint8_t wire[fishlake::WIRE_BYTES]={};
+        if(!fishlake::encodeWire(a,wire,sizeof(wire)))return false;
+        auto *p=allocDataPacket();
+        if(!p)return false;
+        p->to=dest;p->channel=0;p->pki_encrypted=true;p->want_ack=true;
+        p->decoded.portnum=meshtastic_PortNum_PRIVATE_APP;p->decoded.want_response=false;
+        p->priority=meshtastic_MeshPacket_Priority_RELIABLE;
+        p->decoded.payload.size=sizeof(wire);
+        memcpy(p->decoded.payload.bytes,wire,sizeof(wire));
+        service->sendToMesh(p,RX_SRC_LOCAL,true);
+        ++queued;
+    }
     sequence = next;
     LOG_INFO("Fishlake Sentinel %s", msg);
     return true;
@@ -100,9 +116,9 @@ int32_t FishlakeSentinelModule::runOnce()
     const uint32_t gap = count ? MIN_EVENT_MS : RETRY_MS;
     if (due && uint32_t(now - lastAttempt) >= gap) {
         lastAttempt = now;
-        const uint8_t channel = channels.getPrimaryIndex();
-        const bool sent = count ? sendEvent(NODENUM_BROADCAST, channel, events[head]) :
-                                  report(NODENUM_BROADCAST, channel, "HEARTBEAT");
+        const uint8_t channel = 0;
+        const bool sent = count ? sendEvent(fishlake::HUB, channel, events[head]) :
+                                  report(fishlake::HUB, channel, "HEARTBEAT");
         if (sent) {
             if (count) { head = (head + 1) % CAPACITY; --count; }
             lastQueued = now;
@@ -113,8 +129,7 @@ int32_t FishlakeSentinelModule::runOnce()
 }
 ProcessMessage FishlakeSentinelModule::handleReceived(const meshtastic_MeshPacket &mp)
 {
-    if (!nodeDB || mp.to != nodeDB->getNodeNum() || !mp.from ||
-        mp.from == nodeDB->getNodeNum() || !privateChannel(mp.channel))
+    if (!nodeDB || !fishlake::dmRoute(mp.from,mp.to,nodeDB->getNodeNum(),mp.channel,mp.pki_encrypted))
         return ProcessMessage::CONTINUE;
     const size_t n = mp.decoded.payload.size;
     if (!n || n >= 80) return ProcessMessage::CONTINUE;
@@ -146,7 +161,7 @@ ProcessMessage FishlakeSentinelModule::handleReceived(const meshtastic_MeshPacke
             input.name(), unsigned(input.rawActive?0:1), (unsigned long)queued,
             (unsigned long)input.transitions,(unsigned long)now);
         ok = sendText(mp.from,mp.channel,msg);
-    } else if (version) ok = sendText(mp.from,mp.channel,"Fishlake Sentinel V1 (RAK4631 / RAK19007; alarm only)");
+    } else if (version) ok = sendText(mp.from,mp.channel,"Fishlake Sentinel V1 (RAK4631; directed telemetry)");
     else if (ping) ok = sendText(mp.from,mp.channel,"Fishlake Sentinel V1 PONG");
     else ok = sendText(mp.from,mp.channel,"DM commands: READ, STATUS, ALARM READ, ALARM STATUS, DIAG, VERSION, PING, HELP, TELEMETRY NOW. Read-only.");
     if (ok) { lastReply=now; replied=true; }

@@ -25,7 +25,6 @@ private:
     uint32_t lastQueued = 0, lastAttempt = 0, sequence = 0, queued = 0;
     uint32_t lastReply = 0;
     bool replied = false;
-    bool privateChannel(uint8_t channel);
     bool sendText(uint32_t dest, uint8_t channel, const char *text);
     bool report(uint32_t dest, uint8_t channel, const char *reason);
 };
