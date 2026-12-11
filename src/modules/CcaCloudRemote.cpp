@@ -321,7 +321,7 @@ bool CcaCloudRemote::syncConfig()
             return false;
         }
         http.addHeader("X-Ingest-Key", HOBO_HTTP_GATEWAY_INGEST_KEY);
-        http.addHeader("X-CCA-Gateway-Version","fishlake-v1-dual");
+        http.addHeader("X-CCA-Gateway-Version","fishlake-v1-seeed-station");
         const int status = http.GET();
         operation.memory.response(status, client);
         lastCloudCode = status;
@@ -369,7 +369,7 @@ bool CcaCloudRemote::syncConfig()
         for (size_t j = 0; j < count; ++j) if (proposed[j] == id) duplicate = true;
         if (!duplicate) proposed[count++] = id;
     }
-    if (count!=items.size() || proposed[0]!=fishlake::NODE || (count==2&&proposed[1]!=fishlake::SEEED) || version < configVersion()) return false;
+    if (count!=1 || proposed[0]!=fishlake::STATION || version < configVersion()) return false;
 
     uint32_t proposedForce=0;
     JSONValue *forcePoll=root->Child("force_poll_revision");

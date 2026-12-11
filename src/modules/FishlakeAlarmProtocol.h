@@ -5,6 +5,8 @@
 namespace fishlake {
 constexpr uint32_t NODE = 1222051909UL;
 constexpr uint32_t SEEED = 3257761772UL;
+constexpr uint32_t STATION = SEEED; // Doctor Creek station replacement
+constexpr size_t STATION_INDEX = 1;
 constexpr size_t NODE_COUNT=2;
 constexpr uint32_t NODES[NODE_COUNT]={NODE,SEEED};
 inline int nodeIndex(uint32_t n){return n==NODE?0:n==SEEED?1:-1;}

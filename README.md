@@ -70,3 +70,5 @@ The dedicated Fishlake Operations page uses /api/fishlake behind the existing Cl
 
 ## V1 event ordering correction
 Gateway status compares source event uptime, including uint32 wrap, before sequence. A delayed UNKNOWN or NORMAL cannot replace a newer observation merely because it arrived last. BOOT with reset counters starts a new source epoch; fresh DM reads also prevent older queued events from replacing their state. Raw late packets still upload for history and duplicate IDs remain suppressed. The wire format remains V1. V1 has no explicit boot identifier, so ambiguous cross-boot packets remain a protocol limitation.
+
+Doctor Creek station replacement: POS Seed !c22d7fec is the sole active station. The legacy RAK is excluded from intake and polling. Default POLL/STATUS and cloud force polls target the Seeed; health advertises polling protocol 3. The legacy ID remains only as a wire-format constant for old package compatibility.
