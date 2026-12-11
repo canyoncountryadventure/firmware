@@ -30,6 +30,8 @@ jobs:
           /tmp/test-fl-order
           g++ -std=c++17 -Wall -Wextra -Werror -Isrc/modules test/test_fishlake_gateway/test_registry_v2.cpp -o /tmp/test-fl-registry
           /tmp/test-fl-registry
+          g++ -std=c++17 -Wall -Wextra -Werror -Isrc/modules test/test_fishlake_gateway/test_pump_v2.cpp -o /tmp/test-fl-pump
+          /tmp/test-fl-pump
           node test/test_fishlake_gateway/test_worker.mjs
           python3 - <<'PY'
           from pathlib import Path

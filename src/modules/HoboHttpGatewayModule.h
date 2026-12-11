@@ -8,6 +8,7 @@
 #include "FishlakeGatewayConfig.h"
 #include "FishlakeAlarmProtocol.h"
 #include "FishlakeRegistryV2.h"
+#include "FishlakePumpProtocol.h"
 #define HOBO_HTTP_GATEWAY_URL "https://cces-fishlake-sentinel.raspy-lake-a7f4.workers.dev/v1/alarm"
 #define HOBO_HTTP_GATEWAY_INGEST_KEY fishlake::key()
 #define HOBO_HTTP_GATEWAY_NAME "Fishlake Sentinel Gateway"
@@ -69,7 +70,7 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     uint32_t healthDmRequests() const { return cc01Requests + mathesonRequests + configuredPollRequests; }
     uint32_t healthQueueUsed() {
 #if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
-        return flCount;
+        return flCount+flPumpCount;
 #else
         return uploadQueue.numUsed();
 #endif
@@ -94,6 +95,9 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     struct FlJob { fishlake::Alarm alarm; uint32_t node, packet, at, receivedUtc; int16_t rssi; float snr; };
     struct FlStation {
         uint32_t node=0,addedAt=0;
+        uint32_t lastPump=0,lastPumpRequest=0,lastPumpReply=0;
+        bool havePump=false,pumpRequested=false,havePumpReply=false,pumpPolling=false;
+        uint16_t pumpMinutes=15;
         uint32_t lastAuto=0,lastReply=0,lastAny=0,lastRequest=0;
         uint32_t seenId[64]={},seenAt[64]={};
         uint8_t seenPos=0,attempts=0;
@@ -103,6 +107,11 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     };
     static constexpr uint16_t FL_CAPACITY=128;
     FlJob flQueue[FL_CAPACITY]={};
+    struct FlPumpJob { flpump::Report report; uint32_t node,packet,at,receivedUtc; int16_t rssi; float snr; };
+    static constexpr uint16_t FL_PUMP_CAPACITY=32;
+    FlPumpJob flPumpQueue[FL_PUMP_CAPACITY]={};
+    uint16_t flPumpHead=0,flPumpCount=0;
+    uint32_t flPumpDropped=0,flPumpNext=0,flPumpRetry=5000;
     FlStation flStations[flv2::MAX_NODES]={};
     uint32_t flAppliedRevision=0;
     uint32_t flForceNode=0;
@@ -118,7 +127,9 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     bool flWant(const meshtastic_MeshPacket *p);
     ProcessMessage flReceive(const meshtastic_MeshPacket &p);
     int32_t flRun();
-    bool flSend(uint32_t to,uint8_t channel,const char *text);
+    bool flSend(uint32_t to,uint8_t channel,const char *text,bool stationPki=false);
+    bool flPollPump(size_t index,uint32_t now);
+    bool flUploadPump(const FlPumpJob &job);
     bool flUpload(const FlJob &job);
     String flStatus() const;
     String flStationStatus(size_t index) const;

@@ -384,6 +384,7 @@ bool CcaCloudRemote::syncConfig()
     CcaRemoteDmSetting proposedDm[MAX_DM_OVERRIDES] = {};
     size_t newDmCount = 0;
     JSONValue *dm = root->Child("auto_dm");
+    if(dm&&!dm->IsArray())return false;
     if (dm && dm->IsArray()) {
         const JSONArray &arr = dm->AsArray();
         if (arr.size() > flv2::MAX_NODES) return false;
@@ -404,6 +405,21 @@ bool CcaCloudRemote::syncConfig()
         }
     }
 
+    CcaRemoteDmSetting proposedPump[flv2::MAX_NODES]={};
+    size_t pumpCount=0;
+    JSONValue *pumpDm=root->Child("pump_auto_dm");
+    if(pumpDm){
+        if(!pumpDm->IsArray()||pumpDm->AsArray().size()>flv2::MAX_NODES)return false;
+        for(JSONValue *item:pumpDm->AsArray()){
+            uint32_t id=0,minutes=0;
+            if(!item||!item->IsObject()||!numericValue(item->Child("id"),id)||!numericValue(item->Child("interval_minutes"),minutes)||minutes>60||!flv2::validMinutes(uint16_t(minutes)))return false;
+            auto *enabled=item->Child("enabled");if(!enabled||!enabled->IsBool())return false;
+            bool found=false;for(size_t j=0;j<count;++j)if(proposed[j]==id)found=true;
+            if(!found)return false;
+            for(size_t j=0;j<pumpCount;++j)if(proposedPump[j].node==id)return false;
+            proposedPump[pumpCount++]={id,uint16_t(minutes),enabled->AsBool()};
+        }
+    }
     cca_v14_schedule::Remote scheduled;
     JSONValue *schedule = root->Child("scheduled");
     if (schedule) { return false; // no watershed schedule imports
@@ -470,6 +486,10 @@ bool CcaCloudRemote::syncConfig()
         for(size_t j=0;j<newDmCount;++j)if(proposedDm[j].node==proposed[i]){
             next.entries[i].minutes=proposedDm[j].minutes;
             next.entries[i].enabled=proposedDm[j].enabled?1:0;
+        }
+        for(size_t j=0;j<pumpCount;++j)if(proposedPump[j].node==proposed[i]){
+            next.entries[i].pumpMinutes=proposedPump[j].minutes;
+            next.entries[i].pumpEnabled=proposedPump[j].enabled?1:0;
         }
     }
     if(!flv2::valid(next))return false;
