@@ -1,19 +1,42 @@
-# Fishlake Sentinel Seeed V1 (analog D0 revision)
+# Fishlake Sentinel V2 — configurable analog thresholds
 
-Alarm-only firmware for Seeed XIAO nRF52840 + standard Wio-SX1262 carrier (not BTB or legacy pinout). Based on Seeed HOBO Safe V10 and RAK Fishlake V1. No HOBO, air sensor, custom remote DFU or GPS module is instantiated. Normal BLE and LoRa remain available.
+One shared firmware source, two hardware-specific application packages. Do not cross-flash.
 
-## Analog input
-- D0 / A0 / P0.02. No internal or external pull-up. Use a verified isolated output whose instantaneous voltage stays within 0–3.3 V; no mains, neutral or 5 V to radio GPIO. Never use this build on BTB carrier (D0 radio IRQ), or with a GNSS accessory.
-- Operator bench observations without resistor: 120 V OFF = 3.3 V, ON = 1.1 V DC average. The waveform and peak voltage are not verified.
-- Nominal 5 ms samples, shared locked SAADC, 10-bit, AR_INTERNAL 3.6 V reference. Rolling 40-sample (~200 ms) average <=1800 mV is active, >=2500 mV inactive; between thresholds retains prior classified state. Initial midband and sampler gap >1000 ms reset classification to UNKNOWN until fresh data qualify. Short cooperative scheduler gaps no longer discard the window; qualifying time credits at most 50 ms per actual sample interval to avoid falsely counting unsampled time. The actual 40-sample window duration and alarm latency may increase under load.
-- Original 400 ms assertion and 2 s clearing qualification retained, plus averaging latency. 5 min NORMAL, 1 min ALARM/UNKNOWN heartbeat, 16-event RAM FIFO, original 24-byte directed PKI PRIVATE_APP FLA1 packets. raw=0 means filtered active, raw=1 inactive/unresolved (use state for UNKNOWN). No gateway/server protocol changes.
-- Node !c22d7fec; gateway !92543130. Preserve existing identity, US LongFast, frequency slot and public keys.
+| Hardware | Analog signal connection |
+| --- | --- |
+| Seeed XIAO nRF52840 + standard Wio-SX1262 | D0/A0 (P0.02), not BTB carrier |
+| RAK4631 + RAK19007 | AIN1 (P0.31 / GPIO31), **not old IO1** |
 
-## DMs
-VERSION, READ, STATUS, ALARM READ, ALARM STATUS, DIAG, ALARM DIAG, VOLTAGE, ALARM VOLTAGE, PING, HELP, TELEMETRY NOW. Read-only, case-insensitive. DIAG/VOLTAGE show average, window min/max, latest mV, sample count, freshness, age of last sample, maximum observed inter-sample gap, gap reset count and transition count. Thresholds remain 1800/2500 mV. Nominal ADC readings, not calibrated peak capture. Wait 3 seconds between DMs.
+No external or internal pull resistor. Connect only a verified isolated low-voltage output (instantaneous 0–3.3 V) and radio-side GND; no mains, neutral or 5 V on GPIO. No GPS or conflicting accessories. RAK AIN1 must not be assigned to a button or another module. Preserve identity and LoRa/PKI settings. Existing gateway is !92543130; it currently accepts only Seeed !c22d7fec. An actual RAK substitution requires explicitly updating the gateway and server allowlist/mapping first. No simultaneous station reassignments or cloud changes made.
 
-## Bench acceptance (no mains)
-With isolated detector disconnected, D0 to GND = ALARM; D0 to 3V3 = NORMAL. Power off before rewiring; never short 3V3 to GND. A floating D0 is not a valid test and cannot be assumed NORMAL. Verify voltage diagnostics and both qualified states. Verify isolated detector waveform stays within GPIO limits and has adequate voltage margin under load before connecting. Verify separate Seeed test records and actual alarm transitions before deployment. An open wire or supply failure is not reliably detected; local alarm remains independent. Not a certified alarm controller.
+## DM commands
 
-## Downloads
-[CI builds](https://github.com/canyoncountryadventure/firmware/actions?query=branch%3AFishlake-Sentinel-Seeed-v1) · [Published files](https://github.com/canyoncountryadventure/firmware/tree/Fishlake-Sentinel-Seeed-v1/downloads/Fishlake-Sentinel-Seeed-v1). Use verified UF2 or intact OTA ZIP through Nordic BLE DFU. Check BUILD.txt says analog D0 timing fix and matches current source commit. Never factory erase. Physical qualification pending.
+Case-insensitive, wait at least three seconds between commands. For write commands, configure the **sending radio's public key** as an Admin Key on the target radio in Meshtastic Security using local BLE. Send a private PKI DM. Legacy channel-encrypted DMs may read but cannot change thresholds.
+
+| Command | Response |
+| --- | --- |
+| VERSION | V2 identification |
+| VOLTAGE / DIAG | Voltage average, min, max, latest, freshness, sample count and gaps |
+| THRESHOLDS | Active configuration, revision, fault status and storage error |
+| FAULT | Same configuration and fault status |
+| THRESHOLDS SET 1800 2500 800 10 | Example: assert ALARM at <=1800 mV, clear to NORMAL at >=2500 mV, suspect wiring below 800 mV after 10 seconds of observed evidence |
+| THRESHOLDS SET 1800 2500 0 10 | Disable suspected low-voltage fault detection |
+| THRESHOLDS RESET | Restore defaults; fault detection disabled |
+| READ / STATUS / ALARM READ / ALARM STATUS / TELEMETRY NOW | Existing FLA1 state reply |
+| PING / HELP | Existing commands |
+
+SET syntax: low_mV high_mV fault_below_mV hold_seconds. low >=100, high <=3600, high-low >=100, fault either zero (disabled) or >=50 and at least 100 mV below low; hold 1–60 seconds. All values integers. Settings are validated as a group, written to alternating checksummed flash records and read back before activation. A successful change resets the qualification window; check the SAVED reply and THRESHOLDS again after reboot. A failed save retains active settings. On corrupt records defaults apply and storage_error is exposed if no valid record remains.
+
+Defaults retain V1: <=1800 mV ALARM; >=2500 mV NORMAL; midband retains previous valid classification; fault detection disabled pending calibration. Historical bench readings were 120 V ON ~1100 mV, OFF ~3300 mV. This is an active-low alarm input, not proof of facility power state. No new polarity assumption. Threshold values above are examples, not field calibration.
+
+When enabled, below-fault voltage invalidates state to UNKNOWN immediately after the rolling sample window crosses the threshold, and FAULT shows PENDING until the evidence duration is met, then SUSPECTED. Return to valid voltage requalifies state with existing 400 ms assert / 2 s clear delays. Sampling gaps invalidate evidence; no unsampled interval credited beyond 50 ms. An open floating wire can mimic valid voltage: NOT_DETECTED does not prove wiring integrity. No external resistor means no guaranteed fault detection. A distinct cloud wiring-fault label or notification is **not** implemented: existing FLA1 reports UNKNOWN, never NORMAL on low-voltage fault. Verify server does not clear a prior alarm on UNKNOWN before service.
+
+## Calibration / acceptance
+With isolated low-voltage bench source and mains disconnected, verify each board against a meter at several voltages, especially the two operating levels and suspected fault region. Then test the actual isolated interface in both operating states and unplugged under safe de-energized conditions. Record several VOLTAGE windows for each state; enable a fault threshold only if there is useful separation. Reconnect and verify alarm recovery, normal recovery, reboot persistence, PKI admin authorization, rejected malformed settings, BLE and RF receipt. Confirm the RAK battery telemetry remains sane. Keep existing local alarm independent and do not commission on software tests alone.
+
+## Protocol and download
+Existing 24-byte FLA1 binary, PKI directed heartbeat/change/boot, READ reply syntax, 16-event FIFO, 5-minute NORMAL and 1-minute ALARM/UNKNOWN intervals retained. No gateway, database or alert changes. Separate verified packages are published only on successful CI:
+- [V2 build runs](https://github.com/canyoncountryadventure/firmware/actions?query=branch%3AFishlake-Sentinel-v2)
+- [V2 downloads](https://github.com/canyoncountryadventure/firmware/tree/Fishlake-Sentinel-v2/downloads/Fishlake-Sentinel-v2)
+
+Select Seeed or RAK4631 UF2 (USB) or matching intact OTA ZIP (Nordic DFU). Check BUILD manifests and SHA256SUMS. Never factory erase or overwrite bootloader. V1 stays on its original branches; inherited V1 files are not V2. Physical qualification pending.
