@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {webcrypto} from "node:crypto";
 import {readFile} from "node:fs/promises";
-globalThis.crypto=webcrypto;
+if(!globalThis.crypto)Object.defineProperty(globalThis,'crypto',{value:webcrypto});
 const code=await readFile("cloudflare/cces-fishlake-sentinel/worker.js","utf8");
 const {default:worker,validAlarm}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
 const root="https://example.invalid";
