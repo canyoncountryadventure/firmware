@@ -1,4 +1,8 @@
-# Fishlake Heltec Gateway V2 — development candidate
+# Fishlake Heltec Gateway V2 — protocol design and commissioning
+
+## Deployment update — December 11, 2026
+
+The V2 bridge application is installed and reported protocol 4 / registry revision 11 at 15:20:27 MST. The authenticated FLP2 receiver and single-station registry editor are deployed; the active station is Seeed !c22d7fec. The server accepts one station or an empty registry today, despite the gateway's four-slot design. Actual radio replies and pump records are not yet verified. RAK V3 acquisition and remote calibration are still outstanding. See the [current README](../README.md). The remainder is the original design record; statements about absent server deployment and no authorized update are historical.
 
 Dedicated industrial gateway; no air-quality/HOBO/ultrasonic sensor functionality enabled. Retains the existing FLA1 alarm packet, PKI routing, dedicated Fishlake credential and TLS, recovery supervisor, and independent signed OTA loader. No device deployment authorized by this commit.
 
