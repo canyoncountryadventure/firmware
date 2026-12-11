@@ -1494,10 +1494,10 @@ ProcessMessage HoboHttpGatewayModule::flReceive(const meshtastic_MeshPacket &p){
         for(size_t i=0;i<64;i++)if(flSeenId[i]==p.id&&uint32_t(now-flSeenAt[i])<3600000UL)return ProcessMessage::CONTINUE;
         if(flCount==FL_CAPACITY){flHead=(flHead+1)%FL_CAPACITY;--flCount;++flDropped;}
         time_t wall=time(nullptr);
-        flQueue[(flHead+flCount)%FL_CAPACITY]={a,p.id,now,wall>=1700000000&&wall<=UINT32_MAX?uint32_t(wall):0,p.rx_rssi,p.rx_snr};
+        flQueue[(flHead+flCount)%FL_CAPACITY]={a,p.id,now,wall>=1700000000&&wall<=UINT32_MAX?uint32_t(wall):0,static_cast<int16_t>(p.rx_rssi),p.rx_snr};
         ++flCount;flSeenId[flSeenPos]=p.id;flSeenAt[flSeenPos]=now;flSeenPos=(flSeenPos+1)%64;
         flHaveAny=true;flLastAny=now;flLast=a;
-        if(a.reason==fishlake::DM){flHaveReply=true;flLastReply=now;flAttempts=0;}
+        if(a.reason==fishlake::DM){flHaveReply=true;flLastReply=now;flAttempts=3;}
         else{flHaveAuto=true;flLastAuto=now;flAttempts=0;}
         LOG_INFO("Fishlake FLA1 state=%s reason=%s seq=%lu",fishlake::stateName(a.state),fishlake::reasonName(a.reason),(unsigned long)a.seq);
         return ProcessMessage::CONTINUE;
@@ -1572,7 +1572,7 @@ int32_t HoboHttpGatewayModule::flRun(){
         }
     }
     if(flCount&&WiFi.isConnected()&&strlen(fishlake::key())&&time(nullptr)>=1700000000&&
-       (int32_t(now-flNextUpload)>=0)&&CcaTlsMemory::canAttempt(5)){
+       (!flNextUpload||int32_t(now-flNextUpload)>=0)&&CcaTlsMemory::canAttempt(5)){
         if(flUpload(flQueue[flHead])){flHead=(flHead+1)%FL_CAPACITY;--flCount;flRetry=5000;flNextUpload=millis()+100;}
         else{flNextUpload=millis()+flRetry;flRetry=flRetry<150000UL?flRetry*2:300000UL;}
     }
