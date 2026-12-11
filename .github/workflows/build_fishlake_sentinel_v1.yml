@@ -4,6 +4,7 @@ on:
     branches: [Fishlake-Sentinel-v1]
     paths:
       - "src/**"
+      - "README.md"
       - "variants/**"
       - "test/test_fishlake_sentinel/**"
       - "bin/verify_rak_audit_package.py"

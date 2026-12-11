@@ -17,14 +17,14 @@ No GPS, E-ink hardware, ultrasonic, HOBO or secondary sensor hardware on IO1. Th
 ## Initial setup (isolated low-voltage test only)
 
 1. Preserve settings; install the verified application-only package. Attach appropriate US915 antenna. Pair by standard Meshtastic BLE.
-2. Set region US, TX enabled, CLIENT role, power-saving/deep-sleep disabled, matching modem preset/frequency slot on receiver and sender. Use a dedicated matching LongFast primary channel with a unique random 16- or 32-byte PSK. Do not reuse the public/default channel. V1 refuses custom data and commands on short, zero or default PSKs. Configure the matching receiver/Heltec channel, not a production watershed gateway. Keep keys private.
+2. Set region US, TX enabled, CLIENT role, power-saving/deep-sleep disabled, matching LongFast modem preset and frequency slot on the RAK and Heltec. The normal default channel works for DMs. Exchange NodeInfo/public keys with Fishlake FSLKBSN !92543130 before testing. Automatic telemetry is PKI-encrypted to that hub, never public chat. Keep private keys private.
 3. Send direct messages to the node (not a broadcast). Wait at least 3 seconds between commands. Confirm VERSION and DIAG.
-4. With **no mains connection**, use a simple isolated low-voltage switch or jumper between IO1 and RAK GND. Open = NORMAL after 2 seconds. Closed = ALARM after about 400 ms of sustained/recurring activity. Open again = NORMAL after 2 seconds without activity. Verify alarm and clear broadcasts in a second Meshtastic radio/app. Confirm READ and DIAG during both states.
-5. Repeat boot with the input already active, a short noise pulse, and quick alarm/clear. Verify normal and active periodic broadcasts and BLE/DM responsiveness. Observe actual RF timing. Test the AC detector separately in a verified enclosed fixture before connecting its isolated low-voltage output.
+4. With **no mains connection**, use a simple isolated low-voltage switch or jumper between IO1 and RAK GND. Open = NORMAL after 2 seconds. Closed = ALARM after about 400 ms of sustained/recurring activity. Open again = NORMAL after 2 seconds without activity. Verify alarm and clear at the Fishlake gateway using STATUS and its test database, not public chat. Confirm READ and DIAG during both states.
+5. Repeat boot with the input already active, a short noise pulse, and quick alarm/clear. Verify normal and active directed periodic telemetry and BLE/DM responsiveness. Observe actual RF timing. Test the AC detector separately in a verified enclosed fixture before connecting its isolated low-voltage output.
 
 ## DM commands
 
-Case-insensitive, optional slash prefix, whitespace trimmed. DMs only; no remote setting changes or shutdown. Replies limited globally to one every 3 seconds. All commands remain on the matching LongFast channel.
+Case-insensitive, optional slash prefix, whitespace trimmed. DMs only; no remote setting changes or shutdown. Replies limited globally to one every 3 seconds. Decoded direct commands accept channel 0 for PKI or channel 0/1 for legacy channel encryption, as on Moab V20. Alarm ingest requires PKI.
 
 | Command | Response |
 | --- | --- |
@@ -39,18 +39,18 @@ Case-insensitive, optional slash prefix, whitespace trimmed. DMs only; no remote
 ## Sampling and automatic transmission
 
 - Sample GPIO every 5 ms, no blocking sensor/BLE polling. Assert after 400 ms of recurring active samples (up to 120 ms gaps); clear after 2 seconds without activity. A scheduler gap exceeding 250 ms re-enters UNKNOWN; initial state is UNKNOWN until qualified.
-- Automatically direct telemetry a qualified boot state and each confirmed state change. A 16-entry RAM FIFO preserves short alarm/clear pairs during local submission delays. A full queue drops oldest and reports the cumulative lost count. Queue, state, and counters are volatile; no offline event persistence across reboots.
+- Automatically send a directed telemetry packet on qualified boot and each confirmed state change. A 16-entry RAM FIFO preserves short alarm/clear pairs during local submission delays. A full queue drops oldest and reports the cumulative lost count. Queue, state, and counters are volatile; no offline event persistence across reboots.
 - Normal heartbeat every 300 s; alarm or unknown heartbeat every 60 s. Event submissions spaced at least 1 s; RF airtime, queue pressure and retransmissions can delay delivery. A local queue submission is NOT proof of RF reception. No email SLA claimed.
-- Public/default/short/zero PSK channels are refused; US region and TX must be configured. V1 checks configured key length, not its entropy: use a newly generated matching PSK. The receiver must have the same channel and RF settings.
+- Normal LongFast/default PSK is supported for direct commands. Automatic FLA1 telemetry explicitly requires the gateway public key and sender PKI key; it does not fall back to the public channel key. US region and TX must be configured.
 - A disconnected/failed optocoupler or absent panel power can look NORMAL on this active-low circuit. A distinct power-loss input or supervised loop is future work. Communications loss must be evaluated separately by the server. The original local high-water alarm stays independent.
 
 ## Packet contract for next gateway/database work
 
-Meshtastic TEXT_MESSAGE_APP, automatic reports direct telemetry to the matching LongFast primary channel. READ/STATUS replies are unicast. Example format (illustrative, not a real reading):
+Automatic reports use a 24-byte Meshtastic PRIVATE_APP packet: bytes 0–2 FLA, byte 3 protocol 1, bytes 4–6 state/reason/raw, byte 7 reserved zero, bytes 8–23 little-endian uint32 sequence, uptime, changes and lost. Only the designated PKI hub is the destination. READ/STATUS replies are direct TEXT_MESSAGE_APP. Example DM format (illustrative, not a real reading):
 
 `FLA1 state=ALARM raw=0 reason=CHANGE seq=3 up_ms=12450 changes=2 lost=0`
 
-state = ALARM, NORMAL, or UNKNOWN; raw = GPIO logic 0/1 at observation; reason = BOOT, CHANGE, HEARTBEAT, or DM; seq = per-boot submission counter; up_ms = unsigned event uptime (wraps); changes = state transition count including qualification; lost = RAM event FIFO overflow count. All fields are decimal except named strings. No device wall clock is asserted. Receiver must attach actual node ID, packet ID, gateway receive UTC time, RSSI/SNR where available. Validate source allowlist and authenticated upload, deduplicate on source and packet ID within bounded time, retain raw packets, handle uptime wrap/reboots and out-of-order packets. UNKNOWN must not clear an alarm; do not coerce to zero. DM replies are diagnostics, not independent new alarm events. Repeated ALARM heartbeat is not a new alarm transition.
+state = ALARM, NORMAL, or UNKNOWN; raw = GPIO logic 0/1 at observation; reason = BOOT, CHANGE, HEARTBEAT, or DM; seq = per-boot submission counter; up_ms = unsigned event uptime (wraps); changes = state transition count including qualification; lost = RAM event FIFO overflow count. In text DM replies, numeric fields are decimal. In automatic binary packets, integers are encoded as described above. No device wall clock is asserted. Receiver must attach actual node ID, packet ID, gateway receive UTC time, RSSI/SNR where available. Validate source allowlist and authenticated upload, deduplicate on source and packet ID within bounded time, retain raw packets, handle uptime wrap/reboots and out-of-order packets. UNKNOWN must not clear an alarm; do not coerce to zero. DM replies are diagnostics, not independent new alarm events. Repeated ALARM heartbeat is not a new alarm transition.
 
 Cloudflare check: `cces-monitor` already contains Fishlake NF / Fishlake / Doctor Creek (uncommissioned), with a readings.alarm integer field. No duplicate database, station or email rule created. Map FLA1 to that existing private tenant only after its actual RAK node ID and gateway are assigned and authorized. Preserve existing public/private settings. The gateway parser/ingestion, authenticated endpoint, UNKNOWN handling, notifications, and offline checks require separate integration and end-to-end validation before commissioning.
 
