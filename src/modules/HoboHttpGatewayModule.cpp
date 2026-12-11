@@ -1469,7 +1469,7 @@ bool HoboHttpGatewayModule::flPrivate(uint8_t ch) const {
 }
 bool HoboHttpGatewayModule::flWant(const meshtastic_MeshPacket *p){
     if(!p||!nodeDB||p->which_payload_variant!=meshtastic_MeshPacket_decoded_tag||
-       p->decoded.portnum!=meshtastic_PortNum_TEXT_MESSAGE_APP||!flPrivate(p->channel))return false;
+       p->decoded.portnum!=meshtastic_PortNum_TEXT_MESSAGE_APP||p->channel!=channels.getPrimaryIndex()||!flPrivate(p->channel))return false;
     const uint32_t from=getFrom(p), me=nodeDB->getNodeNum();
     if(!from||from==me)return false;
     if(from==fishlake::NODE && (isBroadcast(p->to)||p->to==me))return true;
@@ -1477,7 +1477,7 @@ bool HoboHttpGatewayModule::flWant(const meshtastic_MeshPacket *p){
     return p->to==me;
 }
 bool HoboHttpGatewayModule::flSend(uint32_t to,uint8_t channel,const char *text){
-    if(!nodeDB||!router||!service||!to||!flPrivate(channel)||!config.lora.tx_enabled||
+    if(!nodeDB||!router||!service||!to||channel!=channels.getPrimaryIndex()||!flPrivate(channel)||!config.lora.tx_enabled||
        config.lora.region==meshtastic_Config_LoRaConfig_RegionCode_UNSET)return false;
     auto *p=router->allocForSending();if(!p)return false;
     p->to=to;p->channel=channel;p->want_ack=true;p->decoded.portnum=meshtastic_PortNum_TEXT_MESSAGE_APP;p->decoded.want_response=false;
@@ -1574,6 +1574,7 @@ int32_t HoboHttpGatewayModule::flRun(){
     if(flCount&&WiFi.isConnected()&&strlen(fishlake::key())&&time(nullptr)>=1700000000&&
        (!flNextUpload||int32_t(now-flNextUpload)>=0)&&CcaTlsMemory::canAttempt(5)){
         if(flUpload(flQueue[flHead])){flHead=(flHead+1)%FL_CAPACITY;--flCount;flRetry=5000;flNextUpload=millis()+100;}
+        else if(lastHttpStatus==400||lastHttpStatus==422){flHead=(flHead+1)%FL_CAPACITY;--flCount;++flDropped;flNextUpload=millis()+100;}
         else{flNextUpload=millis()+flRetry;flRetry=flRetry<150000UL?flRetry*2:300000UL;}
     }
     return 100;
