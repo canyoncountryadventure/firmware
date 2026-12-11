@@ -1,5 +1,5 @@
 #include "configuration.h"
-#if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT) && defined(FISHLAKE_SENTINEL_V1)
+#if defined(ARCH_NRF52) && (defined(SEEED_XIAO_NRF52840_KIT) || defined(RAK_4631)) && defined(FISHLAKE_SENTINEL_V1)
 #include "FishlakeSentinelModule.h"
 #include "FishlakeAlarmProtocol.h"
 #include "MeshService.h"
@@ -11,7 +11,7 @@
 #include "FSCommon.h"
 #include "SafeFile.h"
 #include "SPILock.h"
-static_assert(BATTERY_SENSE_RESOLUTION_BITS == 10, "Seeed shares 10-bit battery ADC configuration");
+
 #include <cctype>
 #include <cstdio>
 #include <cstring>
@@ -180,14 +180,18 @@ int32_t FishlakeSentinelModule::runOnce()
         voltage.configure(loadSettings());
         initialized = true;
         lastAttempt = now - RETRY_MS;
-        LOG_INFO("Fishlake Sentinel V2: D0 analog thresholds loaded; storage_error=%u", unsigned(storageError));
+        LOG_INFO("Fishlake Sentinel V2: analog thresholds loaded; storage_error=%u", unsigned(storageError));
     }
     uint32_t code;
     {
         concurrency::LockGuard guard(concurrency::nrf52SaadcLock);
         analogReference(AR_INTERNAL);
-        analogReadResolution(BATTERY_SENSE_RESOLUTION_BITS);
+        analogReadResolution(10);
         code=analogRead(PIN);
+        analogReadResolution(BATTERY_SENSE_RESOLUTION_BITS);
+#if defined(RAK_4631)
+        analogReference(VBAT_AR_INTERNAL);
+#endif
     }
     now=millis();
     const auto decision=voltage.sample(now,fishlake::AnalogAlarm::toMv(code));
@@ -275,12 +279,12 @@ ProcessMessage FishlakeSentinelModule::handleReceived(const meshtastic_MeshPacke
     else if (diag || volts) {
         char msg[180];
         const bool fresh=voltage.fresh(now);
-        snprintf(msg,sizeof(msg),"D0 analog state=%s avg=%umV min=%umV max=%umV now=%umV n=%u fresh=%u raw=%u age=%lums gapmax=%lums resets=%lu changes=%lu",
+        snprintf(msg,sizeof(msg),"Analog state=%s avg=%umV min=%umV max=%umV now=%umV n=%u fresh=%u raw=%u age=%lums gapmax=%lums resets=%lu changes=%lu",
             fresh?input.name():"UNKNOWN",unsigned(voltage.average),unsigned(voltage.minimum),unsigned(voltage.maximum),
             unsigned(voltage.latest),unsigned(voltage.count),unsigned(fresh),unsigned(input.rawActive?0:1),
             (unsigned long)(now-voltage.lastSample),(unsigned long)voltage.maxGap,(unsigned long)voltage.gapResets,(unsigned long)input.transitions);
         ok=sendText(mp.from,mp.channel,msg);
-    } else if (version) ok=sendText(mp.from,mp.channel,"Fishlake Sentinel V2 (Seeed XIAO; analog D0; configurable thresholds)");
+    } else if (version) ok=sendText(mp.from,mp.channel,"Fishlake Sentinel V2 (analog; configurable thresholds)");
     else if (ping) ok = sendText(mp.from,mp.channel,"Fishlake Sentinel V2 PONG");
     else ok = sendText(mp.from,mp.channel,"READ STATUS DIAG VOLTAGE FAULT THRESHOLDS VERSION PING HELP; admin PKI: THRESHOLDS SET low high fault hold_s; THRESHOLDS RESET");
     if (ok) { lastReply=now; replied=true; }
