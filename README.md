@@ -1,4 +1,4 @@
-# Fishlake Sentinel Gateway V1 — CCES
+# Fishlake Sentinel Gateway V2 — CCES
 
 ## Current V2 release and commissioning guide — December 11, 2026
 
@@ -23,6 +23,8 @@ Cloud receiver and dashboard are deployed for FLP2; no actual pump samples yet. 
 
 The inherited V1 reference below is historical and does not define V2's current node allowlist.
 
+
+## Historical V1 reference (not current V2 configuration)
 
 Dedicated Heltec WiFi LoRa 32 V4 OLED / ESP32-S3 gateway. Based on the Moab V20 application and independent CCA_PULL_1 OTA loader. **Test candidate, not commissioned.** No changes to Moab firmware, other radio mappings, client alarms or watershed data. Screenless or TFT hardware requires a separate validation.
 
