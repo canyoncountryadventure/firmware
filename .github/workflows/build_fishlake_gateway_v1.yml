@@ -1,0 +1,79 @@
+name: Build Fishlake Sentinel Gateway V1
+on:
+  push:
+    branches: [Fishlake-Sentinel-Gateway-v1]
+    paths:
+      - 'src/**'
+      - 'variants/**'
+      - 'bin/**'
+      - 'test/test_fishlake_gateway/**'
+      - '.github/workflows/build_firmware.yml'
+      - '.github/workflows/build_fishlake_gateway_v1.yml'
+  workflow_dispatch:
+concurrency:
+  group: fishlake-sentinel-gateway-v1
+  cancel-in-progress: true
+permissions: read-all
+jobs:
+  protocol-tests:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -Isrc/modules test/test_fishlake_gateway/test_protocol.cpp -o /tmp/test-fla1
+          /tmp/test-fla1
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path("src/modules/HoboHttpGatewayModule.cpp").read_text()
+          assert "return flWant(p);" in s and "return flReceive(mp);" in s and "return flRun();" in s
+          assert "from!=fishlake::NODE" in s and "p->to==me" in s
+          r=Path("src/modules/CcaCloudRemote.cpp").read_text()
+          assert "heltec-moab" not in r and "id != 1222051909UL" in r
+          assert "client.setInsecure()" not in r
+          assert "secrets.HOBO_HTTP_GATEWAY_INGEST_KEY" not in Path(".github/workflows/build_firmware.yml").read_text()
+          PY
+  build-fishlake:
+    uses: ./.github/workflows/build_firmware.yml
+    with:
+      version: fishlake-sentinel-gateway-v1-${{ github.run_number }}
+      pio_env: heltec-v4
+      platform: esp32s3
+  publish:
+    if: github.ref == 'refs/heads/Fishlake-Sentinel-Gateway-v1'
+    needs: [protocol-tests, build-fishlake]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: firmware-esp32s3-heltec-v4-fishlake-sentinel-gateway-v1-*
+          path: firmware-output
+          merge-multiple: true
+      - name: Verify and publish app and USB companion package
+        run: |
+          set -euo pipefail
+          dir=downloads/Fishlake-Sentinel-Gateway-v1
+          mkdir -p "$dir"
+          src="$(find firmware-output -maxdepth 1 -name 'firmware-heltec-v4-*.bin' ! -name '*.factory.bin' -print -quit)"
+          test -n "$src"
+          python3 - "$src" <<'PY'
+          import sys
+          from pathlib import Path
+          b=Path(sys.argv[1]).read_bytes()
+          assert len(b)>4096 and len(b)<0x5A0000 and b[0]==0xe9
+          assert b'Fishlake Sentinel Gateway V1' in b
+          PY
+          cp "$src" "$dir/Fishlake-Sentinel-Gateway-v1.bin"
+          (cd firmware-output && zip -q -r "../$dir/Fishlake-Sentinel-Gateway-v1.zip" . -x '*.elf')
+          printf 'Source commit: %s\nRun: %s\nHardware: Heltec WiFi LoRa 32 V4 OLED\nPhysical acceptance: pending\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$dir/BUILD.txt"
+          (cd "$dir" && sha256sum *.bin *.zip) > "$dir/SHA256SUMS.txt"
+          git fetch origin Fishlake-Sentinel-Gateway-v1
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$dir"
+          git commit -m "Publish Fishlake Sentinel Gateway V1 verified packages [skip ci]"
+          git push origin HEAD:Fishlake-Sentinel-Gateway-v1
