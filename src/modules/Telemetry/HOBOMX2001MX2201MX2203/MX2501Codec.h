@@ -34,6 +34,21 @@ inline bool decode(const uint8_t *a,size_t na,const uint8_t *b,size_t nb,Reading
     out=value;
     return true;
 }
+// A pair is scoped to one NEWREAD64 request. The state machine resets this
+// collector before every request and on disconnect. Reject late fragments
+// rather than combining two different readings (captures arrive 1–2 ms apart).
+struct FragmentPair {
+    uint8_t data[20] = {};
+    uint32_t firstMs = 0;
+    bool pending = false;
+    void reset() { pending=false; firstMs=0; }
+    bool feed(const uint8_t *p,size_t n,uint32_t now,Reading &out) {
+        if(first(p,n)) { memcpy(data,p,20);firstMs=now;pending=true;return false; }
+        const bool valid=pending && uint32_t(now-firstMs)<=2000UL && second(p,n);
+        pending=false;
+        return valid && decode(data,20,p,n,out);
+    }
+};
 inline void put32(uint8_t *p,uint32_t v) {
     p[0]=uint8_t(v>>24);p[1]=uint8_t(v>>16);p[2]=uint8_t(v>>8);p[3]=uint8_t(v);
 }

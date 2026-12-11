@@ -3,6 +3,7 @@
 #if defined(ARCH_NRF52) && (defined(SEEED_XIAO_NRF52840_KIT) || defined(RAK_4631))
 
 #include "HOBOSelfRecovery.h"
+#include "../WaterHubTarget.h"
 
 #include "MeshService.h"
 #include "NodeDB.h"
@@ -19,7 +20,7 @@ namespace
 {
 static constexpr uint32_t BOOT_SETTLE_MS = 30000UL;
 static constexpr uint32_t SUPERVISOR_INTERVAL_MS = 30000UL;
-static constexpr char FIRMWARE_LABEL[] = "RAK WATER DISTANCE + HOBO V12.1";
+static constexpr char FIRMWARE_LABEL[] = "RAK HOBO ONLY V13";
 
 uint32_t commandRecoveryCount = 0;
 uint32_t resetReasonAtBoot = 0;
@@ -101,39 +102,32 @@ ProcessMessage HOBOSelfRecoveryModule::handleReceived(const meshtastic_MeshPacke
     char reply[230] = {};
 
     if (isCommand(payload, payloadSize, "HELP")) {
-        // Split the complete command reference into LoRa-safe messages so no
-        // command is truncated.
-        sendTextReply(mp.from, mp.channel,
-                      "HELP 1/7 HOBO: HELP | READ | LOGGER | LOCK | LOCK <MAC> | "
-                      "UNLOCK | AUTO | STATUS | HEALTH | BLE | HOBO BLE ON/OFF");
-        sendTextReply(mp.from, mp.channel,
-                      "HELP 2/7 SYSTEM: POWER | BATTERY | STATS | DIAG | CLEAR "
-                      "DIAG | NODES | UPTIME | VERSION | WATCHDOG | PING | WAKE | "
-                      "SCAN | RECONNECT | RECOVER | REBOOT | SOFT REBOOT | DFU");
-        sendTextReply(mp.from, mp.channel,
-                      "HELP 3/7 WATER CORE: WATER | WATER HELP | WATER STATUS | WATER CHECK "
-                      "| WATER INSTALL | WATER READ | WATER RAW | WATER VERIFY");
-        sendTextReply(mp.from, mp.channel,
-                      "HELP 4/7 WATER SENSOR: WATER SENSOR | WATER SENSOR AUTO | WATER "
-                      "SENSOR SEN0590 | WATER SENSOR SEN0311 | WATER SENSOR A02YYUW");
-        sendTextReply(mp.from, mp.channel,
-                      "HELP 5/7 WATER SENSOR/CAL: WATER SENSOR SEN0313 | WATER SENSOR "
-                      "A01NYUB | WATER CAL STATUS | WATER CAL STAGE 1.42FT | WATER CAL LOCK");
-        sendTextReply(mp.from, mp.channel,
-                      "HELP 6/7 WATER CONFIG: WATER INTERVAL 1H | WATER CAL UNLOCK "
-                      "| WATER CAL UNLOCK CONFIRM | WATER CAL RESET | WATER CAL "
-                      "RESET CONFIRM | WATER RESET WATER | WATER RESET WATER "
-                      "CONFIRM | WATER TELEMETRY NOW | WATER MODE | SAMPLES 10");
-        sendTextReply(mp.from, mp.channel,
-                      "HELP 7/7 V9: HUB | HUB SET !NODEID | HUB AUTO | SAMPLES 3-20 | BATTERY HISTORY | "
-                      "RADIO RESET | HOBO RESTART | HOBO BLE ON/OFF | SENSOR RESTART | LAST RESORT");
-        sendTextReply(mp.from, mp.channel,
-                      "V12 WATER: WATER OFF | WATER ON | WATER STATUS | WATER "
-                      "SENSOR; saved across reboot; HOBO remains active");
-        sendTextReply(mp.from, mp.channel,
-                      "V12 DUAL: LOCK MX2001 <MAC> | LOCK MX2501 <MAC> | UNLOCK MX2501 | "
-                      "READ MX2001 | READ MX2501 | READ ALL | AUTO STATUS");
+        sendTextReply(mp.from,mp.channel,"V13: LOCK MX2001/MX2501 <MAC> | UNLOCK MX2001/MX2501 | READ MX2001/MX2501 | READ ALL | LOGGER | AUTO STATUS");
+        sendTextReply(mp.from,mp.channel,"HOBO DIAG | HOBO SLOTS | HOBO DISABLE/ENABLE MX2001/MX2501 | HOBO PAUSE MX2501 120 | HOBO RESUME MX2501 | HOBO RECOVER MX2001/MX2501");
+        sendTextReply(mp.from,mp.channel,"HOBO RESTART | HOBO SAFE STATUS | HOBO SAFE CLEAR | BLE RESET STATUS | PING | HEALTH | DIAG | VERSION | POWER | WATCHDOG | HUB | REBOOT");
         return ProcessMessage::CONTINUE;
+    }
+    if (isCommand(payload,payloadSize,"WATER STATUS") || isCommand(payload,payloadSize,"WATER SENSOR") || isCommand(payload,payloadSize,"WATER READ") || isCommand(payload,payloadSize,"WATER OFF") || isCommand(payload,payloadSize,"WATER ON")) {
+        sendTextReply(mp.from,mp.channel,"V13 HOBO ONLY: ultrasonic driver not compiled");return ProcessMessage::CONTINUE;
+    }
+    if (isCommand(payload,payloadSize,"HUB")) {
+        snprintf(reply,sizeof(reply),"HUB: !%08lx (ffffffff=broadcast)",static_cast<unsigned long>(waterHubDestination()));
+        sendTextReply(mp.from,mp.channel,reply);return ProcessMessage::CONTINUE;
+    }
+    if (isCommand(payload,payloadSize,"HUB AUTO")) {
+        sendTextReply(mp.from,mp.channel,setWaterHubDestination(NODENUM_BROADCAST)?"HUB AUTO saved":"HUB save failed");return ProcessMessage::CONTINUE;
+    }
+    char hubCommand[32]={};
+    if(payloadSize<sizeof(hubCommand)){
+        memcpy(hubCommand,payload,payloadSize);
+        for(char *c=hubCommand;*c;++c)*c=static_cast<char>(toupper(static_cast<unsigned char>(*c)));
+        if(strncmp(hubCommand,"HUB SET !",9)==0){
+            unsigned long destination=0;char extra=0;
+            if(strlen(hubCommand)==17&&sscanf(hubCommand+9,"%8lx%c",&destination,&extra)==1&&destination)
+                sendTextReply(mp.from,mp.channel,setWaterHubDestination(static_cast<uint32_t>(destination))?"HUB saved":"HUB save failed");
+            else sendTextReply(mp.from,mp.channel,"HUB SET !12345678");
+            return ProcessMessage::CONTINUE;
+        }
     }
 
     if (isCommand(payload, payloadSize, "PING") || isCommand(payload, payloadSize, "WAKE")) {
@@ -144,7 +138,7 @@ ProcessMessage HOBOSelfRecoveryModule::handleReceived(const meshtastic_MeshPacke
 
     if (isCommand(payload, payloadSize, "VERSION")) {
         snprintf(reply, sizeof(reply),
-                 "%s\nFW:%s\nHW:%s\nTarget:%s\nHOBO dual MX2001/2501 | DFU:ON",
+                 "%s\nFW:%s\nHW:%s\nTarget:%s\nHOBO dual MX2001/2501 | WATER:EXCLUDED | DFU:ON",
                  FIRMWARE_LABEL, optstr(APP_VERSION), platformName(),
                  optstr(APP_ENV));
         sendTextReply(mp.from, mp.channel, reply);
@@ -292,32 +286,7 @@ ProcessMessage HOBOSelfRecoveryModule::handleReceived(const meshtastic_MeshPacke
         return ProcessMessage::CONTINUE;
     }
 
-    if (isCommand(payload, payloadSize, "LAST RESORT")) {
-        // This is an intentionally one-step destructive emergency recovery,
-        // not a request/confirmation handshake. The operator may never hear
-        // this reply after the node's channels, bonds and keys are erased.
-        if (!nrf52MarkRebootPacket(mp.from, mp.id))
-            return ProcessMessage::CONTINUE;
-        sendTextReply(mp.from, mp.channel,
-                      "LAST RESORT executing: erase settings + bonds; US LongFast slot20; reboot");
-        nrf52FieldDiagEvent(4, 4, 0);
-        if (!nodeDB->factoryReset(true)) {
-            LOG_ERROR("LAST RESORT factory reset failed; no reboot scheduled");
-            return ProcessMessage::CONTINUE;
-        }
-        config.lora.region = meshtastic_Config_LoRaConfig_RegionCode_US;
-        config.lora.modem_preset = meshtastic_Config_LoRaConfig_ModemPreset_LONG_FAST;
-        config.lora.channel_num = 20;
-        config.lora.hop_limit = 7;
-        if (!nodeDB->saveToDisk()) {
-            LOG_ERROR("LAST RESORT: US/LongFast/slot20 configuration save failed");
-            // Do not reboot to an unset region and strand the remote node.
-            return ProcessMessage::CONTINUE;
-        }
-        commandRecoveryCount++;
-        rebootAtMsec = millis() + 3000UL;
-        return ProcessMessage::CONTINUE;
-    }
+    if (isCommand(payload,payloadSize,"LAST RESORT")) {sendTextReply(mp.from,mp.channel,"V13: remote factory erase disabled");return ProcessMessage::CONTINUE;}
 
     if (isCommand(payload, payloadSize, "SOFT REBOOT")) {
         if (!nrf52MarkRebootPacket(mp.from, mp.id))

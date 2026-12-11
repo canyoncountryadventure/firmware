@@ -1,0 +1,68 @@
+name: Build RAK HOBO-only V13 candidate
+on:
+  push:
+    branches: [RAK-HOBO-Only-v13]
+    paths-ignore: ['downloads/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: rak-hobo-only-v13
+  cancel-in-progress: true
+jobs:
+  source-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: |
+          g++ -std=c++11 -Wall -Wextra -Werror -I. test/test_seeed_v10/test_control.cpp -o /tmp/control && /tmp/control
+          python3 test/test_seeed_v10/test_scheduler.py
+          python3 test/test_seeed_v10/test_integration.py
+          g++ -std=c++17 -Wall -Wextra -Werror -I. test/test_seeed_v7/test_journal.cpp -o /tmp/journal && /tmp/journal
+          g++ -std=c++11 -Wall -Wextra -Werror test/test_mx2501_codec.cpp -o /tmp/ph && /tmp/ph
+          g++ -std=c++11 -Wall -Wextra -Werror -I. test/test_hobo_v13/test_safety.cpp -o /tmp/safety && /tmp/safety
+          python3 test/test_hobo_v13/test_port.py
+  build:
+    needs: source-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          submodules: recursive
+      - uses: meshtastic/gh-action-firmware@39d0ffe8e0708beb3fb7b66f4c91aa941dc9764e
+        with:
+          pio_platform: nrf52840
+          pio_env: rak4631_hobo_only_v13
+          pio_target: build
+      - name: Verify app-only files
+        run: |
+          set -euo pipefail
+          mkdir -p export
+          U="$(find release -maxdepth 1 -name 'firmware-rak4631_hobo_only_v13-*.uf2' -print -quit)"
+          Z="$(find release -maxdepth 1 -name 'firmware-rak4631_hobo_only_v13-*-ota.zip' -print -quit)"
+          test -n "$U" && test -n "$Z"
+          cp "$U" export/field-rak-hobo-v13-hobo-only.uf2
+          cp "$Z" export/field-rak-hobo-v13-hobo-only-OTA.zip
+          python3 bin/verify_rak_v13.py export/field-rak-hobo-v13-hobo-only.uf2 "$GITHUB_SHA"
+          python3 bin/verify_rak_audit_package.py export/field-rak-hobo-v13-hobo-only.uf2 export/field-rak-hobo-v13-hobo-only-OTA.zip
+          (cd export && sha256sum *.uf2 *.zip) > export/SHA256SUMS.txt
+          printf 'TARGET=RAK-HOBO-Only-v13\nCOMMIT=%s\nFIELD_VALIDATION=PENDING\nAPP_ONLY_VERIFIED=1\n' "$GITHUB_SHA" > export/BUILD.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: RAK-HOBO-Only-v13
+          path: export/*
+          if-no-files-found: error
+      - name: Publish verified candidate downloads
+        run: |
+          set -euo pipefail
+          mkdir -p downloads/RAK-HOBO-v13
+          cp export/* downloads/RAK-HOBO-v13/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add downloads/RAK-HOBO-v13
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish verified V13 HOBO-only candidate [skip ci]"
+            git fetch origin RAK-HOBO-Only-v13
+            test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+            git push origin HEAD:RAK-HOBO-Only-v13
+          fi
