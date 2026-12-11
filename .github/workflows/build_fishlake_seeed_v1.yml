@@ -7,7 +7,7 @@ on:
       - "README.md"
       - "variants/**"
       - "test/test_fishlake_sentinel/**"
-      - "bin/verify_rak_audit_package.py"
+      - "test/test_seeed_v7/verify_package.py"
       - ".github/workflows/build_fishlake_seeed_v1.yml"
   workflow_dispatch:
 concurrency:
@@ -58,7 +58,7 @@ jobs:
           test -n "$ota_path"
           cp "$uf2_path" export/Fishlake-Sentinel-Seeed-v1.uf2
           cp "$ota_path" export/Fishlake-Sentinel-Seeed-v1-OTA.zip
-          python3 bin/verify_rak_audit_package.py export/Fishlake-Sentinel-Seeed-v1.uf2 export/Fishlake-Sentinel-Seeed-v1-OTA.zip
+          python3 test/test_seeed_v7/verify_package.py export/Fishlake-Sentinel-Seeed-v1.uf2 export/Fishlake-Sentinel-Seeed-v1-OTA.zip
           printf 'Version: Fishlake Sentinel Seeed V1\nSource commit: %s\nTarget: seeed_xiao_fishlake_sentinel_v1\nWorkflow run: %s\nBuilt UTC: %s\nPhysical acceptance: pending\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$(date -u +%FT%TZ)" > export/BUILD.txt
           (cd export && sha256sum *.uf2 *.zip) > export/SHA256SUMS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
