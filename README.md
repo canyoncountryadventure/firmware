@@ -1,5 +1,29 @@
 # Meshtastic field firmware — releases, downloads and operations
 
+## Fishlake release status — December 11, 2026
+
+This family is independent of Moab watershed firmware. Do not cross-flash.
+
+December 11, 2026 MST: Fishlake gateway !92543130 reported `FISHLAKE-GATEWAY-V2`, installed release `fishlake-sentinel-gateway-v2-bridge1`, loader ready, polling protocol 4 and registry revision 11 acknowledged at 15:20:27 MST. Doctor Creek's sole applied station is Seeed !c22d7fec; gateway alarm rescue enabled at 5 min and pump rescue disabled. No new automatic or DM readings reported in that heartbeat; no FLP2 pump rows yet. The live server presently permits one station (or an empty registry); the firmware protocol supports up to four, but multi-station service is not commissioned.
+
+| Build | Purpose / status |
+|---|---|
+| [Heltec V1](https://github.com/canyoncountryadventure/firmware/tree/Fishlake-Sentinel-Gateway-v1) | Historical alarm-only gateway, superseded by V2 on Fishlake |
+| [Heltec V2](https://github.com/canyoncountryadventure/firmware/tree/Fishlake-Sentinel-Gateway-v2) | Installed via signed OTA; remote registry acknowledgement verified; physical acceptance pending |
+| [V1-to-V2 OTA bridge](https://github.com/canyoncountryadventure/firmware/tree/Fishlake-Sentinel-Gateway-v2-ota-bridge) | Same V2 bytes in legacy path; not a separate application |
+| [RAK Sentinel V1](https://github.com/canyoncountryadventure/firmware/tree/Fishlake-Sentinel-v1) | Published digital alarm-only build; no pump readings |
+| [RAK/Seeed Sentinel V2](https://github.com/canyoncountryadventure/firmware/tree/Fishlake-Sentinel-v2) | Analog alarm threshold source; RAK and Seeed V2 release files not verified/published at audit; no pump encoder |
+| [Seeed Sentinel V1](https://github.com/canyoncountryadventure/firmware/tree/Fishlake-Sentinel-Seeed-v1) | Analog alarm-only build for currently assigned Seeed node; actual running station version not confirmed |
+| RAK two-pump V3 | Not released; ADS1115 acquisition, FLP2 encoding and authenticated calibration integration still required |
+
+- [V2 application BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/3e8d90dfbd5334092a084f9df737903cdf90a2f5/downloads/Fishlake-Sentinel-Gateway-v1/Fishlake-Sentinel-Gateway-v2.bin) (immutable V1-compatible OTA bridge; SHA-256 `f97f1a4a1a2df0130ea0bdc1af67d1c59525d5dca7ed837b64e0c56b66b2ed41`).
+- [Native V2 packages and manifest](https://github.com/canyoncountryadventure/firmware/tree/Fishlake-Sentinel-Gateway-v2/downloads/Fishlake-Sentinel-Gateway-v2) (build source `cf9dfb538f7c9cef6b7ae6d23ae47f89b6c77ec6`, CI run [48882976253](https://github.com/canyoncountryadventure/firmware/actions/runs/48882976253)).
+- [Protocol and FLP2 design](https://github.com/canyoncountryadventure/firmware/blob/Fishlake-Sentinel-Gateway-v2/docs/FISHLAKE_GATEWAY_V2.md).
+- [Fishlake administration](https://fishlake.canyoncountryecological.com/#admin) and [email settings](https://fishlake.canyoncountryecological.com/#notifications).
+
+Historical watershed catalog below is retained; its older status dates are not a new verification of every build.
+
+
 ## Heltec V21 polling audit — December 7, 2026 MST
 
 - [V21 source, command matrix and release downloads](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v21) and [verification workflow](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_cca_heltec_gateway_v21.yml). Candidate, not yet approved for OTA. Download links appear in the V21 README only after successful compilation and regression checks.
