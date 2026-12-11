@@ -31,10 +31,10 @@ jobs:
           from pathlib import Path
           s=Path("src/modules/HoboHttpGatewayModule.cpp").read_text()
           assert "return flWant(p);" in s and "return flReceive(mp);" in s and "return flRun();" in s
-          assert "from!=fishlake::NODE" in s and "fishlake::alarmRoute" in s and "fishlake::dmRoute" in s
+          assert "fishlake::nodeIndex(from)<0" in s and "fishlake::alarmRoute" in s and "fishlake::dmRoute" in s
           assert "flPrivate" not in s and "meshtastic_PortNum_PRIVATE_APP" in s
           r=Path("src/modules/CcaCloudRemote.cpp").read_text()
-          assert "heltec-moab" not in r and "id != 1222051909UL" in r
+          assert "heltec-moab" not in r and "fishlake::nodeIndex(id)<0" in r
           assert "client.setInsecure()" not in r
           import re,ssl,hashlib
           roots=re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",Path("src/modules/fishlake_ca_bundle.h").read_text(),re.S)

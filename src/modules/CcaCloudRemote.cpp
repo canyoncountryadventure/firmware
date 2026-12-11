@@ -36,11 +36,11 @@ constexpr size_t MAX_CLOUD_NODES = 24;
 constexpr size_t MAX_DM_OVERRIDES = 16;
 constexpr uint32_t CONFIG_INTERVAL_MS = 300000UL; // five minutes
 constexpr uint32_t BOOT_DELAY_MS = 20000UL;
-const uint32_t INITIAL_CLOUD_NODES[] = {1222051909UL}; // Fishlake test only
+const uint32_t INITIAL_CLOUD_NODES[] = {fishlake::NODE,fishlake::SEEED}; // Fishlake test only
 
 portMUX_TYPE cloudLock = portMUX_INITIALIZER_UNLOCKED;
-uint32_t cloudNodes[MAX_CLOUD_NODES] = {1222051909UL};
-size_t cloudCount = 1;
+uint32_t cloudNodes[MAX_CLOUD_NODES] = {fishlake::NODE,fishlake::SEEED};
+size_t cloudCount = 2;
 uint32_t cloudVersion = 0;
 CcaRemoteDmSetting dmOverrides[MAX_DM_OVERRIDES] = {};
 size_t dmCount = 0;
@@ -129,10 +129,10 @@ CcaCloudRemote::CcaCloudRemote() : concurrency::OSThread("cca_cloud_remote")
         const uint16_t hours = p.getUShort("reboot_hours", 0);
         if (hours == 0 || hours == 12 || hours == 24 || hours == 168) preventiveHours = hours;
         verboseHealth = p.getBool("verbose", false);
-        if (count == 1 &&
+        if ((count == 1 || count == 2) &&
             p.getBytesLength("nodes") == count * sizeof(uint32_t)) {
             uint32_t stored[MAX_CLOUD_NODES] = {};
-            if (p.getBytes("nodes", stored, count * sizeof(uint32_t)) == count * sizeof(uint32_t) && stored[0] == 1222051909UL) {
+            if (p.getBytes("nodes", stored, count * sizeof(uint32_t)) == count * sizeof(uint32_t) && stored[0] == fishlake::NODE && (count==1 || stored[1]==fishlake::SEEED)) {
                 portENTER_CRITICAL(&cloudLock);
                 memcpy(cloudNodes, stored, count * sizeof(uint32_t));
                 cloudCount = count;
@@ -312,7 +312,7 @@ bool CcaCloudRemote::syncConfig()
             return false;
         }
         http.addHeader("X-Ingest-Key", HOBO_HTTP_GATEWAY_INGEST_KEY);
-        http.addHeader("X-CCA-Gateway-Version","14");
+        http.addHeader("X-CCA-Gateway-Version","fishlake-v1-dual");
         const int status = http.GET();
         operation.memory.response(status, client);
         lastCloudCode = status;
@@ -347,31 +347,31 @@ bool CcaCloudRemote::syncConfig()
     const uint32_t version = static_cast<uint32_t>(v->AsNumber());
     if (version == 0 || v->AsNumber() != version) return false;
     const JSONArray &items = nodes->AsArray();
-    if (items.size() != 1) return false;
+    if (items.empty() || items.size() > fishlake::NODE_COUNT) return false;
     uint32_t proposed[MAX_CLOUD_NODES] = {};
     size_t count = 0;
     for (JSONValue *item : items) {
         if (!item || !item->IsObject()) return false;
         uint32_t id = 0;
-        if (!numericValue(item->Child("id"), id) || id != 1222051909UL) return false;
+        if (!numericValue(item->Child("id"), id) || fishlake::nodeIndex(id)<0) return false;
         JSONValue *dest = item->Child("destination");
         if (!dest || !dest->IsString() || dest->AsString() != "cloudflare") return false;
         bool duplicate = false;
         for (size_t j = 0; j < count; ++j) if (proposed[j] == id) duplicate = true;
         if (!duplicate) proposed[count++] = id;
     }
-    if (!count || version < configVersion()) return false;
+    if (count!=items.size() || proposed[0]!=fishlake::NODE || (count==2&&proposed[1]!=fishlake::SEEED) || version < configVersion()) return false;
 
     CcaRemoteDmSetting proposedDm[MAX_DM_OVERRIDES] = {};
     size_t newDmCount = 0;
     JSONValue *dm = root->Child("auto_dm");
     if (dm && dm->IsArray()) {
         const JSONArray &arr = dm->AsArray();
-        if (arr.size() > 1) return false;
+        if (arr.size() > fishlake::NODE_COUNT) return false;
         for (JSONValue *item : arr) {
             if (!item || !item->IsObject()) return false;
             uint32_t id = 0;
-            if (!numericValue(item->Child("id"), id) || id != 1222051909UL) return false;
+            if (!numericValue(item->Child("id"), id) || fishlake::nodeIndex(id)<0) return false;
             JSONValue *enabled = item->Child("enabled");
             JSONValue *interval = item->Child("interval_minutes");
             if (!enabled || !enabled->IsBool() || !interval || !interval->IsNumber()) return false;

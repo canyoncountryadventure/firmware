@@ -10,7 +10,7 @@ int main(){
  assert(decodeWire(wire,sizeof(wire),a)&&a.state==STATE_ALARM&&a.reason==REASON_CHANGE&&a.seq==original.seq&&a.up_ms==42&&a.changes==3&&a.lost==2);
  assert(!decodeWire(wire,23,a));wire[7]=1;assert(!decodeWire(wire,24,a));wire[7]=0;
  original.reason=REASON_DM;assert(!encodeWire(original,wire,24));
- assert(alarmRoute(NODE,HUB,HUB,0,true));assert(!alarmRoute(NODE,HUB,HUB,0,false));assert(!alarmRoute(NODE,0xffffffff,HUB,0,true));assert(!alarmRoute(999,HUB,HUB,0,true));assert(!alarmRoute(NODE,7,7,0,true));
+ assert(alarmRoute(NODE,HUB,HUB,0,true));assert(alarmRoute(SEEED,HUB,HUB,0,true));assert(!alarmRoute(SEEED,HUB,HUB,0,false));assert(nodeIndex(NODE)==0&&nodeIndex(SEEED)==1&&nodeIndex(123)==-1);assert(!alarmRoute(NODE,HUB,HUB,0,false));assert(!alarmRoute(NODE,0xffffffff,HUB,0,true));assert(!alarmRoute(999,HUB,HUB,0,true));assert(!alarmRoute(NODE,7,7,0,true));
  assert(dmRoute(999,HUB,HUB,0,true));assert(dmRoute(999,HUB,HUB,0,false));assert(dmRoute(999,HUB,HUB,1,false));assert(!dmRoute(999,HUB,HUB,1,true));assert(!dmRoute(999,0xffffffff,HUB,0,false));assert(!dmRoute(HUB,HUB,HUB,0,true));
  assert(p("FLA1 state=ALARM raw=0 reason=CHANGE seq=3 up_ms=12450 changes=2 lost=0",a)&&a.state==STATE_ALARM&&a.reason==REASON_CHANGE&&a.seq==3);
  assert(p("FLA1 state=NORMAL raw=1 reason=HEARTBEAT seq=4294967295 up_ms=0 changes=0 lost=0",a)&&a.state==STATE_NORMAL);

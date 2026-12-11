@@ -4,10 +4,14 @@
 #include <cstring>
 namespace fishlake {
 constexpr uint32_t NODE = 1222051909UL;
+constexpr uint32_t SEEED = 3257761772UL;
+constexpr size_t NODE_COUNT=2;
+constexpr uint32_t NODES[NODE_COUNT]={NODE,SEEED};
+inline int nodeIndex(uint32_t n){return n==NODE?0:n==SEEED?1:-1;}
 constexpr uint32_t HUB = 2454991152UL; // FSLKBSN !92543130, test gateway
 constexpr size_t WIRE_BYTES = 24;
 inline bool dmRoute(uint32_t from,uint32_t to,uint32_t self,uint8_t ch,bool pki){return from!=0&&from!=self&&to==self&&(pki?ch==0:ch<=1);}
-inline bool alarmRoute(uint32_t from,uint32_t to,uint32_t self,uint8_t ch,bool pki){return from==NODE&&to==self&&self==HUB&&ch==0&&pki;}
+inline bool alarmRoute(uint32_t from,uint32_t to,uint32_t self,uint8_t ch,bool pki){return nodeIndex(from)>=0&&to==self&&self==HUB&&ch==0&&pki;}
 enum State : uint8_t { STATE_NORMAL, STATE_ALARM, STATE_UNKNOWN };
 enum Reason : uint8_t { REASON_BOOT, REASON_CHANGE, REASON_HEARTBEAT, REASON_DM };
 struct Alarm { State state; Reason reason; uint32_t raw, seq, up_ms, changes, lost; };

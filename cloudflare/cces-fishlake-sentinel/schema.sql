@@ -24,3 +24,15 @@ CREATE INDEX IF NOT EXISTS fishlake_sentinel_test_received ON fishlake_sentinel_
 CREATE TABLE IF NOT EXISTS fishlake_sentinel_health (
  gateway_id TEXT PRIMARY KEY CHECK(gateway_id='heltec-fishlake'), received_at TEXT NOT NULL, body TEXT NOT NULL CHECK(json_valid(body))
 );
+
+CREATE TABLE IF NOT EXISTS fishlake_sentinel_seeed_test_packets (
+ id INTEGER PRIMARY KEY, node_num INTEGER NOT NULL CHECK(node_num=3257761772),
+ packet_id INTEGER NOT NULL, node_uptime_ms INTEGER NOT NULL, seq INTEGER NOT NULL,
+ state TEXT NOT NULL CHECK(state IN ('ALARM','NORMAL','UNKNOWN')),
+ reason TEXT NOT NULL CHECK(reason IN ('BOOT','CHANGE','HEARTBEAT','DM')),
+ raw INTEGER NOT NULL CHECK(raw IN (0,1)), received_at TEXT NOT NULL,
+ gateway_rx_utc INTEGER, age_ms INTEGER NOT NULL, rssi INTEGER NOT NULL, snr REAL NOT NULL,
+ changes INTEGER NOT NULL, node_lost INTEGER NOT NULL, gateway_dropped INTEGER NOT NULL,
+ UNIQUE(node_num,packet_id,node_uptime_ms,seq)
+);
+CREATE INDEX IF NOT EXISTS fishlake_sentinel_seeed_received ON fishlake_sentinel_seeed_test_packets(received_at);

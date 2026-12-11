@@ -12,7 +12,7 @@ const DB={prepare(sql){return {bind(...args){return {async first(){return row},a
 const env={DB,FISHLAKE_GATEWAY_KEY:key};
 const sample={gateway:"heltec-fishlake",node:1222051909,packet_id:1,state:"ALARM",reason:"CHANGE",raw:0,seq:2,up_ms:1000,changes:1,lost:0,gateway_dropped:0,received_utc:0,age_ms:1,rssi:-40,snr:8};
 const request=(path,d,k=key)=>new Request(root+path,{method:d?"POST":"GET",headers:{"X-Ingest-Key":k,"content-type":"application/json"},...(d?{body:JSON.stringify(d)}:{})});
-assert(validAlarm(sample));assert(!validAlarm({...sample,node:1}));assert(!validAlarm({...sample,state:"INVALID"}));
+assert(validAlarm(sample));assert(validAlarm({...sample,node:3257761772}));assert(!validAlarm({...sample,node:1}));assert(!validAlarm({...sample,state:"INVALID"}));
 assert.equal((await worker.fetch(request("/v10/config"),{DB})).status,503);
 assert.equal((await worker.fetch(request("/v10/config",null,"bad"),env)).status,401);
 const config=await (await worker.fetch(request("/v10/config"),env)).json();
@@ -24,3 +24,7 @@ assert.equal((await worker.fetch(request("/v1/alarm",{...sample,state:"UNKNOWN",
 assert.equal(writes.length,2);assert.equal(writes[1].args[4],"UNKNOWN");
 assert.equal((await worker.fetch(request("/v10/health",{firmware:"FISHLAKE-GATEWAY-V1",uptime_seconds:30,config_version:1,queue_depth:0,auto_dm_state:{node:1222051909}}),env)).status,200);
 assert.match(writes[2].sql,/fishlake_sentinel_health/);
+
+const dual=await (await worker.fetch(new Request(root+"/v10/config",{headers:{"X-Ingest-Key":key,"X-CCA-Gateway-Version":"fishlake-v1-dual"}}),env)).json();
+assert.deepEqual(dual.nodes.map(x=>x.id),[1222051909,3257761772]);assert.equal(dual.auto_dm.length,2);
+assert.equal((await worker.fetch(request("/v1/alarm",{...sample,node:3257761772}),env)).status,200);assert.match(writes.at(-1).sql,/fishlake_sentinel_seeed_test_packets/);
