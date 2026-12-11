@@ -1,0 +1,2 @@
+6ab1db67bdd346212e7c05560fe78fb08bfd3ab40795345fa55504c3e89c4d9b  Fishlake-Sentinel-Gateway-v1.bin
+ce518112f7b912da3c31f4b013d92bfaebce20af0187f1ce46780f44672749de  Fishlake-Sentinel-Gateway-v1.zip
