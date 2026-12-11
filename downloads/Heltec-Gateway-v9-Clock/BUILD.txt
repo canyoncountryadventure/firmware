@@ -1,8 +1,0 @@
-TARGET=Heltec-Gateway-v9-Clock
-HARDWARE=Heltec WiFi LoRa 32 V4 OLED
-PIO_ENV=heltec-v4
-FORMAT=ESP32-S3 BIN; ZIP includes companion OTA/flash files
-SOURCE_COMMIT=280edf218bf5079b4a73e42695c6bf684c04798e
-BUILD_RUN=https://github.com/canyoncountryadventure/firmware/actions/runs/43650038271
-fec86afd196d90cec52b09bab3cf3c32f2786705bdaa2299702feaf862096801  Heltec-Gateway-v9-Clock-11-14-26.bin
-4dbfc6add10e3f92f358d5205fb97da08dbd978b4624118b4f0be1ba94579d45  Heltec-Gateway-v9-Clock-11-14-26.zip

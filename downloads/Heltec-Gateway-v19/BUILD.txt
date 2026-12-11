@@ -1,8 +1,0 @@
-TARGET=Heltec-Gateway-v19
-HARDWARE=Heltec WiFi LoRa 32 V4 OLED
-PIO_ENV=heltec-v4
-FORMAT=ESP32-S3 BIN; ZIP includes companion OTA/flash files
-SOURCE_COMMIT=84bcbfcb84dd73a98dd2836b6b6255b3a9388bca
-BUILD_RUN=https://github.com/canyoncountryadventure/firmware/actions/runs/47017073000
-bf3407b532477b04f9757c51f13d823f435cb6c4699f9a46e673082674680f57  Heltec-Gateway-v19-12-02-26-r1.bin
-87d25ca0f78863343a6ee98eec7c95c010e545258e775775534f3159c1fc0a2b  Heltec-Gateway-v19-12-02-26-r1.zip
