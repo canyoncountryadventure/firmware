@@ -1,0 +1,104 @@
+name: Build Fishlake RAK V3
+on:
+  push:
+    branches: [Fishlake-Sentinel-RAK-v3]
+    paths:
+      - "src/**"
+      - "variants/nrf52840/rak4631/**"
+      - "test/test_fishlake_sentinel/**"
+      - "README.md"
+      - ".github/workflows/build_fishlake_rak_v3.yml"
+  workflow_dispatch:
+concurrency:
+  group: fishlake-rak-v3
+  cancel-in-progress: true
+env:
+  PLATFORMIO_SETTING_ENABLE_TELEMETRY: "false"
+permissions:
+  contents: write
+jobs:
+  source-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Test existing alarm and V3 pump processing
+        run: |
+          set -euo pipefail
+          for test in alarm analog protocol pumps; do
+            g++ -std=c++17 -O2 -Wall -Wextra -Werror -Isrc/modules test/test_fishlake_sentinel/test_$test.cpp -o /tmp/fishlake_$test
+            /tmp/fishlake_$test
+          done
+      - name: Verify RAK-only and alarm priority source controls
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path("src/modules/FishlakeSentinelModule.cpp").read_text()
+          ini=Path("variants/nrf52840/rak4631/platformio.ini").read_text()
+          assert "FISHLAKE_RAK_V3" in s and "FISHLAKE_RAK_V3=1" in ini
+          assert "analogRead(PIN)" in s and "nrf52SaadcLock" in s
+          assert "PUMP READ" in s and "flpump::encode" in s
+          assert "meshtastic_PortNum_PRIVATE_APP" in s and "p->pki_encrypted=true" in s
+          assert "adsStart" not in s or "adcStart" in s
+          assert "sendEvent(fishlake::HUB" in s and "count && pumps.count" in s
+          assert "THRESHOLDS SET" in s and "pumpStore.save" in s
+          assert "INPUT_PULLUP" not in s and "digitalRead(PIN)" not in s
+          PY
+  build:
+    needs: source-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          submodules: recursive
+      - name: Compile RAK4631 application
+        uses: meshtastic/gh-action-firmware@39d0ffe8e0708beb3fb7b66f4c91aa941dc9764e
+        with:
+          pio_platform: nrf52840
+          pio_env: rak4631_fishlake_sentinel_v3
+          pio_target: build
+      - name: Verify and package flashable RAK firmware
+        run: |
+          set -euo pipefail
+          mkdir -p export
+          target=rak4631_fishlake_sentinel_v3
+          uf2="$(find release -maxdepth 1 -name "firmware-$target-*.uf2" -print -quit)"
+          ota="$(find release -maxdepth 1 -name "firmware-$target-*-ota.zip" -print -quit)"
+          test -n "$uf2" && test -s "$uf2"
+          test -n "$ota" && test -s "$ota"
+          cp "$uf2" export/Fishlake-Sentinel-RAK-v3.uf2
+          cp "$ota" export/Fishlake-Sentinel-RAK-v3-OTA.zip
+          python3 bin/verify_rak_audit_package.py export/Fishlake-Sentinel-RAK-v3.uf2 export/Fishlake-Sentinel-RAK-v3-OTA.zip
+          printf 'Version: Fishlake Sentinel RAK V3\nHardware: RAK4631 on RAK19007\nSource commit: %s\nTarget: %s\nWorkflow run: %s\nPhysical acceptance: pending\n' "$GITHUB_SHA" "$target" "$GITHUB_RUN_ID" > export/BUILD-RAK4631.txt
+          (cd export && sha256sum *.uf2 *.zip > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Fishlake-Sentinel-RAK-v3
+          path: export/*
+          if-no-files-found: error
+          retention-days: 30
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/Fishlake-Sentinel-RAK-v3'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/download-artifact@v4
+        with:
+          name: Fishlake-Sentinel-RAK-v3
+          path: downloads/Fishlake-Sentinel-RAK-v3
+      - name: Publish only after tests, compile and checksum
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cd downloads/Fishlake-Sentinel-RAK-v3
+          test -s Fishlake-Sentinel-RAK-v3.uf2
+          test -s Fishlake-Sentinel-RAK-v3-OTA.zip
+          sha256sum -c SHA256SUMS.txt
+          cd ../..
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add downloads/Fishlake-Sentinel-RAK-v3
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish verified Fishlake Sentinel RAK V3 packages [skip ci]"
+            git push origin HEAD:Fishlake-Sentinel-RAK-v3
+          fi
