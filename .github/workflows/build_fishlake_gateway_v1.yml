@@ -7,6 +7,8 @@ on:
       - 'variants/**'
       - 'bin/**'
       - 'test/test_fishlake_gateway/**'
+      - 'cloudflare/cces-fishlake-sentinel/**'
+      - 'README.md'
       - '.github/workflows/build_firmware.yml'
       - '.github/workflows/build_fishlake_gateway_v1.yml'
   workflow_dispatch:
@@ -22,6 +24,7 @@ jobs:
       - run: |
           g++ -std=c++17 -Wall -Wextra -Werror -Isrc/modules test/test_fishlake_gateway/test_protocol.cpp -o /tmp/test-fla1
           /tmp/test-fla1
+          node test/test_fishlake_gateway/test_worker.mjs
           python3 - <<'PY'
           from pathlib import Path
           s=Path("src/modules/HoboHttpGatewayModule.cpp").read_text()
