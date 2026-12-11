@@ -14,8 +14,14 @@ protected:
 private:
     static constexpr uint8_t PIN = 17;
     fishlake::AlarmInput input;
-    bool initialized = false, pending = true, everQueued = false;
-    const char *pendingReason = "BOOT";
+    bool initialized = false, everQueued = false, resolvedOnce = false;
+    struct Event { fishlake::AlarmInput::State state; bool rawActive; const char *reason; uint32_t at, changes; };
+    static constexpr uint8_t CAPACITY = 16;
+    Event events[CAPACITY] = {};
+    uint8_t head = 0, count = 0;
+    uint32_t dropped = 0;
+    void enqueue(uint32_t now, const char *reason);
+    bool sendEvent(uint32_t dest, uint8_t channel, const Event &event);
     uint32_t lastQueued = 0, lastAttempt = 0, sequence = 0, queued = 0;
     uint32_t lastReply = 0;
     bool replied = false;
