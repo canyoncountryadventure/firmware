@@ -1,4 +1,7 @@
 #include "HoboHttpGatewayModule.h"
+#if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
+#include "FishlakeEventOrder.h"
+#endif
 #include "mesh/Throttle.h"
 #include "CcaCc01DmParser.h"
 #include "CcaCloudRemote.h"
@@ -1494,9 +1497,11 @@ ProcessMessage HoboHttpGatewayModule::flReceive(const meshtastic_MeshPacket &p){
         time_t wall=time(nullptr);
         flQueue[(flHead+flCount)%FL_CAPACITY]={a,from,p.id,now,wall>=1700000000&&wall<=UINT32_MAX?uint32_t(wall):0,static_cast<int16_t>(p.rx_rssi),p.rx_snr};
         ++flCount;s.seenId[s.seenPos]=p.id;s.seenAt[s.seenPos]=now;s.seenPos=(s.seenPos+1)%64;
-        s.haveAny=true;s.lastAny=now;s.last=a;
-        if(a.reason==fishlake::REASON_DM){if(from==fishlake::NODE&&flForceStatus==1){flForceStatus=2;CcaCloudRemote::requestHealth();}s.haveReply=true;s.lastReply=now;s.attempts=3;}
-        else{s.haveAuto=true;s.lastAuto=now;s.attempts=0;}
+        if(!s.haveAny||fishlake::newerEvent(a,s.last)){
+            s.haveAny=true;s.lastAny=now;s.last=a;
+            if(a.reason==fishlake::REASON_DM){if(from==fishlake::NODE&&flForceStatus==1){flForceStatus=2;CcaCloudRemote::requestHealth();}s.haveReply=true;s.lastReply=now;s.attempts=3;}
+            else{s.haveAuto=true;s.lastAuto=now;s.attempts=0;}
+        }
         LOG_INFO("Fishlake FLA1 state=%s reason=%s seq=%lu",fishlake::stateName(a.state),fishlake::reasonName(a.reason),(unsigned long)a.seq);
         return ProcessMessage::CONTINUE;
     }

@@ -26,6 +26,8 @@ jobs:
       - run: |
           g++ -std=c++17 -Wall -Wextra -Werror -Isrc/modules test/test_fishlake_gateway/test_protocol.cpp -o /tmp/test-fla1
           /tmp/test-fla1
+          g++ -std=c++17 -Wall -Wextra -Werror -Isrc/modules test/test_fishlake_gateway/test_event_order.cpp -o /tmp/test-fl-order
+          /tmp/test-fl-order
           node test/test_fishlake_gateway/test_worker.mjs
           python3 - <<'PY'
           from pathlib import Path
