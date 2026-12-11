@@ -1490,14 +1490,14 @@ ProcessMessage HoboHttpGatewayModule::flReceive(const meshtastic_MeshPacket &p){
     uint32_t now=millis(),from=getFrom(&p);
     fishlake::Alarm a{};
     if(fishlake::parse(p.decoded.payload.bytes,p.decoded.payload.size,a)){
-        if(from!=fishlake::NODE||!p.id||(a.reason==fishlake::DM? p.to!=nodeDB->getNodeNum():!isBroadcast(p.to)))return ProcessMessage::CONTINUE;
+        if(from!=fishlake::NODE||!p.id||(a.reason==fishlake::REASON_DM? p.to!=nodeDB->getNodeNum():!isBroadcast(p.to)))return ProcessMessage::CONTINUE;
         for(size_t i=0;i<64;i++)if(flSeenId[i]==p.id&&uint32_t(now-flSeenAt[i])<3600000UL)return ProcessMessage::CONTINUE;
         if(flCount==FL_CAPACITY){flHead=(flHead+1)%FL_CAPACITY;--flCount;++flDropped;}
         time_t wall=time(nullptr);
         flQueue[(flHead+flCount)%FL_CAPACITY]={a,p.id,now,wall>=1700000000&&wall<=UINT32_MAX?uint32_t(wall):0,static_cast<int16_t>(p.rx_rssi),p.rx_snr};
         ++flCount;flSeenId[flSeenPos]=p.id;flSeenAt[flSeenPos]=now;flSeenPos=(flSeenPos+1)%64;
         flHaveAny=true;flLastAny=now;flLast=a;
-        if(a.reason==fishlake::DM){flHaveReply=true;flLastReply=now;flAttempts=3;}
+        if(a.reason==fishlake::REASON_DM){flHaveReply=true;flLastReply=now;flAttempts=3;}
         else{flHaveAuto=true;flLastAuto=now;flAttempts=0;}
         LOG_INFO("Fishlake FLA1 state=%s reason=%s seq=%lu",fishlake::stateName(a.state),fishlake::reasonName(a.reason),(unsigned long)a.seq);
         return ProcessMessage::CONTINUE;
