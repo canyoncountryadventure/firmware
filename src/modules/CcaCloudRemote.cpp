@@ -371,7 +371,7 @@ bool CcaCloudRemote::syncConfig()
         for (JSONValue *item : arr) {
             if (!item || !item->IsObject()) return false;
             uint32_t id = 0;
-            if (!numericValue(item->Child("id"), id)) return false;
+            if (!numericValue(item->Child("id"), id) || id != 1222051909UL) return false;
             JSONValue *enabled = item->Child("enabled");
             JSONValue *interval = item->Child("interval_minutes");
             if (!enabled || !enabled->IsBool() || !interval || !interval->IsNumber()) return false;
