@@ -1,4 +1,7 @@
 #include "AdminModule.h"
+#if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
+#include "FishlakeGatewayConfig.h"
+#endif
 #include "Channels.h"
 #include "MeshService.h"
 #include "NodeDB.h"
@@ -204,6 +207,16 @@ bool AdminModule::handleReceivedProtobuf(const meshtastic_MeshPacket &mp, meshta
 
     case meshtastic_AdminMessage_set_module_config_tag:
         LOG_DEBUG("Client set module config");
+#if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
+        if(r->set_module_config.which_payload_variant==meshtastic_ModuleConfig_mqtt_tag){
+            // Provision locally through the stock CLI's config encoder, but do not retain
+            // the secret in moduleConfig or send it back in a configuration response.
+            const auto &m=r->set_module_config.payload_variant.mqtt;
+            if(mp.from!=0 || m.enabled || !fishlake::setKey(m.password,sizeof(m.password)))
+                myReply=allocErrorResponse(meshtastic_Routing_Error_BAD_REQUEST,&mp);
+            break;
+        }
+#endif
         if (!handleSetModuleConfig(r->set_module_config)) {
             myReply = allocErrorResponse(meshtastic_Routing_Error_BAD_REQUEST, &mp);
         }
