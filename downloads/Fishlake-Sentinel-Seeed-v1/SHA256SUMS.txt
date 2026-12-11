@@ -1,0 +1,2 @@
+35c0c399582c015dffb30ef04848c755ec9b01293b1670b02e7e407fc161efcb  Fishlake-Sentinel-Seeed-v1.uf2
+c13c6371a4208d1d60756304eb1e9555e70c1df3a11c96db6cf4a2634b26348d  Fishlake-Sentinel-Seeed-v1-OTA.zip
