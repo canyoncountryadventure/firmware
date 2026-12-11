@@ -40,6 +40,12 @@ export default {async fetch(req,env){
     if(u.pathname==="/v10/health"){
       if(!d||d.firmware!=="FISHLAKE-GATEWAY-V1"||!uint(d.uptime_seconds)||!uint(d.config_version)||!uint(d.queue_depth)||!d.auto_dm_state||d.auto_dm_state.node!==NODE)return json({error:"invalid health"},422);
       await env.DB.prepare("INSERT INTO fishlake_sentinel_health(gateway_id,received_at,body) VALUES(?,?,?) ON CONFLICT(gateway_id) DO UPDATE SET received_at=excluded.received_at,body=excluded.body").bind(GW,new Date().toISOString(),body).run();
+      // Turn off one-shot OTA only after an authenticated matching installed/verified boot report.
+      // No change to Moab's approvals; test gateway has its own revision.
+      if(typeof d.note==="string"){
+        const m=d.note.match(/loader_ready=1,phase=[34],attempts=\d+,applied=(fishlake-sentinel-gateway-[A-Za-z0-9._-]{1,32}),fw_kv=1/);
+        if(m)await env.DB.prepare("UPDATE fishlake_sentinel_config SET ota_enabled=0, revision=revision+1 WHERE gateway_id=? AND ota_enabled=1 AND ota_version=? AND revision<=?").bind(GW,m[1],d.config_version).run();
+      }
       return json({ok:true,trace_accepted:true});
     }
     return json({error:"not found"},404);
