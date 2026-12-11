@@ -1,0 +1,84 @@
+name: Build Fishlake Sentinel Seeed V1
+on:
+  push:
+    branches: [Fishlake-Sentinel-Seeed-v1]
+    paths:
+      - "src/**"
+      - "README.md"
+      - "variants/**"
+      - "test/test_fishlake_sentinel/**"
+      - "bin/verify_rak_audit_package.py"
+      - ".github/workflows/build_fishlake_seeed_v1.yml"
+  workflow_dispatch:
+concurrency:
+  group: fishlake-sentinel-seeed-v1
+  cancel-in-progress: true
+env:
+  PLATFORMIO_SETTING_ENABLE_TELEMETRY: "false"
+permissions:
+  contents: write
+jobs:
+  source-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Test actual alarm input filter
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -Isrc/modules test/test_fishlake_sentinel/test_alarm.cpp -o /tmp/test-fishlake
+          /tmp/test-fishlake
+          g++ -std=c++17 -Wall -Wextra -Werror -Isrc/modules test/test_fishlake_sentinel/test_protocol.cpp -o /tmp/test-fla1
+          /tmp/test-fla1
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path("src/modules/FishlakeSentinelModule.cpp").read_text()
+          assert "meshtastic_PortNum_PRIVATE_APP" in s and "p->pki_encrypted=true" in s
+          assert "sendEvent(fishlake::HUB" in s and "report(fishlake::HUB" in s
+          assert "NODENUM_BROADCAST" not in s and "privateChannel" not in s
+          PY
+  build:
+    needs: source-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          submodules: recursive
+      - name: Compile Seeed XIAO application
+        uses: meshtastic/gh-action-firmware@39d0ffe8e0708beb3fb7b66f4c91aa941dc9764e
+        with:
+          pio_platform: nrf52840
+          pio_env: seeed_xiao_fishlake_sentinel_v1
+          pio_target: build
+      - name: Verify and package
+        run: |
+          set -euo pipefail
+          mkdir -p export
+          uf2_path="$(find release -maxdepth 1 -name 'firmware-seeed_xiao_fishlake_sentinel_v1-*.uf2' -print -quit)"
+          ota_path="$(find release -maxdepth 1 -name 'firmware-seeed_xiao_fishlake_sentinel_v1-*-ota.zip' -print -quit)"
+          test -n "$uf2_path"
+          test -n "$ota_path"
+          cp "$uf2_path" export/Fishlake-Sentinel-Seeed-v1.uf2
+          cp "$ota_path" export/Fishlake-Sentinel-Seeed-v1-OTA.zip
+          python3 bin/verify_rak_audit_package.py export/Fishlake-Sentinel-Seeed-v1.uf2 export/Fishlake-Sentinel-Seeed-v1-OTA.zip
+          printf 'Version: Fishlake Sentinel Seeed V1\nSource commit: %s\nTarget: seeed_xiao_fishlake_sentinel_v1\nWorkflow run: %s\nBuilt UTC: %s\nPhysical acceptance: pending\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$(date -u +%FT%TZ)" > export/BUILD.txt
+          (cd export && sha256sum *.uf2 *.zip) > export/SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Fishlake-Sentinel-V1
+          path: export/*
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish verified application-only files to isolated branch
+        if: github.ref == 'refs/heads/Fishlake-Sentinel-Seeed-v1'
+        run: |
+          set -euo pipefail
+          git fetch origin Fishlake-Sentinel-Seeed-v1
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          mkdir -p downloads/Fishlake-Sentinel-Seeed-v1
+          cp export/* downloads/Fishlake-Sentinel-Seeed-v1/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add downloads/Fishlake-Sentinel-Seeed-v1
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish verified Fishlake Sentinel Seeed V1 app packages [skip ci]"
+            git push origin HEAD:Fishlake-Sentinel-Seeed-v1
+          fi

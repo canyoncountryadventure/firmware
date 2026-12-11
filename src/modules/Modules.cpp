@@ -4,7 +4,10 @@
 #include "modules/SystemCommandsModule.h"
 #endif
 #include "modules/StatusLEDModule.h"
-#if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT)
+#if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT) && defined(FISHLAKE_SENTINEL_V1)
+#include "modules/FishlakeSentinelModule.h"
+#endif
+#if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT) && !defined(FISHLAKE_SENTINEL_V1)
 #include "modules/SeeedRemoteDfuModule.h"
 #if defined(SEEED_AIR_V9)
 #include "modules/SeeedAirModule.h"
@@ -60,7 +63,7 @@
 #if HAS_TELEMETRY
 #include "modules/Telemetry/DeviceTelemetry.h"
 #endif
-#if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT)
+#if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT) && !defined(FISHLAKE_SENTINEL_V1)
 #include "modules/Telemetry/HOBOMX2201MX2001/HOBOMX2201MX2001Telemetry.h"
 #endif
 #if defined(ARCH_NRF52) && defined(RAK_4631)
@@ -129,7 +132,10 @@ void setupModules()
     }
 #endif
     statusLEDModule = new StatusLEDModule();
-#if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT)
+#if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT) && defined(FISHLAKE_SENTINEL_V1)
+    new FishlakeSentinelModule();
+#endif
+#if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT) && !defined(FISHLAKE_SENTINEL_V1)
     new SeeedRemoteDfuModule();
 #if defined(SEEED_AIR_V9)
     new SeeedAirModule();
@@ -206,7 +212,7 @@ void setupModules()
 #if HAS_TELEMETRY
     new DeviceTelemetryModule();
 #endif
-#if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT)
+#if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT) && !defined(FISHLAKE_SENTINEL_V1)
     new HOBOMX2201MX2001TelemetryModule();
 #endif
 #if defined(ARCH_NRF52) && defined(RAK_4631)
