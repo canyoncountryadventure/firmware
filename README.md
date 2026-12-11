@@ -1,5 +1,12 @@
 # Fishlake Sentinel V2 — configurable analog thresholds
 
+## Release and scope status — December 11, 2026
+
+**Alarm-only analog source, not the two-pump firmware.** The RAK4631 and Seeed target sources and build workflow exist, but the expected RAK `BUILD-RAK4631.txt` and `SHA256SUMS.txt` in the V2 download directory were not present at this audit. Do not flash a guessed or inherited V1 package. Wait for a successful publication of both hardware-specific packages and verify checksums. The workflow publishes `Fishlake-Sentinel-v2-RAK4631.uf2`, `Fishlake-Sentinel-v2-RAK4631-OTA.zip` and matching Seeed files together. [Workflow](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_fishlake_sentinel_v2.yml).
+
+V2 implements analog alarm qualification and authorized PKI threshold commands only. It does not acquire ADS1115 pump signals, calculate two-pump interval metrics, encode FLP2 or implement the dashboard's pump calibration commands. Those are a separate RAK V3 task. The live Heltec V2 is installed; current gateway-applied station is Seeed !c22d7fec. To substitute a RAK, save its actual node ID in Fishlake admin, record make RAK and verify applied registry acknowledgement. Do not assume alarm or pump acceptance from gateway heartbeat alone. Keep pump rescue disabled until compatible firmware is validated. [Gateway V2 guide](https://github.com/canyoncountryadventure/firmware/tree/Fishlake-Sentinel-Gateway-v2).
+
+
 One shared firmware source, two hardware-specific application packages. Do not cross-flash.
 
 | Hardware | Analog signal connection |
