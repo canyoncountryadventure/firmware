@@ -4,7 +4,13 @@
 
 #if defined(ARCH_ESP32) && HAS_WIFI
 
-#if __has_include("hobo_gateway_secrets.h")
+#if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
+#include "FishlakeGatewayConfig.h"
+#include "FishlakeAlarmProtocol.h"
+#define HOBO_HTTP_GATEWAY_URL "https://cces-fishlake-sentinel.raspy-lake-a7f4.workers.dev/v1/alarm"
+#define HOBO_HTTP_GATEWAY_INGEST_KEY fishlake::key()
+#define HOBO_HTTP_GATEWAY_NAME "Fishlake Sentinel Gateway"
+#elif __has_include("hobo_gateway_secrets.h")
 #include "hobo_gateway_secrets.h"
 #endif
 
@@ -60,7 +66,13 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     uint32_t healthHttpAttempts() const { return healthPostAttempts; }
     uint32_t healthHttpAccepted() const { return uploadedJobs; }
     uint32_t healthDmRequests() const { return cc01Requests + mathesonRequests + configuredPollRequests; }
-    uint32_t healthQueueUsed() { return uploadQueue.numUsed(); }
+    uint32_t healthQueueUsed() {
+#if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
+        return flCount;
+#else
+        return uploadQueue.numUsed();
+#endif
+    }
     void noteWifiRecovery(uint32_t now) { lastWifiRecoveryMs = now; ++wifiRecoveryCount; }
     int healthLastHttpStatus() const { return lastHttpStatus; }
 
@@ -77,6 +89,25 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     int32_t runOnce() override;
 
   private:
+#if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
+    struct FlJob { fishlake::Alarm alarm; uint32_t packet, at, receivedUtc; int16_t rssi; float snr; };
+    static constexpr uint16_t FL_CAPACITY=128;
+    FlJob flQueue[FL_CAPACITY]={};
+    uint16_t flHead=0,flCount=0;
+    uint32_t flDropped=0,flLastAuto=0,flLastReply=0,flLastAny=0,flBoot=0,flNextUpload=0,flLastRequest=0,flLastControl=0,flRetry=5000;
+    uint32_t flLastRemote=0,flSeenId[64]={},flSeenAt[64]={};
+    uint8_t flSeenPos=0,flAttempts=0;
+    bool flHaveAuto=false,flHaveAny=false,flHaveReply=false,flRequestSent=false,flControlSeen=false,flPolling=true;
+    uint16_t flMinutes=5;
+    fishlake::Alarm flLast={fishlake::UNKNOWN,fishlake::BOOT,1,0,0,0,0};
+    bool flWant(const meshtastic_MeshPacket *p);
+    ProcessMessage flReceive(const meshtastic_MeshPacket &p);
+    int32_t flRun();
+    bool flSend(uint32_t to,uint8_t channel,const char *text);
+    bool flPrivate(uint8_t channel) const;
+    bool flUpload(const FlJob &job);
+    String flStatus() const;
+#endif
     enum class JobType : uint8_t {
         MX2001 = 0,
         MOISTURE_PIR = 1,
