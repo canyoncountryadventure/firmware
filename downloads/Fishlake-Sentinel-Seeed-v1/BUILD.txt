@@ -1,6 +1,6 @@
-Version: Fishlake Sentinel Seeed V1 (analog D0)
-Source commit: be6a6960855edcb092519b8ae653f30a0fa20a32
+Version: Fishlake Sentinel Seeed V1 (analog D0 timing fix)
+Source commit: a1d0842e9b76099a6cd094bc45369c6e912a77d4
 Target: seeed_xiao_fishlake_sentinel_v1
-Workflow run: 48709965734
-Built UTC: 2026-12-11T04:02:38Z
+Workflow run: 48712008547
+Built UTC: 2026-12-11T04:20:08Z
 Physical acceptance: pending
