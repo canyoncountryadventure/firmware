@@ -99,7 +99,7 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     uint8_t flSeenPos=0,flAttempts=0;
     bool flHaveAuto=false,flHaveAny=false,flHaveReply=false,flRequestSent=false,flControlSeen=false,flPolling=true;
     uint16_t flMinutes=5;
-    fishlake::Alarm flLast={fishlake::UNKNOWN,fishlake::BOOT,1,0,0,0,0};
+    fishlake::Alarm flLast={fishlake::STATE_UNKNOWN,fishlake::REASON_BOOT,1,0,0,0,0};
     bool flWant(const meshtastic_MeshPacket *p);
     ProcessMessage flReceive(const meshtastic_MeshPacket &p);
     int32_t flRun();
