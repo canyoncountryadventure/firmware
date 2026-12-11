@@ -6,6 +6,31 @@ The V2 bridge application is installed and reported protocol 4 / registry revisi
 
 Dedicated industrial gateway; no air-quality/HOBO/ultrasonic sensor functionality enabled. Retains the existing FLA1 alarm packet, PKI routing, dedicated Fishlake credential and TLS, recovery supervisor, and independent signed OTA loader. No device deployment authorized by this commit.
 
+### Current registry and relay operation
+
+- In [Fishlake administration](https://fishlake.canyoncountryecological.com/#admin), use **Approved node registry** to add a node ID and radio make, select an existing desired node and remove it, or edit its make. The separate commissioning form does not add or remove nodes.
+- The live receiver supports one assigned station, or an empty registry. Removal is pending until the gateway acknowledges the new revision; adding never silently replaces an existing desired station. Historical observations are preserved. Check the desired and applied revisions; use `SYNC` followed by `HEALTH` to request an earlier fetch and status report. The heartbeat alone does not push a change.
+- Relay-only radios do not belong in the station registry. Standard Meshtastic RF forwarding is separate from Fishlake's application-level allowlist; the original station's source ID and PKI destination remain the basis for accepting FLA1/FLP2. Configure any necessary relay with compatible region, modem preset, frequency slot, appropriate rebroadcast mode and sufficient hop limit; verify RF delivery in both directions. Do not assign a relay-only radio as the Doctor Creek station.
+
+### Heltec V2 private DM reference
+
+Send to `!92543130`, case-insensitive; wait at least three seconds between commands.
+
+| Command | Result |
+|---|---|
+| `VERSION` | Running gateway firmware identity |
+| `STATUS` / `DIAG` | Last known registry and station status, queue, dropped count, HTTP, Wi-Fi, configuration and loader state |
+| `PING` | PONG |
+| `SYNC` | Request a cloud configuration fetch, rate limited |
+| `HEALTH` | Request heartbeat |
+| `HELP` | Supported commands |
+| `POLL` / `POLL ALARM` | Request ALARM READ if exactly one station is assigned |
+| `POLL !c22d7fec` | Target an approved node for alarm reading; substitute the current ID |
+| `STATUS !c22d7fec` | Cached status of the specified approved node |
+| `POLL PUMP !c22d7fec` | Request PUMP READ replay from the specified approved node; requires compatible field firmware, not yet released for the two-pump RAK |
+
+A submitted poll is not proof of a station reply or cloud receipt. Pump rescue and alarm rescue are independent V2 commissioning settings; the legacy gateway polling fields only apply to V1. Station commands are sent directly to the field radio: `VERSION`, `READ`, `ALARM READ`, `STATUS`, `DIAG`, `PING`, `HELP`; `VOLTAGE` is available on the analog alarm builds. Confirm the station version before using V2 threshold commands. No remote pump calibration is claimed.
+
 ## Protocol 4
 GET /v10/config with X-CCA-Gateway-Version: fishlake-v2-dynamic. The server must return an authenticated complete, monotonically revised nodes array (0–4 distinct valid node IDs) and per-node auto_dm settings. Empty is meaningful. Disabled/omitted auto_dm means no rescue polling; alarm acceptance remains enabled for a listed node. Invalid, duplicate, gateway/self or broadcast IDs and stale revisions are rejected. Equal revision must have identical registry contents. Registry persisted and read back before application; boot without valid V2 registry is empty until authenticated sync. Old V1 identity is not silently restored.
 
