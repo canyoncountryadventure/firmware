@@ -555,6 +555,9 @@ void esp32Loop()
             snapshot.httpAttempts = hoboHttpGatewayModule->healthHttpAttempts();
             snapshot.httpAccepted = hoboHttpGatewayModule->healthHttpAccepted();
             snapshot.dmRequests = hoboHttpGatewayModule->healthDmRequests();
+#if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
+            if(ccaCloudRemote&&CcaCloudRemote::fishlakeRegistry().count==0)snapshot.dmRequests=0;
+#endif
             snapshot.queueUsed = hoboHttpGatewayModule->healthQueueUsed();
             snapshot.lastHttpStatus = hoboHttpGatewayModule->healthLastHttpStatus();
             snapshot.wifiConnected = heltecHasStationIp();

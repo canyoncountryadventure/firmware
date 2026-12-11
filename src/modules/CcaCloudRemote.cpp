@@ -36,11 +36,11 @@ constexpr size_t MAX_CLOUD_NODES = 24;
 constexpr size_t MAX_DM_OVERRIDES = 16;
 constexpr uint32_t CONFIG_INTERVAL_MS = 300000UL; // five minutes
 constexpr uint32_t BOOT_DELAY_MS = 20000UL;
-const uint32_t INITIAL_CLOUD_NODES[] = {fishlake::NODE,fishlake::SEEED}; // Fishlake test only
+flv2::Registry savedRegistry{};
 
 portMUX_TYPE cloudLock = portMUX_INITIALIZER_UNLOCKED;
-uint32_t cloudNodes[MAX_CLOUD_NODES] = {fishlake::NODE,fishlake::SEEED};
-size_t cloudCount = 2;
+uint32_t cloudNodes[MAX_CLOUD_NODES] = {};
+size_t cloudCount = 0;
 uint32_t cloudVersion = 0;
 CcaRemoteDmSetting dmOverrides[MAX_DM_OVERRIDES] = {};
 size_t dmCount = 0;
@@ -124,23 +124,21 @@ CcaCloudRemote::CcaCloudRemote() : concurrency::OSThread("cca_cloud_remote")
 {
     bootAt = millis();
     snprintf(bootToken,sizeof(bootToken),"%08lx%08lx",static_cast<unsigned long>(esp_random()),static_cast<unsigned long>(esp_random()));
+    // A missing V2 record is empty until authenticated cloud sync.
     Preferences p;
-    if (p.begin("fl_remote_v1", true)) {
-        const uint8_t count = p.getUChar("count", 0);
-        const uint16_t hours = p.getUShort("reboot_hours", 0);
-        if (hours == 0 || hours == 12 || hours == 24 || hours == 168) preventiveHours = hours;
-        verboseHealth = p.getBool("verbose", false);
-        if ((count == 1 || count == 2) &&
-            p.getBytesLength("nodes") == count * sizeof(uint32_t)) {
-            uint32_t stored[MAX_CLOUD_NODES] = {};
-            if (p.getBytes("nodes", stored, count * sizeof(uint32_t)) == count * sizeof(uint32_t) && stored[0] == fishlake::NODE && (count==1 || stored[1]==fishlake::SEEED)) {
-                portENTER_CRITICAL(&cloudLock);
-                memcpy(cloudNodes, stored, count * sizeof(uint32_t));
-                cloudCount = count;
-                cloudVersion = p.getUInt("version", 0);
-                portEXIT_CRITICAL(&cloudLock);
-            }
+    if (p.begin("fl_remote_v2", true)) {
+        flv2::Registry r{};
+        if(p.getBytesLength("registry")==sizeof(r)&&p.getBytes("registry",&r,sizeof(r))==sizeof(r)&&flv2::stored(r)){
+            savedRegistry=r;cloudCount=r.count;cloudVersion=r.revision;
+            for(size_t i=0;i<r.count;++i){cloudNodes[i]=r.entries[i].node;dmOverrides[i]={r.entries[i].node,r.entries[i].minutes,r.entries[i].enabled!=0};}
+            dmCount=r.count;dmRevision=1;
         }
+        p.end();
+    }
+    if (p.begin("fl_remote_v1", true)) {
+        const uint16_t hours=p.getUShort("reboot_hours",0);
+        if(hours==0||hours==12||hours==24||hours==168)preventiveHours=hours;
+        verboseHealth=p.getBool("verbose",false);
         p.end();
     }
     setIntervalFromNow(BOOT_DELAY_MS);
@@ -154,6 +152,10 @@ bool CcaCloudRemote::isCloudNode(uint32_t id)
         if (cloudNodes[i] == id) { found = true; break; }
     portEXIT_CRITICAL(&cloudLock);
     return found;
+}
+
+flv2::Registry CcaCloudRemote::fishlakeRegistry(){
+    portENTER_CRITICAL(&cloudLock);const auto r=savedRegistry;portEXIT_CRITICAL(&cloudLock);return r;
 }
 
 uint32_t CcaCloudRemote::configVersion()
@@ -223,7 +225,7 @@ String CcaCloudRemote::statusJson()
     revision = dmRevision;
     canStage = otaAvailable;
     portEXIT_CRITICAL(&cloudLock);
-    String s = "{\"build\":\"fishlake-sentinel-gateway-v1\",\"remote_config_version\":" + String(v) +
+    String s = "{\"build\":\"fishlake-sentinel-gateway-v2\",\"remote_config_version\":" + String(v) +
                ",\"cloud_nodes\":" + String(stations) +
                ",\"remote_dm_revision\":" + String(revision) +
                ",\"sync_ok\":" + String(successCount) +
@@ -254,7 +256,7 @@ bool CcaCloudRemote::verifyOtaManifest(const String &version, const String &url,
     const String prefix = "https://raw.githubusercontent.com/canyoncountryadventure/firmware/";
     if (!url.startsWith(prefix)) return false;
     const String tail=url.substring(prefix.length());
-    if(tail.length()<41||tail[40]!='/'||!tail.substring(41).startsWith("downloads/Fishlake-Sentinel-Gateway-v1/")||!tail.endsWith(".bin"))return false;
+    if(tail.length()<41||tail[40]!='/'||!(tail.substring(41).startsWith("downloads/Fishlake-Sentinel-Gateway-v1/")||tail.substring(41).startsWith("downloads/Fishlake-Sentinel-Gateway-v2/"))||!tail.endsWith(".bin"))return false;
     for(size_t i=0;i<40;i++){uint8_t unused=0;if(!hexDigit(tail[i],unused))return false;}
     if(tail.indexOf("..")>=0||tail.indexOf('?')>=0||tail.indexOf('#')>=0)return false;
     for (size_t i = 0; i < sha.length(); ++i) {
@@ -321,7 +323,7 @@ bool CcaCloudRemote::syncConfig()
             return false;
         }
         http.addHeader("X-Ingest-Key", HOBO_HTTP_GATEWAY_INGEST_KEY);
-        http.addHeader("X-CCA-Gateway-Version","fishlake-v1-seeed-station");
+        http.addHeader("X-CCA-Gateway-Version","fishlake-v2-dynamic");
         const int status = http.GET();
         operation.memory.response(status, client);
         lastCloudCode = status;
@@ -356,20 +358,21 @@ bool CcaCloudRemote::syncConfig()
     const uint32_t version = static_cast<uint32_t>(v->AsNumber());
     if (version == 0 || v->AsNumber() != version) return false;
     const JSONArray &items = nodes->AsArray();
-    if (items.empty() || items.size() > fishlake::NODE_COUNT) return false;
+    if (items.size() > flv2::MAX_NODES) return false;
     uint32_t proposed[MAX_CLOUD_NODES] = {};
     size_t count = 0;
     for (JSONValue *item : items) {
         if (!item || !item->IsObject()) return false;
         uint32_t id = 0;
-        if (!numericValue(item->Child("id"), id) || fishlake::nodeIndex(id)<0) return false;
+        if (!numericValue(item->Child("id"), id) || !flv2::validNode(id)) return false;
         JSONValue *dest = item->Child("destination");
         if (!dest || !dest->IsString() || dest->AsString() != "cloudflare") return false;
         bool duplicate = false;
         for (size_t j = 0; j < count; ++j) if (proposed[j] == id) duplicate = true;
-        if (!duplicate) proposed[count++] = id;
+        if (duplicate) return false;
+        proposed[count++] = id;
     }
-    if (count!=1 || proposed[0]!=fishlake::STATION || version < configVersion()) return false;
+    if (version < configVersion()) return false;
 
     uint32_t proposedForce=0;
     JSONValue *forcePoll=root->Child("force_poll_revision");
@@ -383,17 +386,20 @@ bool CcaCloudRemote::syncConfig()
     JSONValue *dm = root->Child("auto_dm");
     if (dm && dm->IsArray()) {
         const JSONArray &arr = dm->AsArray();
-        if (arr.size() > fishlake::NODE_COUNT) return false;
+        if (arr.size() > flv2::MAX_NODES) return false;
         for (JSONValue *item : arr) {
             if (!item || !item->IsObject()) return false;
             uint32_t id = 0;
-            if (!numericValue(item->Child("id"), id) || fishlake::nodeIndex(id)<0) return false;
+            if (!numericValue(item->Child("id"), id) || !flv2::validNode(id)) return false;
             JSONValue *enabled = item->Child("enabled");
             JSONValue *interval = item->Child("interval_minutes");
             if (!enabled || !enabled->IsBool() || !interval || !interval->IsNumber()) return false;
             const uint32_t minutes = static_cast<uint32_t>(interval->AsNumber());
             if ((minutes != 5 && minutes != 10 && minutes != 15 && minutes != 30 && minutes != 60) ||
                 interval->AsNumber() != minutes) return false;
+            bool listed=false;for(size_t j=0;j<count;++j)if(proposed[j]==id)listed=true;
+            if(!listed)return false;
+            for(size_t j=0;j<newDmCount;++j)if(proposedDm[j].node==id)return false;
             proposedDm[newDmCount++] = {id, static_cast<uint16_t>(minutes), enabled->AsBool()};
         }
     }
@@ -457,13 +463,34 @@ bool CcaCloudRemote::syncConfig()
 
     // Update the in-memory allowlist first; existing hardcoded V9 stations are
     // not removed or redirected. Persist only a verified complete new snapshot.
-    const bool configChanged = version != configVersion();
+    flv2::Registry next{};
+    next.revision=version;next.count=count;
+    for(size_t i=0;i<count;++i){
+        next.entries[i].node=proposed[i];
+        for(size_t j=0;j<newDmCount;++j)if(proposedDm[j].node==proposed[i]){
+            next.entries[i].minutes=proposedDm[j].minutes;
+            next.entries[i].enabled=proposedDm[j].enabled?1:0;
+        }
+    }
+    if(!flv2::valid(next))return false;
+    flv2::seal(next);
+    const auto prior=fishlakeRegistry();
+    const bool configChanged=version!=prior.revision;
+    if(!configChanged&&!flv2::same(next,prior))return false;
+    if(configChanged){
+        Preferences p;flv2::Registry check{};
+        if(!p.begin("fl_remote_v2",false))return false;
+        const bool ok=p.putBytes("registry",&next,sizeof(next))==sizeof(next)&&
+            p.getBytes("registry",&check,sizeof(check))==sizeof(check)&&flv2::stored(check)&&flv2::same(next,check);
+        p.end();if(!ok)return false;
+    }
     const bool newVerbose = verbose ? verbose->AsBool() : verboseHealth;
     const bool controlsChanged = newVerbose != verboseHealth || newHours != preventiveHours;
     portENTER_CRITICAL(&cloudLock);
     memcpy(cloudNodes, proposed, count * sizeof(uint32_t));
     cloudCount = count;
     cloudVersion = version;
+    savedRegistry=next;
     forcePollRevision = proposedForce;
     bool dmChanged = dmRevision == 0 || dmCount != newDmCount;
     for (size_t i=0;!dmChanged && i<newDmCount;++i)
@@ -483,11 +510,6 @@ bool CcaCloudRemote::syncConfig()
     if (configChanged || controlsChanged) {
         Preferences p;
         if (p.begin("fl_remote_v1", false)) {
-            if (configChanged) {
-                p.putBytes("nodes", proposed, count * sizeof(uint32_t));
-                p.putUChar("count", count);
-                p.putUInt("version", version);
-            }
             if (controlsChanged) {
                 p.putUShort("reboot_hours", newHours);
                 p.putBool("verbose", newVerbose);
@@ -527,11 +549,11 @@ bool CcaCloudRemote::postHealth(bool full)
     http.addHeader("X-Ingest-Key", HOBO_HTTP_GATEWAY_INGEST_KEY);
     const uint32_t queue = hoboHttpGatewayModule ? hoboHttpGatewayModule->healthQueueUsed() : 0;
     const int httpStatus = hoboHttpGatewayModule ? hoboHttpGatewayModule->healthLastHttpStatus() : 0;
-    String body = "{\"firmware\":\"FISHLAKE-GATEWAY-V1\",\"uptime_seconds\":" +
+    String body = "{\"firmware\":\"FISHLAKE-GATEWAY-V2\",\"uptime_seconds\":" +
         String(millis() / 1000UL) + ",\"queue_depth\":" + String(queue) +
         ",\"last_http_status\":" + String(httpStatus) +
         ",\"config_version\":" + String(configVersion()) +
-        ",\"note\":" + safeJsonString(String("build=fishlake-sentinel-gateway-v1; ") + CcaRemoteOtaStage::healthNote() + "; " +
+        ",\"note\":" + safeJsonString(String("build=fishlake-sentinel-gateway-v2; ") + CcaRemoteOtaStage::healthNote() + "; " +
                                              ccaHeltecGatewaySupervisorHealthNote());
     body += ",\"boot\":" + String(CcaTlsMemory::bootNumber());
     body += ",\"boot_token\":" + safeJsonString(bootToken);

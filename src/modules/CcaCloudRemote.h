@@ -2,6 +2,7 @@
 #include "configuration.h"
 #if defined(ARCH_ESP32) && HAS_WIFI && defined(HELTEC_V4)
 
+#include "FishlakeRegistryV2.h"
 #include "CcaNetworkRecovery.h"
 #include "CcaV14HealthPolicy.h"
 #include "CcaV14Schedule.h"
@@ -18,6 +19,7 @@ class CcaCloudRemote : private concurrency::OSThread {
   public:
     CcaCloudRemote();
     static bool isCloudNode(uint32_t id);
+    static flv2::Registry fishlakeRegistry();
     static uint32_t configVersion();
     static uint32_t successfulConfigPolls();
     static const CcaNetworkEvidence &networkEvidence();

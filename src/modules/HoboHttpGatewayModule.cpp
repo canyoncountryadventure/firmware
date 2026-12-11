@@ -189,7 +189,7 @@ HoboHttpGatewayModule::HoboHttpGatewayModule()
     flBoot=millis();
     {Preferences p;if(p.begin("fl_force_poll",true)){flForceRevision=p.getUInt("revision",0);p.end();}}
     setInterval(100);
-    LOG_INFO("Fishlake Sentinel Gateway V1: RAK 0x48d70845 and Seeed 0xc22d7fec");
+    LOG_INFO("Fishlake Sentinel Gateway V2: cloud-managed registry");
     return;
 #endif
 
@@ -1465,11 +1465,35 @@ int32_t HoboHttpGatewayModule::runOnce()
 
 
 #if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
+int HoboHttpGatewayModule::flIndex(uint32_t node) const {
+    if(!node)return -1;
+    for(size_t i=0;i<flv2::MAX_NODES;++i)if(flStations[i].node==node)return int(i);
+    return -1;
+}
+int HoboHttpGatewayModule::flFirst() const {
+    for(size_t i=0;i<flv2::MAX_NODES;++i)if(flStations[i].node)return int(i);
+    return -1;
+}
+void HoboHttpGatewayModule::flReconcile(){
+    const auto r=CcaCloudRemote::fishlakeRegistry();
+    if(flAppliedRevision==r.revision)return;
+    for(auto &s:flStations)if(s.node&&!flv2::contains(r,s.node))s=FlStation{};
+    for(size_t j=0;j<r.count;++j){
+        const auto &e=r.entries[j];int i=flIndex(e.node);
+        if(i<0)for(size_t k=0;k<flv2::MAX_NODES;++k)if(!flStations[k].node){i=int(k);break;}
+        if(i<0)continue;
+        auto &s=flStations[i];if(!s.node){s.node=e.node;s.addedAt=millis();}
+        s.polling=e.enabled!=0;s.minutes=e.minutes;
+    }
+    if(flForceStatus==1&&flIndex(flForceNode)<0){flForceStatus=3;flForceNode=0;}
+    flAppliedRevision=r.revision;
+    CcaCloudRemote::requestHealth();
+}
 bool HoboHttpGatewayModule::flWant(const meshtastic_MeshPacket *p){
     if(!p||!nodeDB||p->which_payload_variant!=meshtastic_MeshPacket_decoded_tag)return false;
     const uint32_t from=getFrom(p), me=nodeDB->getNodeNum();
     if(p->decoded.portnum==meshtastic_PortNum_PRIVATE_APP)
-        return from==fishlake::STATION&&fishlake::alarmRoute(from,p->to,me,p->channel,p->pki_encrypted);
+        return flv2::route(CcaCloudRemote::fishlakeRegistry(),from,p->to,me,p->channel,p->pki_encrypted);
     if(p->decoded.portnum!=meshtastic_PortNum_TEXT_MESSAGE_APP)return false;
     return fishlake::dmRoute(from,p->to,me,p->channel,p->pki_encrypted);
 }
@@ -1484,14 +1508,16 @@ bool HoboHttpGatewayModule::flSend(uint32_t to,uint8_t channel,const char *text)
 }
 ProcessMessage HoboHttpGatewayModule::flReceive(const meshtastic_MeshPacket &p){
     if(!flWant(&p))return ProcessMessage::CONTINUE;
+    flReconcile();
     uint32_t now=millis(),from=getFrom(&p);
     fishlake::Alarm a{};
     const bool binary=p.decoded.portnum==meshtastic_PortNum_PRIVATE_APP;
     const bool parsed=binary?fishlake::decodeWire(p.decoded.payload.bytes,p.decoded.payload.size,a):fishlake::parse(p.decoded.payload.bytes,p.decoded.payload.size,a);
     if(parsed){
-        if(from!=fishlake::STATION||fishlake::nodeIndex(from)<0||!p.id||!fishlake::alarmRoute(from,p.to,nodeDB->getNodeNum(),p.channel,p.pki_encrypted)||
+        const int idx=flIndex(from);
+        if(idx<0||!p.id||!flv2::route(CcaCloudRemote::fishlakeRegistry(),from,p.to,nodeDB->getNodeNum(),p.channel,p.pki_encrypted)||
            (binary?a.reason==fishlake::REASON_DM:a.reason!=fishlake::REASON_DM))return ProcessMessage::CONTINUE;
-        auto &s=flStations[fishlake::nodeIndex(from)];
+        auto &s=flStations[idx];
         for(size_t i=0;i<64;i++)if(s.seenId[i]==p.id&&uint32_t(now-s.seenAt[i])<3600000UL)return ProcessMessage::CONTINUE;
         if(flCount==FL_CAPACITY){flHead=(flHead+1)%FL_CAPACITY;--flCount;++flDropped;}
         time_t wall=time(nullptr);
@@ -1499,7 +1525,7 @@ ProcessMessage HoboHttpGatewayModule::flReceive(const meshtastic_MeshPacket &p){
         ++flCount;s.seenId[s.seenPos]=p.id;s.seenAt[s.seenPos]=now;s.seenPos=(s.seenPos+1)%64;
         if(!s.haveAny||fishlake::newerEvent(a,s.last)){
             s.haveAny=true;s.lastAny=now;s.last=a;
-            if(a.reason==fishlake::REASON_DM){if(from==fishlake::STATION&&flForceStatus==1){flForceStatus=2;CcaCloudRemote::requestHealth();}s.haveReply=true;s.lastReply=now;s.attempts=3;}
+            if(a.reason==fishlake::REASON_DM){if(from==flForceNode&&flForceStatus==1){flForceStatus=2;CcaCloudRemote::requestHealth();}s.haveReply=true;s.lastReply=now;s.attempts=3;}
             else{s.haveAuto=true;s.lastAuto=now;s.attempts=0;}
         }
         LOG_INFO("Fishlake FLA1 state=%s reason=%s seq=%lu",fishlake::stateName(a.state),fishlake::reasonName(a.reason),(unsigned long)a.seq);
@@ -1509,23 +1535,27 @@ ProcessMessage HoboHttpGatewayModule::flReceive(const meshtastic_MeshPacket &p){
     char b[80]={};
     for(size_t i=0;i<p.decoded.payload.size;i++){unsigned char ch=p.decoded.payload.bytes[i];if(!ch)return ProcessMessage::CONTINUE;b[i]=char(std::toupper(ch));}
     String cmd(b);cmd.trim();if(cmd.startsWith("/"))cmd.remove(0,1);
-    if(cmd!="VERSION"&&cmd!="STATUS"&&cmd!="DIAG"&&cmd!="HELP"&&cmd!="PING"&&cmd!="SYNC"&&cmd!="HEALTH"&&cmd!="POLL"&&cmd!="POLL FISHLAKE"&&cmd!="POLL DOCTOR CREEK"&&cmd!="POLL READ"&&cmd!="POLL ALARM"&&cmd!="POLL SEEED"&&cmd!="POLL SEED"&&cmd!="STATUS SEEED"&&cmd!="STATUS SEED")return ProcessMessage::CONTINUE;
+    if(cmd!="VERSION"&&cmd!="STATUS"&&cmd!="DIAG"&&cmd!="HELP"&&cmd!="PING"&&cmd!="SYNC"&&cmd!="HEALTH"&&cmd!="POLL"&&cmd!="POLL FISHLAKE"&&cmd!="POLL DOCTOR CREEK"&&cmd!="POLL READ"&&cmd!="POLL ALARM"&&!cmd.startsWith("POLL !")&& !cmd.startsWith("STATUS !"))return ProcessMessage::CONTINUE;
     if(flControlSeen&&uint32_t(now-flLastControl)<3000UL)return ProcessMessage::CONTINUE;
     flLastControl=now;flControlSeen=true;
     String reply;
-    if(cmd=="VERSION")reply="Fishlake Sentinel Gateway V1 (Heltec V4; Seeed station)";
+    if(cmd=="VERSION")reply="Fishlake Sentinel Gateway V2 (Heltec V4; dynamic stations)";
     else if(cmd=="PING")reply="Fishlake gateway PONG";
-    else if(cmd=="HELP")reply="VERSION STATUS DIAG PING SYNC HEALTH POLL / POLL SEEED";
+    else if(cmd=="HELP")reply="VERSION STATUS DIAG PING SYNC HEALTH POLL !node STATUS !node";
     else if(cmd=="SYNC")reply=CcaCloudRemote::requestSync()?"Fishlake config sync requested":"Sync rate limited";
     else if(cmd=="HEALTH"){CcaCloudRemote::requestHealth();reply="Fishlake health report requested";}
     else if(cmd.startsWith("POLL")){
-        const size_t i=fishlake::STATION_INDEX;
-        if(flPoll(i,now))reply=String(i?"Seeed":"RAK")+" ALARM READ submitted; check STATUS";
-        else reply="Poll unavailable/rate limited; check node keys";
+        int i=flFirst();
+        if(cmd.startsWith("POLL !")){char *end=nullptr;const String hex=cmd.substring(6);const unsigned long n=strtoul(hex.c_str(),&end,16);i=hex.length()==8&&end&&!*end?flIndex(uint32_t(n)):-1;}
+        else {size_t count=0;for(const auto &s:flStations)if(s.node)++count;if(count!=1)i=-1;}
+        if(i>=0&&flPoll(size_t(i),now))reply="ALARM READ submitted; check STATUS";
+        else reply="Use POLL !node; station unavailable or rate limited";
     }else{
-        const size_t i=fishlake::STATION_INDEX;
-        const auto &s=flStations[i];
-        reply="Seeed="+String(s.haveAny?fishlake::stateName(s.last.state):"UNKNOWN")+" age_s="+(s.haveAny?String((now-s.lastAny)/1000):String("none"));
+        int i=flFirst();
+        if(cmd.startsWith("STATUS !")){char *end=nullptr;const String hex=cmd.substring(8);const unsigned long n=strtoul(hex.c_str(),&end,16);i=hex.length()==8&&end&&!*end?flIndex(uint32_t(n)):-1;}
+        reply="registry="+String(flAppliedRevision);
+        if(i>=0){const auto &s=flStations[i];reply+=" node="+String(s.node,HEX)+" state="+String(s.haveAny?fishlake::stateName(s.last.state):"UNKNOWN")+" age_s="+(s.haveAny?String((now-s.lastAny)/1000):String("none"));}
+        else reply+=" no selected station";
         reply+=" queue="+String(flCount)+" lost="+String(flDropped)+" HTTP="+String(lastHttpStatus)+
           " WiFi="+String(WiFi.isConnected()?"ON":"OFF")+" cfg="+String(CcaCloudRemote::configVersion())+
           " OTA="+String(CcaRemoteOtaStage::loaderReady()?"ready":"loader needed");
@@ -1534,7 +1564,7 @@ ProcessMessage HoboHttpGatewayModule::flReceive(const meshtastic_MeshPacket &p){
 }
 String HoboHttpGatewayModule::flStationStatus(size_t index) const {
     const uint32_t now=millis();const auto &s=flStations[index];
-    return "{\"schema\":1,\"node\":"+String(fishlake::NODES[index])+",\"poll_enabled\":"+(s.polling?String("true"):String("false"))+
+    return "{\"schema\":1,\"node\":"+String(s.node)+",\"poll_enabled\":"+(s.polling?String("true"):String("false"))+
         ",\"interval_minutes\":"+String(s.minutes)+",\"last_auto_age_seconds\":"+(s.haveAuto?String((now-s.lastAuto)/1000):String("null"))+
         ",\"last_reply_age_seconds\":"+(s.haveReply?String((now-s.lastReply)/1000):String("null"))+
         ",\"last_rx_age_seconds\":"+(s.haveAny?String((now-s.lastAny)/1000):String("null"))+
@@ -1542,15 +1572,19 @@ String HoboHttpGatewayModule::flStationStatus(size_t index) const {
         ",\"dropped\":"+String(flDropped)+",\"requests\":"+String(configuredPollRequests)+",\"http\":"+String(lastHttpStatus)+"}";
 }
 String HoboHttpGatewayModule::flStatus() const {
-    String out=flStationStatus(fishlake::STATION_INDEX);out.remove(out.length()-1);
-    out+=",\"poll_protocol\":3,\"force_poll_revision\":"+String(flForceRevision)+",\"force_poll_status\":\""+String(flForceStatus==1?"submitted":flForceStatus==2?"answered":flForceStatus==3?"timed-out":"idle")+"\"";
-    return out+",\"stations\":["+flStationStatus(fishlake::STATION_INDEX)+"]}";
+    const int first=flFirst();
+    String out=first>=0?flStationStatus(size_t(first)):String("{\"schema\":1,\"node\":0}");
+    out.remove(out.length()-1);
+    out+=",\"poll_protocol\":4,\"registry_revision\":"+String(flAppliedRevision)+",\"force_poll_revision\":"+String(flForceRevision)+",\"force_poll_status\":\""+String(flForceStatus==1?"submitted":flForceStatus==2?"answered":flForceStatus==3?"timed-out":"idle")+"\"";
+    out+=",\"stations\":[";
+    bool comma=false;for(size_t i=0;i<flv2::MAX_NODES;++i)if(flStations[i].node){if(comma)out+=",";out+=flStationStatus(i);comma=true;}
+    return out+"]}";
 }
 bool HoboHttpGatewayModule::flPoll(size_t i,uint32_t now){
-    if(i!=fishlake::STATION_INDEX)return false;
+    if(i>=flv2::MAX_NODES||!flStations[i].node||!CcaCloudRemote::isCloudNode(flStations[i].node))return false;
     auto &s=flStations[i];
     if((flPollTxSeen&&uint32_t(now-flLastPollTx)<3000UL)||(s.requestSent&&uint32_t(now-s.lastRequest)<10000UL))return false;
-    if(!flSend(fishlake::NODES[i],0,"ALARM READ"))return false;
+    if(!flSend(s.node,0,"ALARM READ"))return false;
     s.lastRequest=now;s.requestSent=true;flLastPollTx=now;flPollTxSeen=true;++configuredPollRequests;return true;
 }
 bool HoboHttpGatewayModule::flUpload(const FlJob &j){
@@ -1573,22 +1607,21 @@ int32_t HoboHttpGatewayModule::flRun(){
     ++healthLoopCycles;const uint32_t now=millis();
     static bool ntpStarted=false;
     if(WiFi.isConnected()&&!ntpStarted){configTime(0,0,"time.cloudflare.com","pool.ntp.org");ntpStarted=true;}
-    const uint32_t rev=CcaCloudRemote::remoteDmRevision();
-    if(rev&&rev!=flLastRemote){
-        CcaRemoteDmSetting s[fishlake::NODE_COUNT]={};size_t n=CcaCloudRemote::readRemoteDmSettings(s,fishlake::NODE_COUNT);
-        for(size_t j=0;j<n;++j){int i=fishlake::nodeIndex(s[j].node);if(i>=0){flStations[i].polling=s[j].enabled;flStations[i].minutes=s[j].minutes;}}
-        flLastRemote=rev;
-    }
+    flReconcile();
     const uint32_t force=CcaCloudRemote::fishlakeForcePollRevision();
-    if(force>flForceRevision&&flPoll(fishlake::STATION_INDEX,now)){
-        flForceRevision=force;flForceSent=now;flForceStatus=1;
+    const int first=flFirst();
+    size_t configured=0;for(const auto &s:flStations)if(s.node)++configured;
+    // The legacy single-target force-poll request is only unambiguous with one station.
+    if(force>flForceRevision&&configured==1&&first>=0&&flPoll(size_t(first),now)){
+        flForceRevision=force;flForceNode=flStations[first].node;flForceSent=now;flForceStatus=1;
         {Preferences p;if(p.begin("fl_force_poll",false)){p.putUInt("revision",force);p.end();}}
         CcaCloudRemote::requestHealth();
     }
     if(flForceStatus==1&&!Throttle::isWithinTimespanMs(flForceSent,90000UL)){flForceStatus=3;CcaCloudRemote::requestHealth();}
-    for(size_t i=fishlake::STATION_INDEX;i<fishlake::NODE_COUNT;++i){
-        auto &s=flStations[i];const uint32_t interval=uint32_t(s.minutes)*60000UL;
-        const bool stale=uint32_t(now-(s.haveAuto?s.lastAuto:flBoot))>=interval;
+    for(size_t i=0;i<flv2::MAX_NODES;++i){
+        auto &s=flStations[i];if(!s.node)continue;
+        const uint32_t interval=uint32_t(s.minutes)*60000UL;
+        const bool stale=uint32_t(now-(s.haveAuto?s.lastAuto:s.addedAt))>=interval;
         if(s.polling&&stale&&(!s.requestSent||uint32_t(now-s.lastRequest)>=(s.attempts<3?30000UL:interval))){
             if(flPoll(i,now)){if(s.attempts<3)++s.attempts;else s.attempts=1;break;}
         }

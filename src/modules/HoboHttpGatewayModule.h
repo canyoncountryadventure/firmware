@@ -7,6 +7,7 @@
 #if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
 #include "FishlakeGatewayConfig.h"
 #include "FishlakeAlarmProtocol.h"
+#include "FishlakeRegistryV2.h"
 #define HOBO_HTTP_GATEWAY_URL "https://cces-fishlake-sentinel.raspy-lake-a7f4.workers.dev/v1/alarm"
 #define HOBO_HTTP_GATEWAY_INGEST_KEY fishlake::key()
 #define HOBO_HTTP_GATEWAY_NAME "Fishlake Sentinel Gateway"
@@ -92,16 +93,22 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
 #if defined(FISHLAKE_SENTINEL_GATEWAY_V1)
     struct FlJob { fishlake::Alarm alarm; uint32_t node, packet, at, receivedUtc; int16_t rssi; float snr; };
     struct FlStation {
+        uint32_t node=0,addedAt=0;
         uint32_t lastAuto=0,lastReply=0,lastAny=0,lastRequest=0;
         uint32_t seenId[64]={},seenAt[64]={};
         uint8_t seenPos=0,attempts=0;
-        bool haveAuto=false,haveAny=false,haveReply=false,requestSent=false,polling=true;
+        bool haveAuto=false,haveAny=false,haveReply=false,requestSent=false,polling=false;
         uint16_t minutes=5;
         fishlake::Alarm last={fishlake::STATE_UNKNOWN,fishlake::REASON_BOOT,1,0,0,0,0};
     };
     static constexpr uint16_t FL_CAPACITY=128;
     FlJob flQueue[FL_CAPACITY]={};
-    FlStation flStations[fishlake::NODE_COUNT]={};
+    FlStation flStations[flv2::MAX_NODES]={};
+    uint32_t flAppliedRevision=0;
+    uint32_t flForceNode=0;
+    void flReconcile();
+    int flIndex(uint32_t node) const;
+    int flFirst() const;
     uint16_t flHead=0,flCount=0;
     uint32_t flDropped=0,flBoot=0,flNextUpload=0,flLastControl=0,flRetry=5000,flLastRemote=0,flLastPollTx=0;
     uint32_t flForceRevision=0,flForceSent=0;
