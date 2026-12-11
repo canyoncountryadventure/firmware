@@ -48,7 +48,7 @@ class CcaCloudRemote : private concurrency::OSThread {
 extern CcaCloudRemote *ccaCloudRemote;
 
 #ifndef CCA_CLOUD_URL
-#define CCA_CLOUD_URL "https://cces-mesh-remote.raspy-lake-a7f4.workers.dev"
+#define CCA_CLOUD_URL "https://cces-fishlake-sentinel.raspy-lake-a7f4.workers.dev"
 #endif
 
 #endif
