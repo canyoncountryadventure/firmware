@@ -15,6 +15,11 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#if defined(RAK_4631) && defined(FISHLAKE_RAK_V3)
+#include "FishlakePumpStorage.h"
+#include <Wire.h>
+#include <cstdlib>
+#endif
 
 namespace {
 constexpr uint32_t NORMAL_REPORT_MS = 300000UL;
@@ -91,6 +96,31 @@ bool parseSettings(const char *p,Settings &s) {
     return s.valid();
 }
 }
+
+#if defined(RAK_4631) && defined(FISHLAKE_RAK_V3)
+// ADS1115 single-ended A0/A1, GAIN +/-4.096 V, 860 SPS, single conversion.
+// Each channel is observed every ~10 ms; sensor itself has finite response.
+flpumpstore::Storage pumpStore;
+flpumpstore::State pumpSettings;
+constexpr uint8_t ADS_ADDRESS=0x48;
+constexpr uint32_t PUMP_RETRY_MS=10000UL;
+constexpr uint32_t PUMP_CHECKPOINT_MS=3600000UL;
+bool adcStart(uint8_t channel) {
+    const uint16_t bits=uint16_t(0x8000u|(channel?0x5000u:0x4000u)|0x0200u|0x0100u|0x00e0u|0x0003u);
+    Wire.beginTransmission(ADS_ADDRESS);
+    Wire.write(uint8_t(0x01)); Wire.write(uint8_t(bits>>8));Wire.write(uint8_t(bits));
+    return Wire.endTransmission()==0;
+}
+bool adcRead(int16_t &code) {
+    Wire.beginTransmission(ADS_ADDRESS);Wire.write(uint8_t(0x00));
+    if(Wire.endTransmission()!=0)return false;
+    if(Wire.requestFrom(ADS_ADDRESS,uint8_t(2))!=2)return false;
+    int high=Wire.read(),low=Wire.read();
+    if(high<0||low<0)return false;
+    code=int16_t((uint16_t(high)<<8)|uint16_t(low));
+    return code>=0;
+}
+#endif
 FishlakeSentinelModule::FishlakeSentinelModule()
     : SinglePortModule("fishlake_sentinel", meshtastic_PortNum_TEXT_MESSAGE_APP),
       concurrency::OSThread("fishlake_sentinel")
@@ -180,7 +210,25 @@ int32_t FishlakeSentinelModule::runOnce()
         voltage.configure(loadSettings());
         initialized = true;
         lastAttempt = now - RETRY_MS;
+#if defined(RAK_4631) && defined(FISHLAKE_RAK_V3)
+        pumpSettings=pumpStore.load();
+        const uint32_t bootId=uint32_t(random(1,0x7fffffffUL))^micros()^nodeDB->getNodeNum();
+        pumps.begin(now,bootId ? bootId : 1);
+        pumps.setIntervalMinutes(pumpSettings.minutes);
+        for(unsigned i=0;i<2;++i) {
+            pumps.channels[i].configure(pumpSettings.config[i]);
+            pumps.channels[i].totalRuntimeMs=pumpSettings.runtimeMs[i];
+            pumps.channels[i].totalStarts=pumpSettings.starts[i];
+        }
+        Wire.begin();
+        adcRetryAt=now;
+        lastPumpSendAttempt=now-PUMP_RETRY_MS;
+        lastPumpSave=now;
+        LOG_INFO("Fishlake Sentinel RAK V3: dual ADS1115 pumps, boot=%lu pump_cfg=%lu pump_storage_error=%u alarm_storage_error=%u",
+            (unsigned long)pumps.boot,(unsigned long)pumpStore.revision,unsigned(pumpStore.error),unsigned(storageError));
+#else
         LOG_INFO("Fishlake Sentinel V2: analog thresholds loaded; storage_error=%u", unsigned(storageError));
+#endif
     }
     uint32_t code;
     {
@@ -200,6 +248,18 @@ int32_t FishlakeSentinelModule::runOnce()
         enqueue(now, resolvedOnce ? "CHANGE" : "BOOT");
         resolvedOnce = true;
     }
+#if defined(RAK_4631) && defined(FISHLAKE_RAK_V3)
+    pumpTick(now);
+    // A completed 15-minute record cannot be silently replaced by a manual READ.
+    pumps.closeDue(now);
+    if (uint32_t(now-lastPumpSave)>=PUMP_CHECKPOINT_MS) {
+        for(unsigned i=0;i<2;++i) {
+            pumpSettings.runtimeMs[i]=pumps.channels[i].totalRuntimeMs;
+            pumpSettings.starts[i]=pumps.channels[i].totalStarts;
+        }
+        if(pumpStore.save(pumpSettings))lastPumpSave=now;
+    }
+#endif
     const uint32_t period = input.state == fishlake::AlarmInput::NORMAL ? NORMAL_REPORT_MS : ALARM_REPORT_MS;
     const bool due = count || (everQueued && uint32_t(now - lastQueued) >= period);
     // Preserve confirmed edges during short RF/configuration delays; do not overwrite a brief alarm with CLEAR.
@@ -215,8 +275,138 @@ int32_t FishlakeSentinelModule::runOnce()
             everQueued = true;
         }
     }
+#if defined(RAK_4631) && defined(FISHLAKE_RAK_V3)
+    // Existing alarm queue wins over the low-priority 15-minute pump upload.
+    if (!count && pumps.count && uint32_t(now-lastPumpSendAttempt)>=PUMP_RETRY_MS) {
+        lastPumpSendAttempt=now;
+        sendPump(now,false);
+    }
+#endif
     return 5;
 }
+#if defined(RAK_4631) && defined(FISHLAKE_RAK_V3)
+void FishlakeSentinelModule::pumpTick(uint32_t now) {
+    if(!adcPending) {
+        if(int32_t(now-adcRetryAt)<0)return;
+        if(adcStart(adcChannel)) {adcPending=true;adcStarted=now;adcReady=true;}
+        else {++adcFailures;adcReady=false;adcRetryAt=now+2000UL;pumps.noSample(adcChannel);}
+        return;
+    }
+    if(uint32_t(now-adcStarted)<3)return;
+    int16_t code=0; const uint8_t previous=adcChannel;
+    if(adcRead(code)) {pumps.sample(previous,now,code);++adcReads;}
+    else {++adcFailures;pumps.noSample(previous);adcPending=false;adcReady=false;adcRetryAt=now+2000UL;return;}
+    adcChannel=uint8_t(previous^1u);
+    adcPending=false;
+    if(adcStart(adcChannel)) {adcPending=true;adcStarted=now;adcReady=true;}
+    else {++adcFailures;adcReady=false;adcRetryAt=now+2000UL;pumps.noSample(adcChannel);}
+}
+bool FishlakeSentinelModule::sendPump(uint32_t now,bool replay) {
+    flpump::Report reportData{};
+    if(!(replay?pumps.replay(now,reportData):pumps.next(now,reportData)))return false;
+    const uint32_t dest=fishlake::HUB;
+    if(!service||!nodeDB||!router||!config.lora.tx_enabled||
+       config.lora.region==meshtastic_Config_LoRaConfig_RegionCode_UNSET ||
+       config.security.private_key.size!=32)return false;
+    const auto *peer=nodeDB->getMeshNode(dest);
+    if(!peer||peer->user.public_key.size!=32)return false;
+    uint8_t bytes[flpump::WIRE_BYTES];
+    if(!flpump::encode(reportData,bytes,sizeof(bytes)))return false;
+    auto *p=allocDataPacket();
+    if(!p || sizeof(bytes)>sizeof(p->decoded.payload.bytes))return false;
+    p->to=dest;p->channel=0;p->pki_encrypted=true;p->want_ack=true;
+    p->decoded.portnum=meshtastic_PortNum_PRIVATE_APP;
+    p->decoded.want_response=false;
+    p->priority=meshtastic_MeshPacket_Priority_RELIABLE;
+    p->decoded.payload.size=sizeof(bytes);
+    memcpy(p->decoded.payload.bytes,bytes,sizeof(bytes));
+    service->sendToMesh(p,RX_SRC_LOCAL,true);
+    if(!replay)pumps.sent(); // only a local submission, NOT cloud/RF delivery proof
+    LOG_INFO("FLP2 pump queued seq=%lu reason=%u age=%lu", (unsigned long)reportData.seq,
+      unsigned(reportData.reason),(unsigned long)reportData.age);
+    return true;
+}
+bool FishlakeSentinelModule::pumpCommand(const meshtastic_MeshPacket &mp,const char *cmd,uint32_t now) {
+    char reply[190]={};
+    if(!strcmp(cmd,"PUMP READ")) {
+        if(mp.from!=fishlake::HUB||!mp.pki_encrypted)
+            return sendText(mp.from,mp.channel,"PUMP READ denied: Heltec PKI only");
+        if(!pumps.hasCompleted)return sendText(mp.from,mp.channel,"PUMP READ: no completed interval");
+        return sendPump(now,true);
+    }
+    if(!strcmp(cmd,"PUMP DIAG")||!strcmp(cmd,"PUMP STATUS")) {
+        const auto &a=pumps.channels[0],&b=pumps.channels[1];
+        snprintf(reply,sizeof(reply),"PUMP V3 ADS=%s reads=%lu err=%lu P1raw=%lu mA=%lu state=%u P2raw=%lu mA=%lu state=%u cfg_rev=%lu queued=%u lost=%lu",
+          adcReady?"OK":"MISSING",(unsigned long)adcReads,(unsigned long)adcFailures,
+          (unsigned long)a.lastRaw,(unsigned long)a.current,unsigned(a.running),
+          (unsigned long)b.lastRaw,(unsigned long)b.current,unsigned(b.running),
+          (unsigned long)pumpStore.revision,unsigned(pumps.count),(unsigned long)pumps.discarded);
+        return sendText(mp.from,mp.channel,reply);
+    }
+    if(!strcmp(cmd,"PUMP HELP"))
+        return sendText(mp.from,mp.channel,"PUMP STATUS|DIAG|READ; PUMP 1|2 STATUS; admin: PUMP 1|2 ZERO, CAL <known_mA>, LIMITS <on off fault_mA>; PUMP INTERVAL <minutes>");
+    if(!strncmp(cmd,"PUMP INTERVAL ",14)) {
+        unsigned long minutes=0;char trailing=0;
+        if(sscanf(cmd+14,"%lu %c",&minutes,&trailing)!=1 || !pumps.setIntervalMinutes(uint32_t(minutes)))
+            return sendText(mp.from,mp.channel,"INVALID: PUMP INTERVAL 5|10|15|30|60");
+        if(!authorized(mp))return sendText(mp.from,mp.channel,"DENIED: configured PKI Admin Key required");
+        auto state=pumpSettings;state.minutes=uint32_t(minutes);
+        if(!pumpStore.save(state))return sendText(mp.from,mp.channel,"ERROR: pump settings not saved");
+        pumpSettings=state;
+        snprintf(reply,sizeof(reply),"SAVED pump interval=%lu min rev=%lu",minutes,(unsigned long)pumpStore.revision);
+        return sendText(mp.from,mp.channel,reply);
+    }
+    if(strncmp(cmd,"PUMP ",5)||cmd[5]<'1'||cmd[5]>'2'||cmd[6]!=' ')return false;
+    const unsigned index=unsigned(cmd[5]-'1');
+    const char *action=cmd+7;
+    auto &channel=pumps.channels[index];
+    const auto &c=channel.calibration;
+    if(!strcmp(action,"STATUS")||!strcmp(action,"CONFIG")) {
+        snprintf(reply,sizeof(reply),"P%u raw=%lu mA=%lu run=%u fault=%u zero=%lu gainx1000=%lu on=%lu off=%lu faultAt=%lu starts=%lu runtime_s=%lu",
+          index+1,(unsigned long)channel.lastRaw,(unsigned long)channel.current,unsigned(channel.running),unsigned(channel.fault),
+          (unsigned long)c.zero,(unsigned long)c.milli_per_count_x1000,(unsigned long)c.on_ma,
+          (unsigned long)c.off_ma,(unsigned long)c.fault_ma,(unsigned long)channel.totalStarts,
+          (unsigned long)(channel.totalRuntimeMs/1000));
+        return sendText(mp.from,mp.channel,reply);
+    }
+    if(!authorized(mp))return sendText(mp.from,mp.channel,"DENIED: configured PKI Admin Key required");
+    auto proposed=pumpSettings;
+    auto &next=proposed.config[index];
+    if(!strcmp(action,"ZERO")) {
+        if(!channel.haveSample||uint32_t(now-channel.lastSeen)>2000||channel.lastRaw>32000)
+            return sendText(mp.from,mp.channel,"ERROR: missing fresh ADC reading; motor MUST be OFF");
+        next.zero=channel.lastRaw;
+        // A new zero invalidates any old calibration to prevent misleading current.
+        next.milli_per_count_x1000=0;
+    } else if(!strncmp(action,"CAL ",4)) {
+        unsigned long reference=0;char trailing=0;
+        if(sscanf(action+4,"%lu %c",&reference,&trailing)!=1||reference<500||reference>100000||
+           !channel.haveSample||uint32_t(now-channel.lastSeen)>2000)
+            return sendText(mp.from,mp.channel,"INVALID: CAL <500..100000 mA>; live known current required");
+        uint32_t diff=channel.lastRaw>=next.zero?channel.lastRaw-next.zero:next.zero-channel.lastRaw;
+        if(diff<20)return sendText(mp.from,mp.channel,"ERROR: signal too close to zero; check CT and ADC");
+        next.milli_per_count_x1000=uint32_t((uint64_t(reference)*1000+diff/2)/diff);
+    } else if(!strncmp(action,"LIMITS ",7)) {
+        unsigned long on=0,off=0,fault=0;char trailing=0;
+        if(sscanf(action+7,"%lu %lu %lu %c",&on,&off,&fault,&trailing)!=3)
+            return sendText(mp.from,mp.channel,"INVALID: LIMITS <on_mA off_mA fault_mA>; fault=0 disables");
+        next.on_ma=on;next.off_ma=off;next.fault_ma=fault;
+    } else return false;
+    if(!next.valid())return sendText(mp.from,mp.channel,"INVALID: off>=50; on>off; optional fault>on; ADC/gain limits");
+    for(unsigned i=0;i<2;++i){
+        proposed.runtimeMs[i]=pumps.channels[i].totalRuntimeMs;
+        proposed.starts[i]=pumps.channels[i].totalStarts;
+    }
+    if(!pumpStore.save(proposed))return sendText(mp.from,mp.channel,"ERROR: pump config save/readback failed");
+    pumpSettings=proposed;
+    channel.configure(next);
+    snprintf(reply,sizeof(reply),"SAVED P%u zero=%lu gainx1000=%lu on=%lu off=%lu fault=%lu rev=%lu",
+      index+1,(unsigned long)next.zero,(unsigned long)next.milli_per_count_x1000,
+      (unsigned long)next.on_ma,(unsigned long)next.off_ma,(unsigned long)next.fault_ma,
+      (unsigned long)pumpStore.revision);
+    return sendText(mp.from,mp.channel,reply);
+}
+#endif
 ProcessMessage FishlakeSentinelModule::handleReceived(const meshtastic_MeshPacket &mp)
 {
     if (!nodeDB || !fishlake::dmRoute(mp.from,mp.to,nodeDB->getNodeNum(),mp.channel,mp.pki_encrypted))
@@ -245,10 +435,19 @@ ProcessMessage FishlakeSentinelModule::handleReceived(const meshtastic_MeshPacke
     const bool set = !strncmp(cmd,"THRESHOLDS SET ",15);
     const bool reset = !strcmp(cmd,"THRESHOLDS RESET");
     const bool fault = !strcmp(cmd,"FAULT");
-    if (!(read || diag || volts || version || help || ping || thresholds || set || reset || fault)) return ProcessMessage::CONTINUE;
+#if defined(RAK_4631) && defined(FISHLAKE_RAK_V3)
+    const bool pumpCmd=!strncmp(cmd,"PUMP ",5);
+#else
+    const bool pumpCmd=false;
+#endif
+    if (!(read || diag || volts || version || help || ping || thresholds || set || reset || fault || pumpCmd)) return ProcessMessage::CONTINUE;
     const uint32_t now = millis();
     if (replied && uint32_t(now-lastReply) < DM_COOLDOWN_MS) return ProcessMessage::CONTINUE;
     bool ok = false;
+#if defined(RAK_4631) && defined(FISHLAKE_RAK_V3)
+    if (pumpCmd) ok=pumpCommand(mp,cmd,now);
+    else
+#endif
     if (read) ok = report(mp.from,mp.channel,"DM");
     else if (thresholds || set || reset || fault) {
         char msg[180];
@@ -284,9 +483,15 @@ ProcessMessage FishlakeSentinelModule::handleReceived(const meshtastic_MeshPacke
             unsigned(voltage.latest),unsigned(voltage.count),unsigned(fresh),unsigned(input.rawActive?0:1),
             (unsigned long)(now-voltage.lastSample),(unsigned long)voltage.maxGap,(unsigned long)voltage.gapResets,(unsigned long)input.transitions);
         ok=sendText(mp.from,mp.channel,msg);
-    } else if (version) ok=sendText(mp.from,mp.channel,"Fishlake Sentinel V2 (analog; configurable thresholds)");
-    else if (ping) ok = sendText(mp.from,mp.channel,"Fishlake Sentinel V2 PONG");
-    else ok = sendText(mp.from,mp.channel,"READ STATUS DIAG VOLTAGE FAULT THRESHOLDS VERSION PING HELP; admin PKI: THRESHOLDS SET low high fault hold_s; THRESHOLDS RESET");
+    } else if (version) {
+#if defined(RAK_4631) && defined(FISHLAKE_RAK_V3)
+        ok=sendText(mp.from,mp.channel,"Fishlake Sentinel RAK V3; dual ADS1115 pumps + V2 alarm; FLP2");
+#else
+        ok=sendText(mp.from,mp.channel,"Fishlake Sentinel V2 (analog; configurable thresholds)");
+#endif
+    }
+    else if (ping) ok = sendText(mp.from,mp.channel,"Fishlake Sentinel PONG");
+    else ok = sendText(mp.from,mp.channel,"READ STATUS DIAG VOLTAGE THRESHOLDS VERSION PING; PUMP STATUS PUMP READ PUMP HELP; admin PKI: THRESHOLDS SET/RESET");
     if (ok) { lastReply=now; replied=true; }
     return ProcessMessage::CONTINUE;
 }
