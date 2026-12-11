@@ -14,7 +14,7 @@ protected:
     ProcessMessage handleReceived(const meshtastic_MeshPacket &mp) override;
 private:
     static constexpr uint8_t PIN = D0;
-    fishlake::AlarmInput input;
+    fishlake::AnalogQualifier input;
     fishlake::AnalogAlarm voltage;
     bool initialized = false, everQueued = false, resolvedOnce = false;
     struct Event { fishlake::AlarmInput::State state; bool rawActive; const char *reason; uint32_t at, changes; };
