@@ -1,4 +1,4 @@
-Source commit: a68c6884b03d71db1d0c05bf954732489afbc6df
-Run: 48823542395
+Source commit: a1c3132e7bed847e880923a0e313ca7ed6c96f0c
+Run: 48827682943
 Hardware: Heltec WiFi LoRa 32 V4 OLED
 Physical acceptance: pending
