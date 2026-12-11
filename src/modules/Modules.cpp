@@ -4,7 +4,7 @@
 #include "modules/SystemCommandsModule.h"
 #endif
 #include "modules/StatusLEDModule.h"
-#if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT) && defined(FISHLAKE_SENTINEL_V1)
+#if defined(ARCH_NRF52) && (defined(SEEED_XIAO_NRF52840_KIT) || defined(RAK_4631)) && defined(FISHLAKE_SENTINEL_V1)
 #include "modules/FishlakeSentinelModule.h"
 #endif
 #if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT) && !defined(FISHLAKE_SENTINEL_V1)
@@ -132,7 +132,7 @@ void setupModules()
     }
 #endif
     statusLEDModule = new StatusLEDModule();
-#if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT) && defined(FISHLAKE_SENTINEL_V1)
+#if defined(ARCH_NRF52) && (defined(SEEED_XIAO_NRF52840_KIT) || defined(RAK_4631)) && defined(FISHLAKE_SENTINEL_V1)
     new FishlakeSentinelModule();
 #endif
 #if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT) && !defined(FISHLAKE_SENTINEL_V1)
