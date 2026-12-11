@@ -1,0 +1,6 @@
+Version: Fishlake Sentinel V1
+Source commit: dcae3b1526f1eba9586a272e0fcde89704587a22
+Target: rak4631_fishlake_sentinel_v1
+Workflow run: 48689729604
+Built UTC: 2026-12-11T01:26:44Z
+Physical acceptance: pending

@@ -1,0 +1,2 @@
+d2591cd2a53ca655cfa0174435016b71d844b8c9627a80b2965b4baee093645b  Fishlake-Sentinel-v1.uf2
+81e27bd20bda5b9d342860e1ec491c1e94255cd4f6cd725ad42cbb9ce0c31ec1  Fishlake-Sentinel-v1-OTA.zip
