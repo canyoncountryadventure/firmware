@@ -1,6 +1,6 @@
 #pragma once
 #include "configuration.h"
-#if defined(ARCH_NRF52) && defined(SEEED_XIAO_NRF52840_KIT) && defined(FISHLAKE_SENTINEL_V1)
+#if defined(ARCH_NRF52) && (defined(SEEED_XIAO_NRF52840_KIT) || defined(RAK_4631)) && defined(FISHLAKE_SENTINEL_V1)
 #include "SinglePortModule.h"
 #include "concurrency/OSThread.h"
 #include "FishlakeAlarmInput.h"
@@ -13,7 +13,11 @@ protected:
     int32_t runOnce() override;
     ProcessMessage handleReceived(const meshtastic_MeshPacket &mp) override;
 private:
+#if defined(RAK_4631)
+    static constexpr uint8_t PIN = 31; // RAK19007 AIN1 / P0.31
+#else
     static constexpr uint8_t PIN = D0;
+#endif
     fishlake::AnalogQualifier input;
     fishlake::AnalogAlarm voltage;
     bool initialized = false, everQueued = false, resolvedOnce = false;
