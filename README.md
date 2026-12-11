@@ -1,49 +1,90 @@
-# Fishlake Sentinel V2 — configurable analog thresholds
+# Fishlake Sentinel RAK V3 | Dual-pump + alarm monitor
 
-## Release and scope status — December 11, 2026
+**Target: RAK4631 + RAK19007 ONLY.** This is the Doctor Creek / Fishlake two-pump monitoring station. One RAK monitors **Pump 1**, **Pump 2**, and the existing isolated 120 V alarm interface. It sends the existing FLA1 alarm notifications immediately and transmits two-pump FLP2 summaries to the Fishlake **Heltec Gateway V2** at 15-minute intervals. No HOBO, ultrasonic, air-quality, Seeed or environmental measurement module is part of this build.
 
-**Alarm-only analog source, not the two-pump firmware.** The RAK4631 and Seeed target sources and build workflow exist, but the expected RAK `BUILD-RAK4631.txt` and `SHA256SUMS.txt` in the V2 download directory were not present at this audit. Do not flash a guessed or inherited V1 package. Wait for a successful publication of both hardware-specific packages and verify checksums. The workflow publishes `Fishlake-Sentinel-v2-RAK4631.uf2`, `Fishlake-Sentinel-v2-RAK4631-OTA.zip` and matching Seeed files together. [Workflow](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_fishlake_sentinel_v2.yml).
+The code is published on this branch. Physical acceptance requires actual RAK / ADS1115 / conditioner testing; a successful software build does **not** prove a pump's current calibration or the installation's safety. The installation's original independent alarm remains in service.
 
-V2 implements analog alarm qualification and authorized PKI threshold commands only. It does not acquire ADS1115 pump signals, calculate two-pump interval metrics, encode FLP2 or implement the dashboard's pump calibration commands. Those are a separate RAK V3 task. The live Heltec V2 is installed; current gateway-applied station is Seeed !c22d7fec. To substitute a RAK, save its actual node ID in Fishlake admin, record make RAK and verify applied registry acknowledgement. Do not assume alarm or pump acceptance from gateway heartbeat alone. Keep pump rescue disabled until compatible firmware is validated. [Gateway V2 guide](https://github.com/canyoncountryadventure/firmware/tree/Fishlake-Sentinel-Gateway-v2).
+## Download and build
 
+- [V3 GitHub Actions](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_fishlake_rak_v3.yml?query=branch%3AFishlake-Sentinel-RAK-v3)
+- [RAK V3 verified releases](https://github.com/canyoncountryadventure/firmware/tree/Fishlake-Sentinel-RAK-v3/downloads/Fishlake-Sentinel-RAK-v3) (this directory appears **only after successful CI**, manifest and checksums)
+- [Heltec V2 protocol and commands](https://github.com/canyoncountryadventure/firmware/blob/Fishlake-Sentinel-Gateway-v2/docs/FISHLAKE_GATEWAY_V2.md)
+- [Flash preparation](Meshtastic/RAK4631/README.md)
 
-One shared firmware source, two hardware-specific application packages. Do not cross-flash.
+Use the built **Fishlake-Sentinel-RAK-v3.uf2** with the RAK UF2 bootloader, or the matching **Fishlake-Sentinel-RAK-v3-OTA.zip** for Nordic BLE DFU. The OTA ZIP is for Nordic DFU, **not** Heltec ESP32 OTA. Verify SHA256SUMS.txt and BUILD-RAK4631.txt. Do not flash the RAK V3 image to Seeed or Heltec. Firmware is application-only and should retain the original Meshtastic identity, settings, BLE, LoRa and bootloader. The GitHub build target is `rak4631_fishlake_sentinel_v3`.
 
-| Hardware | Analog signal connection |
-| --- | --- |
-| Seeed XIAO nRF52840 + standard Wio-SX1262 | D0/A0 (P0.02), not BTB carrier |
-| RAK4631 + RAK19007 | AIN1 (P0.31 / GPIO31), **not old IO1** |
+## Exact hardware and wiring
 
-No external or internal pull resistor. Connect only a verified isolated low-voltage output (instantaneous 0–3.3 V) and radio-side GND; no mains, neutral or 5 V on GPIO. No GPS or conflicting accessories. RAK AIN1 must not be assigned to a button or another module. Preserve identity and LoRa/PKI settings. Existing gateway is !92543130; it currently accepts only Seeed !c22d7fec. An actual RAK substitution requires explicitly updating the gateway and server allowlist/mapping first. No simultaneous station reassignments or cloud changes made.
+| Signal | RAK4631 / RAK19007 | Accessory |
+|---|---|---|
+| +3.3 V | 3V3_S / 3V3 | ADS1115 VDD and both SEN0211 conditioners VCC, in parallel |
+| Common return | GND | ADS1115 GND, both SEN0211 GND, isolated alarm low-voltage reference |
+| I2C data | SDA / P0.13 (GPIO13) | ADS1115 SDA |
+| I2C clock | SCL / P0.14 (GPIO14) | ADS1115 SCL |
+| Pump 1 | ADS1115 A0 | Conditioned DC analog output of SEN0211 #1 |
+| Pump 2 | ADS1115 A1 | Conditioned DC analog output of SEN0211 #2 |
+| ADS I2C address | ADDR to GND | ADS1115 address 0x48; A2/A3 unused |
+| Facility alarm | RAK19007 AIN1 / P0.31 (GPIO31) | Isolated optocoupler output, **0–3.3 V ONLY** |
 
-## DM commands
+Each Seeed **60 A current clamp** plugs into its **own DFRobot SEN0211 AC signal conditioner**. Place each clamp around only **one** conductor for its pump. Do not place both supply and return conductors inside the clamp. Check the clamp secondary is appropriate for the conditioner before energizing. The SEN0211 conditioning board provides a nominal 0.2–2.8 V DC analog output; calibration against known current is required. This is not an isolated 120 V wiring input: the mains alarm must remain behind its rated optocoupler. The RAK is never connected directly to line voltage.
 
-Case-insensitive, wait at least three seconds between commands. For write commands, configure the **sending radio's public key** as an Admin Key on the target radio in Meshtastic Security using local BLE. Send a private PKI DM. Legacy channel-encrypted DMs may read but cannot change thresholds.
+The ADS1115 is sampled alternately at approximately **100 acquired readings per second per pump** using 860-SPS single-shot conversion at +/-4.096 V full-scale. The alarm AIN1 uses its independent 5-ms SAADC qualifier, retaining V2's thresholds and original FLA1 path. The ADS channel must not be connected to 5 V output, an unconditioned CT secondary, or an unpowered floating signal.
 
-| Command | Response |
-| --- | --- |
-| VERSION | V2 identification |
-| VOLTAGE / DIAG | Voltage average, min, max, latest, freshness, sample count and gaps |
-| THRESHOLDS | Active configuration, revision, fault status and storage error |
-| FAULT | Same configuration and fault status |
-| THRESHOLDS SET 1800 2500 800 10 | Example: assert ALARM at <=1800 mV, clear to NORMAL at >=2500 mV, suspect wiring below 800 mV after 10 seconds of observed evidence |
-| THRESHOLDS SET 1800 2500 0 10 | Disable suspected low-voltage fault detection |
-| THRESHOLDS RESET | Restore defaults; fault detection disabled |
-| READ / STATUS / ALARM READ / ALARM STATUS / TELEMETRY NOW | Existing FLA1 state reply |
-| PING / HELP | Existing commands |
+## What V3 measures
 
-SET syntax: low_mV high_mV fault_below_mV hold_seconds. low >=100, high <=3600, high-low >=100, fault either zero (disabled) or >=50 and at least 100 mV below low; hold 1–60 seconds. All values integers. Settings are validated as a group, written to alternating checksummed flash records and read back before activation. A successful change resets the qualification window; check the SAVED reply and THRESHOLDS again after reboot. A failed save retains active settings. On corrupt records defaults apply and storage_error is exposed if no valid record remains.
+- Live conditioned-current estimate and independent Pump 1 / Pump 2 status: **UNKNOWN, OFF, ON**.
+- Startup maximum of the **conditioned output during the first 1.5 seconds**, startup duration window, running-current average / minimum / maximum, and configurable overcurrent indication.
+- Cumulative runtime (seconds), interval starts, completed cycles, last cycle duration, cycle average and maximum; interval sample quality and gaps.
+- Two-pump **FLP2** report every **15 minutes** by default, PKI encrypted direct to Heltec gateway **!92543130**; no public broadcast.
+- An eight-record bounded RAM queue for unsent intervals; last completed report can be replayed on a gateway `PUMP READ` request without manufacturing a new reading. Only a local mesh submission can be confirmed on the RAK; database receipt is verified on the gateway/server separately.
+- Alternating, checksummed flash records for two pump calibration profiles. Lifetime starts/runtime checkpoint approximately once hourly and on calibration saves.
+- Existing **FLA1** analog alarm unchanged: 400-ms assert, 2-second clear, configurable voltage thresholds, immediate change reports, one-minute alarm and five-minute normal heartbeats with 16-edge queue.
 
-Defaults retain V1: <=1800 mV ALARM; >=2500 mV NORMAL; midband retains previous valid classification; fault detection disabled pending calibration. Historical bench readings were 120 V ON ~1100 mV, OFF ~3300 mV. This is an active-low alarm input, not proof of facility power state. No new polarity assumption. Threshold values above are examples, not field calibration.
+**Measurement limitations:** the SEN0211 conditions and filters the CT output. A 100-Hz ADC log cannot recover sub-cycle motor inrush that the hardware never passes through. Interpret the V3 “startup peak” as an *observed conditioned peak*, not true electrical inrush current. Both pumps are **uncalibrated by default**: V3 reports raw ADC and quality flag 2 / UNKNOWN rather than guessed amperage. Quality flag 1 means clipping/near-rail evidence. A missing ADS1115 produces UNKNOWN rather than an invented OFF state.
 
-When enabled, below-fault voltage invalidates state to UNKNOWN immediately after the rolling sample window crosses the threshold, and FAULT shows PENDING until the evidence duration is met, then SUSPECTED. Return to valid voltage requalifies state with existing 400 ms assert / 2 s clear delays. Sampling gaps invalidate evidence; no unsampled interval credited beyond 50 ms. An open floating wire can mimic valid voltage: NOT_DETECTED does not prove wiring integrity. No external resistor means no guaranteed fault detection. A distinct cloud wiring-fault label or notification is **not** implemented: existing FLA1 reports UNKNOWN, never NORMAL on low-voltage fault. Verify server does not clear a prior alarm on UNKNOWN before service.
+## RAK direct DM reference
 
-## Calibration / acceptance
-With isolated low-voltage bench source and mains disconnected, verify each board against a meter at several voltages, especially the two operating levels and suspected fault region. Then test the actual isolated interface in both operating states and unplugged under safe de-energized conditions. Record several VOLTAGE windows for each state; enable a fault threshold only if there is useful separation. Reconnect and verify alarm recovery, normal recovery, reboot persistence, PKI admin authorization, rejected malformed settings, BLE and RF receipt. Confirm the RAK battery telemetry remains sane. Keep existing local alarm independent and do not commission on software tests alone.
+DM the **RAK's actual node ID** (not the Heltec). Commands are case-insensitive; wait at least three seconds between commands. Read-only commands can use normal DM routing; writes require **PKI direct message signed by a public key configured in this RAK's Meshtastic Admin Keys**.
 
-## Protocol and download
-Existing 24-byte FLA1 binary, PKI directed heartbeat/change/boot, READ reply syntax, 16-event FIFO, 5-minute NORMAL and 1-minute ALARM/UNKNOWN intervals retained. No gateway, database or alert changes. Separate verified packages are published only on successful CI:
-- [V2 build runs](https://github.com/canyoncountryadventure/firmware/actions?query=branch%3AFishlake-Sentinel-v2)
-- [V2 downloads](https://github.com/canyoncountryadventure/firmware/tree/Fishlake-Sentinel-v2/downloads/Fishlake-Sentinel-v2)
+| Command | Action |
+|---|---|
+| `VERSION` | Identify Fishlake Sentinel RAK V3 |
+| `STATUS`, `ALARM READ`, `READ` | Existing FLA1 alarm reply |
+| `DIAG`, `VOLTAGE`, `FAULT`, `THRESHOLDS` | Existing alarm diagnostic and V2 alarm settings |
+| `THRESHOLDS SET 1800 2500 0 10` | Admin PKI: example alarm assert/clear in mV and wiring-fault hold seconds; 0 disables fault detection |
+| `THRESHOLDS RESET` | Admin PKI: restore V2 alarm defaults |
+| `PUMP STATUS`, `PUMP DIAG` | Both pumps: raw ADC, current mA, run state, ADC errors, pending queue |
+| `PUMP 1 STATUS`, `PUMP 2 STATUS` | Per-pump calibrated values, raw, zero, factor, limits, starts/runtime |
+| `PUMP 1 ZERO` | Admin PKI: **while pump 1 is OFF**, capture its current ADC zero and invalidate its old factor |
+| `PUMP 1 CAL 12500` | Admin PKI: while a **known 12.5 A** is flowing, calibrate pump 1 using its latest raw reading |
+| `PUMP 1 LIMITS 1500 650 40000` | Admin PKI: set on/off/overcurrent thresholds (mA); fault=0 disables current fault threshold |
+| `PUMP 2 ZERO`, `PUMP 2 CAL 12500`, `PUMP 2 LIMITS ...` | Same independent procedures for pump 2 |
+| `PUMP INTERVAL 15` | Admin PKI: report every 5, 10, 15, 30 or 60 minutes |
+| `PUMP READ` | **Gateway PKI source only**: replay latest completed interval as FLP2 |
+| `PUMP HELP`, `PING`, `HELP` | Help and diagnostic replies |
 
-Select Seeed or RAK4631 UF2 (USB) or matching intact OTA ZIP (Nordic DFU). Check BUILD manifests and SHA256SUMS. Never factory erase or overwrite bootloader. V1 stays on its original branches; inherited V1 files are not V2. Physical qualification pending.
+**Use actual meter readings in milliamps.** For example, 9.3 A is `CAL 9300`, not `CAL 9.3`. Calibration is calculated independently for each pump using the configured zero, so moving a clamp or changing a conditioner requires a new ZERO and CAL. Remote successful saves are read back from flash before activation; settings survive reboot. Default ON/OFF are 1500/650 mA, and fault=0 (disabled); these are commissioning placeholders, not pump-specific operating limits.
+
+## Commissioning sequence
+
+1. Confirm the actual radio is RAK4631 + RAK19007, suitable antenna attached, ADS1115 at I2C address 0x48, pump conditioners share 3V3/GND, alarm is on AIN1 and still safely isolated.
+2. Flash **only** the verified V3 hardware-specific package. In Meshtastic set region US915, same LongFast frequency/channel as Fishlake Heltec, and exchange PKI public keys. Set the operator's public key as a local **Admin Key** on the RAK. Keep the RAK bootloader intact.
+3. Run `VERSION`, `PUMP DIAG`, `PUMP 1 STATUS`, `PUMP 2 STATUS`, `VOLTAGE`. Check ADC read counter grows, errors do not, raw values change when a known load turns on, and the existing alarm changes independently.
+4. With each pump **OFF**, issue `PUMP 1 ZERO` and `PUMP 2 ZERO`. Use a line splitter, an appliance and Kill A Watt for independent known-current tests. Energize one load at a time and apply `PUMP 1 CAL <known_mA>` and the equivalent Pump 2 command. Observe multiple ON/OFF cycles and compare against the meter; verify high-load signal does not clip.
+5. Choose pump-specific `LIMITS` only after measuring baseline/running current, and confirm `PUMP STATUS` shows realistic mA and state transitions. Test restart/startup detection, fault threshold logic and one-pump-only operation.
+6. In **Fishlake Admin > Approved node registry**, register the RAK's **actual node ID** and make **RAK**. Current applied Doctor Creek station may still be Seeed **!c22d7fec**. Do not treat registration as applied until the gateway heartbeat acknowledges the desired revision. Do not automatically remove the existing station until the replacement is tested.
+7. Confirm Heltec **!92543130** (V2) receives FLA1 and an actual 140-byte FLP2 packet and that the Fishlake cloud stores one row with each pump's metrics. From Heltec send `POLL PUMP !<RAK_NODE>`; verify replay has the same boot/sequence/interval, is not double-counted, and does not satisfy the automatic freshness timer.
+8. Test Wi-Fi outage/return, RF loss, empty ADS1115, restart and 15-minute cadence; validate alarm remains independent. Only then configure client notifications and optional rescue polling. The site is initially **one station/two pumps/one alarm**; additional stations require separate onboarding.
+
+**Heltec V2 commands:** `VERSION`, `STATUS`, `DIAG`, `PING`, `SYNC`, `HEALTH`, `POLL !node`, `POLL PUMP !node`, `STATUS !node`. Relay-only Meshtastic radios do not need a Fishlake station registry entry.
+
+## Files and protocol compatibility
+
+- `src/modules/FishlakeSentinelModule.cpp/.h`: single integrated alarm + ADS1115 module and PKI DMs.
+- `src/modules/FishlakePumpMonitor.h`: host-testable dual-motor state analysis and interval queue.
+- `src/modules/FishlakePumpProtocol.h`: **byte-for-byte same 140-byte FLP2 wire contract** as Heltec V2. Two 56-byte pump blocks, 13 uint32 metrics, fixed offsets, little endian. Record identity is `node + boot + sequence`.
+- `src/modules/FishlakePumpStorage.h`: alternating checksum + readback persistence, separate from alarm V2 slots.
+- `test/test_fishlake_sentinel/test_pumps.cpp`: two-pump states, interval statistics, wire encode/decode, replay, uncalibrated behavior.
+- `.github/workflows/build_fishlake_rak_v3.yml`: compile, verify UF2/OTA package, publish checksummed downloads after green CI.
+
+No changes to the functioning Moab watershed firmware, Fishlake Seeed V2, or deployed Heltec V2 are required simply to compile this isolated RAK V3 source.
