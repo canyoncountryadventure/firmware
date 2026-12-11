@@ -13,9 +13,34 @@
 
 1. Use the dedicated Heltec V4 OLED with US915 antenna, matching LongFast channel/frequency slot, private PKI keys, Fishlake-only cloud credential, Wi-Fi and TLS/NTP. Preserve identity, Wi-Fi, NVS and the independently installed CCA_PULL_1 loader. See inherited V1 setup below for USB provisioning; do not flash a generic Moab image.
 2. Existing V1 loader must use the immutable bridge URL when approved for signed OTA. Compare the SHA-256. Native V2 companion ZIP is for the matching USB manifest; not Nordic DFU. Never overwrite the loader during application-only update.
-3. Admin > Approved node registry lists gateway-applied station and pending desired replacement, with editable make metadata. Use the commissioning form to save the one station ID or explicitly remove it. Confirm matching desired/applied registry revisions and node ID in a fresh heartbeat. A change is not applied just because the form saved.
+3. Admin > Approved node registry lists gateway-applied station and pending desired replacement, with editable make metadata. Use the Approved node registry Add node and Remove selected node controls; the commissioning form is for station settings only. Confirm matching desired/applied registry revisions and node ID in a fresh heartbeat. A change is not applied just because the form saved.
 4. Direct DM `VERSION`, `STATUS` / `DIAG`, `SYNC`, `HEALTH`, `PING`, `HELP`; targeted `POLL !xxxxxxxx` and `STATUS !xxxxxxxx` work for approved IDs. Independent pump rescue is optional; leave disabled until a compatible pump node exists. `PUMP READ` requests replay of its latest completed interval, not a new measurement. Verify actual reply and cloud receipt.
 5. Test replacement/removal, invalid source rejection, reboot persistence, alarm state changes and recovery. Do not remove the active station in a live monitoring period without arranging independent coverage.
+
+### Current registry and relay operation
+
+- In [Fishlake administration](https://fishlake.canyoncountryecological.com/#admin), use **Approved node registry** to add a node ID and radio make, select an existing desired node and remove it, or edit its make. The separate commissioning form does not add or remove nodes.
+- The live receiver supports one assigned station, or an empty registry. Removal is pending until the gateway acknowledges the new revision; adding never silently replaces an existing desired station. Historical observations are preserved. Check the desired and applied revisions; use `SYNC` followed by `HEALTH` to request an earlier fetch and status report. The heartbeat alone does not push a change.
+- Relay-only radios do not belong in the station registry. Standard Meshtastic RF forwarding is separate from Fishlake's application-level allowlist; the original station's source ID and PKI destination remain the basis for accepting FLA1/FLP2. Configure any necessary relay with compatible region, modem preset, frequency slot, appropriate rebroadcast mode and sufficient hop limit; verify RF delivery in both directions. Do not assign a relay-only radio as the Doctor Creek station.
+
+### Heltec V2 private DM reference
+
+Send to `!92543130`, case-insensitive; wait at least three seconds between commands.
+
+| Command | Result |
+|---|---|
+| `VERSION` | Running gateway firmware identity |
+| `STATUS` / `DIAG` | Last known registry and station status, queue, dropped count, HTTP, Wi-Fi, configuration and loader state |
+| `PING` | PONG |
+| `SYNC` | Request a cloud configuration fetch, rate limited |
+| `HEALTH` | Request heartbeat |
+| `HELP` | Supported commands |
+| `POLL` / `POLL ALARM` | Request ALARM READ if exactly one station is assigned |
+| `POLL !c22d7fec` | Target an approved node for alarm reading; substitute the current ID |
+| `STATUS !c22d7fec` | Cached status of the specified approved node |
+| `POLL PUMP !c22d7fec` | Request PUMP READ replay from the specified approved node; requires compatible field firmware, not yet released for the two-pump RAK |
+
+A submitted poll is not proof of a station reply or cloud receipt. Pump rescue and alarm rescue are independent V2 commissioning settings; the legacy gateway polling fields only apply to V1. Station commands are sent directly to the field radio: `VERSION`, `READ`, `ALARM READ`, `STATUS`, `DIAG`, `PING`, `HELP`; `VOLTAGE` is available on the analog alarm builds. Confirm the station version before using V2 threshold commands. No remote pump calibration is claimed.
 
 ### Pump limitations
 
