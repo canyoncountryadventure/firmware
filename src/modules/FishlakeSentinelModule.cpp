@@ -36,7 +36,8 @@ bool FishlakeSentinelModule::privateChannel(uint8_t channel)
 }
 bool FishlakeSentinelModule::sendText(uint32_t dest, uint8_t channel, const char *text)
 {
-    if (!privateChannel(channel) || !service || !nodeDB || !router || !text) return false;
+    if (!privateChannel(channel) || !service || !nodeDB || !router || !text ||
+        config.lora.region == meshtastic_Config_LoRaConfig_RegionCode_UNSET || !config.lora.tx_enabled) return false;
     const size_t n = strlen(text);
     if (!n) return false;
     auto *p = allocDataPacket();
