@@ -1,5 +1,12 @@
 # Fishlake Sentinel V1 — CCES infrastructure monitoring
 
+## Current release status — December 11, 2026
+
+**RAK4631/RAK19007 alarm-only historical release; not the pump-monitoring firmware.** Published build source `f35538c7d79ebafadf45b9451e9400acdebd28d8`, [CI run 48697368973](https://github.com/canyoncountryadventure/firmware/actions/runs/48697368973). [Download directory and checksums](https://github.com/canyoncountryadventure/firmware/tree/Fishlake-Sentinel-v1/downloads/Fishlake-Sentinel-v1). Use the intact Nordic ZIP for BLE DFU or the matching UF2 for USB application flashing. The V1 input is IO1/P0.17; V2 moves to AIN1/P0.31. Never reuse V1 wiring instructions for V2.
+
+The old RAK !48d70845 test identity is not approved in the current Fishlake registry. Current Heltec V2 acknowledges Seeed !c22d7fec. For a deliberate replacement save the actual RAK ID and make in Fishlake administration and confirm gateway acknowledgement; never assume a firmware flash authorizes a node. No RAK two-pump build or FLP2 sample is verified. See [V2 analog alarm-only source](https://github.com/canyoncountryadventure/firmware/tree/Fishlake-Sentinel-v2) and [current gateway guide](https://github.com/canyoncountryadventure/firmware/tree/Fishlake-Sentinel-Gateway-v2).
+
+
 **Target:** RAK4631 + RAK19007 only. Alarm-only bench candidate. Separate from HOBO, ultrasonic, Seeed and production Heltec firmware. No motor-current measurement in V1. No field deployment, email activation or electrical approval implied by a successful build.
 
 ## Downloads and build status
