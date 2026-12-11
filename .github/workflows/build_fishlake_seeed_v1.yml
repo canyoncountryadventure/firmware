@@ -1,7 +1,7 @@
-name: Build Fishlake Sentinel Seeed V1
+name: Build Fishlake Sentinel Seeed V2
 on:
   push:
-    branches: [Fishlake-Sentinel-Seeed-v1]
+    branches: [Fishlake-Sentinel-Seeed-v2]
     paths:
       - "src/**"
       - "README.md"
@@ -11,7 +11,7 @@ on:
       - ".github/workflows/build_fishlake_seeed_v1.yml"
   workflow_dispatch:
 concurrency:
-  group: fishlake-sentinel-seeed-v1
+  group: fishlake-sentinel-seeed-v2
   cancel-in-progress: true
 env:
   PLATFORMIO_SETTING_ENABLE_TELEMETRY: "false"
@@ -60,29 +60,29 @@ jobs:
           ota_path="$(find release -maxdepth 1 -name 'firmware-seeed_xiao_fishlake_sentinel_v1-*-ota.zip' -print -quit)"
           test -n "$uf2_path"
           test -n "$ota_path"
-          cp "$uf2_path" export/Fishlake-Sentinel-Seeed-v1.uf2
-          cp "$ota_path" export/Fishlake-Sentinel-Seeed-v1-OTA.zip
-          python3 test/test_seeed_v7/verify_package.py export/Fishlake-Sentinel-Seeed-v1.uf2 export/Fishlake-Sentinel-Seeed-v1-OTA.zip
-          printf 'Version: Fishlake Sentinel Seeed V1 (analog D0 timing fix)\nSource commit: %s\nTarget: seeed_xiao_fishlake_sentinel_v1\nWorkflow run: %s\nBuilt UTC: %s\nPhysical acceptance: pending\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$(date -u +%FT%TZ)" > export/BUILD.txt
+          cp "$uf2_path" export/Fishlake-Sentinel-Seeed-v2.uf2
+          cp "$ota_path" export/Fishlake-Sentinel-Seeed-v2-OTA.zip
+          python3 test/test_seeed_v7/verify_package.py export/Fishlake-Sentinel-Seeed-v2.uf2 export/Fishlake-Sentinel-Seeed-v2-OTA.zip
+          printf 'Version: Fishlake Sentinel Seeed V2 (analog D0 configurable thresholds and wiring-fault detection)\nSource commit: %s\nTarget: seeed_xiao_fishlake_sentinel_v1\nWorkflow run: %s\nBuilt UTC: %s\nPhysical acceptance: pending\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$(date -u +%FT%TZ)" > export/BUILD.txt
           (cd export && sha256sum *.uf2 *.zip) > export/SHA256SUMS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Fishlake-Sentinel-V1
+          name: Fishlake-Sentinel-Seeed-V2
           path: export/*
           if-no-files-found: error
           retention-days: 30
       - name: Publish verified application-only files to isolated branch
-        if: github.ref == 'refs/heads/Fishlake-Sentinel-Seeed-v1'
+        if: github.ref == 'refs/heads/Fishlake-Sentinel-Seeed-v2'
         run: |
           set -euo pipefail
-          git fetch origin Fishlake-Sentinel-Seeed-v1
+          git fetch origin Fishlake-Sentinel-Seeed-v2
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
-          mkdir -p downloads/Fishlake-Sentinel-Seeed-v1
-          cp export/* downloads/Fishlake-Sentinel-Seeed-v1/
+          mkdir -p downloads/Fishlake-Sentinel-Seeed-v2
+          cp export/* downloads/Fishlake-Sentinel-Seeed-v2/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add downloads/Fishlake-Sentinel-Seeed-v1
+          git add downloads/Fishlake-Sentinel-Seeed-v2
           if ! git diff --cached --quiet; then
-            git commit -m "Publish verified Fishlake Sentinel Seeed V1 app packages [skip ci]"
-            git push origin HEAD:Fishlake-Sentinel-Seeed-v1
+            git commit -m "Publish verified Fishlake Sentinel Seeed V2 app packages [skip ci]"
+            git push origin HEAD:Fishlake-Sentinel-Seeed-v2
           fi
