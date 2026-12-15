@@ -1,0 +1,2 @@
+74e36068f889424cead0e123c5a7c5f9c757b1927235c88d13fa909af83c8b4d  field-rak-hobo-v13-hobo-only.uf2
+cb3d38c4236e00686d365fcbbb54230253a9154e23c0754b328c825eaa37f5ab  field-rak-hobo-v13-hobo-only-OTA.zip
