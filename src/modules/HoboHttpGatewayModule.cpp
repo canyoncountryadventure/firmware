@@ -50,6 +50,7 @@ constexpr uint32_t CLIFF_SENSOR_NODE = 3388602087UL; // !c9f9f6e7
 constexpr uint32_t CC01_NODE = 1695962694UL; // !65165646
 constexpr uint32_t CC02_NODE = 2425602407UL; // !9093c167
 constexpr uint32_t MILL_CREEK_NODE = 1222051909UL; // !48d70845
+constexpr uint32_t SPRK_NODE = 1252758033UL; // !4aab9211, passive device battery only
 constexpr uint32_t SEED_RELAY_1_NODE = 647393146UL; // !26966f7a
 // Legacy constant name is retained; this Seeed radio is Castle Valley 3.
 // Former CWR2 is now the Mill Creek node.
@@ -379,6 +380,9 @@ bool HoboHttpGatewayModule::wantPacket(const meshtastic_MeshPacket *p)
     if (nodeDB == nullptr || from == 0 || from == nodeDB->getNodeNum())
         return false;
 
+    // SPRK has no sensor/poll route. Only automatic device telemetry is admitted.
+    if (from == SPRK_NODE && p->decoded.portnum != meshtastic_PortNum_TELEMETRY_APP)
+        return false;
     // Drop unrelated mesh traffic before queueing or opening an HTTPS connection.
     // Heltec Home is handled locally via queueLocal*(); its self packets are rejected above.
     // IDs only: public station names and sensor labels are assigned by Vercel.
@@ -386,7 +390,7 @@ bool HoboHttpGatewayModule::wantPacket(const meshtastic_MeshPacket *p)
         from != SWELL_NODE && from != HELTEC_HOME_NODE && from != MOAB_NODE &&
         from != MINI_ME_NODE && from != MATHESON_NODE && from != CLIFF_SENSOR_NODE &&
         from != CC01_NODE && from != CC02_NODE && from != MILL_CREEK_NODE &&
-        from != SEED_RELAY_1_NODE &&
+        from != SEED_RELAY_1_NODE && from != SPRK_NODE &&
         from != WHITEPINE_NODE && from != 1668198402UL && from != 1439303287UL && !CcaCloudRemote::isCloudNode(from))
         return false;
 #if HOBO_HTTP_GATEWAY_FAVORITES_ONLY
@@ -822,7 +826,8 @@ ProcessMessage HoboHttpGatewayModule::handleReceived(const meshtastic_MeshPacket
         else if (n == 16 && p[0] == 'R' && p[1] == 'K')
             enqueueMoisturePir(mp);
     } else if (mp.decoded.portnum == meshtastic_PortNum_TELEMETRY_APP) {
-        if (!enqueueEnvironment(mp))
+        if (getFrom(&mp) == SPRK_NODE) enqueueDevice(mp);
+        else if (!enqueueEnvironment(mp))
             enqueueDevice(mp);
     }
     return ProcessMessage::CONTINUE;

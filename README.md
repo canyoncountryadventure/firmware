@@ -38,3 +38,7 @@ Before approval: verify published BUILD.txt and SHA-256; confirm gateway heartbe
 ## December 15 Mill Creek replacement candidate
 
 Radio long name **Mill Creek at Power Dam**, short name **MILL**. Former CWR2 `!48d70845` (1222051909) replaces `!4aab9211` at Power Dam. Both MX2001 and MX2501 independent missed-TX watches retain their existing slot indices; `POLL MILL HOBO`, stage and pH commands now target the replacement. No ultrasonic. `POLL MILL CREEK AT POWER DAM HOBO` and `POLL MILL HOBO` are equivalent. The retired CWR2 alias no longer targets the station. The watershed server aliases the physical ID to the existing logical station for rating/history. Do not approve OTA until the linked build manifest identifies this source revision and CI passes. Verify both sensor streams and gateway heartbeat after installation. The previous download remains the last verified publication until CI replaces the links above.
+
+## SPRK spare radio — private passive battery only
+
+`SPRK` (`!4aab9211`, 1252758033), formerly Mill Creek, is **not** a sensor polling target. It accepts unsolicited Meshtastic device battery/voltage telemetry only; does not request or forward environmental or HOBO measurements from SPRK. Its private dashboard series has a separate non-radio logical key, so Mill Creek’s historical stage, pH, discharge, and rating data remain intact. Do not schedule or send AUTO/POLL commands to SPRK. The download links above remain the last verified publication until the next candidate passes all build and compatibility checks.

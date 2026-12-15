@@ -10,7 +10,11 @@ assert "CASTLE_VALLEY1_NODE = 1683604927UL; // !6459c5bf" in source
 assert "MINI_ME_NODE = 4241345683UL; // !fccdcc93" in source
 assert "COTTONWOOD_RELAY_2_NODE" not in source
 assert "WHITEPINE_NODE = 3943979587UL; // !eb145a43" in source
-assert "from != SEED_RELAY_1_NODE &&" in source
+assert "from != SEED_RELAY_1_NODE && from != SPRK_NODE &&" in source
+assert "constexpr uint32_t SPRK_NODE = 1252758033UL" in source
+assert "from == SPRK_NODE && p->decoded.portnum != meshtastic_PortNum_TELEMETRY_APP" in source
+assert "if (getFrom(&mp) == SPRK_NODE) enqueueDevice(mp);" in source
+assert "1252758033UL" not in fallback_policy
 assert "from != WHITEPINE_NODE" in source
 assert "3943979587UL" not in fallback_policy
 assert "from != CC01_NODE && from != CC02_NODE && from != MILL_CREEK_NODE &&" in source
