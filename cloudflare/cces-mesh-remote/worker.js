@@ -20,14 +20,14 @@ async function signedManifest(secret,version,url,sha){
   return [...new Uint8Array(signature)].map(b=>b.toString(16).padStart(2,"0")).join("");
 }
 function v14ValidSlots(s) {
-  const modes={1949224949:15,1695962694:2,1668198402:11,1252758033:13,1683604927:29,1439303287:10,2004386937:9,2425602407:9,3044869407:9,1577197109:9,647393146:29,2650172798:9,4241345683:9,1222051909:8,3943979587:8,3388602087:8};
+  const modes={1949224949:15,1695962694:2,1668198402:11,1252758033:13,1222051909:13,1683604927:29,1439303287:10,2004386937:9,2425602407:9,3044869407:9,1577197109:9,647393146:29,2650172798:9,4241345683:9,3943979587:8,3388602087:8};
   const mask=m=>m===0?1:m===1?2:m===2?3:m===3?1:m===4?4:m===5?5:m===6?7:m===7?8:m===8?16:0;
   if(!Array.isArray(s)||s.length!==4)return false;
   for(let i=0;i<4;i++){
     const x=s[i];if(!x||!Number.isInteger(x.node)||!Number.isInteger(x.interval_minutes)||!Number.isInteger(x.mode))return false;
     if(x.node===0){if(x.interval_minutes!==0||x.mode!==0)return false;continue;}
     const m=mask(x.mode);
-    if(!m||!modes[x.node]||(modes[x.node]&m)!==m||(x.mode>=3&&x.mode<=6&&!([1949224949,1252758033,1683604927,647393146].includes(x.node)||(x.node===1668198402&&x.mode===3)))||![15,30,45,60,180,360,720,1440].includes(x.interval_minutes))return false;
+    if(!m||!modes[x.node]||(modes[x.node]&m)!==m||(x.mode>=3&&x.mode<=6&&!([1949224949,1252758033,1222051909,1683604927,647393146].includes(x.node)||(x.node===1668198402&&x.mode===3)))||![15,30,45,60,180,360,720,1440].includes(x.interval_minutes))return false;
     for(let j=0;j<i;j++)if(s[j].node===x.node&&(mask(s[j].mode)&m))return false;
   }
   return true;
@@ -216,7 +216,7 @@ export default {
         }
         const dm=d.auto_dm_state;
         if(dm&&typeof dm==="object"){
-          const allowed=new Set([1949224949,1695962694,1668198402,1252758033,1683604927,1439303287,2004386937,2425602407,3044869407,1577197109,647393146,2650172798,4241345683]);
+          const allowed=new Set([1222051909,1949224949,1695962694,1668198402,1252758033,1683604927,1439303287,2004386937,2425602407,3044869407,1577197109,647393146,2650172798,4241345683]);
           const cadence=new Set([15,30,45,60,360,720,1440]);
           const validTiming=(dm.schema===1&&Number(dm.minimum_missing_minutes)===60)||
             (dm.schema===2&&dm.minimum_missing_minutes===null&&dm.trigger==="missed_tx"&&dm.clock_aligned===false);

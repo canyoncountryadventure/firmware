@@ -16,14 +16,14 @@ Open a **direct message to Heltec Hub !a35a4bf4**. Use the shared LongFast netwo
 | Station / alias | Node number | Supported one-time POLL suffixes |
 |---|---:|---|
 | Pack Creek / PACK | 1949224949 | STAGE, WATER_TEMP, PH, HOBO, WATER, ALL, BATTERY, FLOW |
-| Mill Creek / MILL | 1252758033 | STAGE, WATER_TEMP, PH, HOBO, BATTERY, FLOW |
+| Mill Creek / MILL | 1222051909 | STAGE, WATER_TEMP, PH, HOBO, BATTERY, FLOW |
 | Small Seed / CV1 | 1683604927 | STAGE, WATER_TEMP, PH, HOBO, BATTERY, AIR* |
 | Castle Creek at Castleton / CV3 | 647393146 | STAGE, WATER_TEMP, PH, HOBO, BATTERY, AIR* |
 | DYP01 / CV2 | 1439303287 | WATER, STAGE, BATTERY |
 | South Cottonwood / CC01 / DYP02 | 1668198402 | WATER, STAGE, BATTERY |
 | Matheson | 2004386937 | READ, STAGE, WATER_TEMP, BATTERY |
 | Cottonwood Relay / CC02, Hidden Valley, Fishlake Hightop, Thousand Lake Mountain, Mom's Radio | 2425602407, 3044869407, 1577197109, 2650172798, 4241345683 | TEMP, BATTERY |
-| Cottonwood Relay 2, Whitepine, Cliff Sensor | 1222051909, 3943979587, 3388602087 | BATTERY |
+| Whitepine, Cliff Sensor | 3943979587, 3388602087 | BATTERY |
 
 *AIR requires compatible Seeed firmware and connected AHT sensor. TEMP on a relay means its logger temperature, not necessarily air. Battery requires device telemetry support. Capability is not a guarantee of reachability or installed sensor. Historic South Cottonwood node 1695962694 is excluded from new polls.
 
@@ -37,3 +37,7 @@ Before approval: verify published BUILD.txt and SHA-256; confirm gateway heartbe
 
 ### South Cottonwood dual-sensor candidate
 The next verified publication adds `POLL CC01 MX2001`, `POLL CC01 WATER`, `POLL CC01 BOTH`, and independent 60-minute rescue watches controlled by `AUTO DM CC01 1HR`. The existing R2 image does not provide MX2001 polling. Do not approve until CI and the published BUILD.txt hash are verified. Older rating and node !65165646 remain archived.
+
+## December 15 Mill Creek replacement candidate
+
+Former CWR2 `!48d70845` (1222051909) replaces `!4aab9211` at Power Dam. Both MX2001 and MX2501 independent missed-TX watches retain their existing slot indices; `POLL MILL HOBO`, stage and pH commands now target the replacement. No ultrasonic. The watershed server aliases the physical ID to the existing logical station for rating/history. Do not approve OTA until the linked build manifest identifies this source revision and CI passes. Verify both sensor streams and gateway heartbeat after installation. The previous download remains the last verified publication until CI replaces the links above.

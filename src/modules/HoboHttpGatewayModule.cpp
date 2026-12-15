@@ -49,10 +49,10 @@ constexpr uint32_t MATHESON_NODE = 2004386937UL; // !77788479, U18 groundwater
 constexpr uint32_t CLIFF_SENSOR_NODE = 3388602087UL; // !c9f9f6e7
 constexpr uint32_t CC01_NODE = 1695962694UL; // !65165646
 constexpr uint32_t CC02_NODE = 2425602407UL; // !9093c167
-constexpr uint32_t MILL_CREEK_NODE = 1252758033UL; // !4aab9211
+constexpr uint32_t MILL_CREEK_NODE = 1222051909UL; // !48d70845
 constexpr uint32_t SEED_RELAY_1_NODE = 647393146UL; // !26966f7a
 // Legacy constant name is retained; this Seeed radio is Castle Valley 3.
-constexpr uint32_t COTTONWOOD_RELAY_2_NODE = 1222051909UL; // !48d70845, CWR2
+// Former CWR2 is now the Mill Creek node.
 constexpr uint32_t WHITEPINE_NODE = 3943979587UL; // !eb145a43, battery-only relay
 
 uint16_t readLE16(const uint8_t *p)
@@ -300,7 +300,7 @@ HoboHttpGatewayModule::HoboHttpGatewayModule()
         autoFallback.intervalOverridesMinutes.fill(0);
         static constexpr uint32_t INITIAL_NODES[] = {
             1577197109UL, // Fishlake Hightop
-            1252758033UL, // Mill Creek
+            1222051909UL, // Mill Creek
             1949224949UL, // Pack Creek (stage and HOBO)
             2004386937UL, // Matheson
             2425602407UL  // Cottonwood Relay
@@ -386,7 +386,7 @@ bool HoboHttpGatewayModule::wantPacket(const meshtastic_MeshPacket *p)
         from != SWELL_NODE && from != HELTEC_HOME_NODE && from != MOAB_NODE &&
         from != MINI_ME_NODE && from != MATHESON_NODE && from != CLIFF_SENSOR_NODE &&
         from != CC01_NODE && from != CC02_NODE && from != MILL_CREEK_NODE &&
-        from != SEED_RELAY_1_NODE && from != COTTONWOOD_RELAY_2_NODE &&
+        from != SEED_RELAY_1_NODE &&
         from != WHITEPINE_NODE && from != 1668198402UL && from != 1439303287UL && !CcaCloudRemote::isCloudNode(from))
         return false;
 #if HOBO_HTTP_GATEWAY_FAVORITES_ONLY

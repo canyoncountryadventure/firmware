@@ -38,7 +38,7 @@ public:
         {1949224949UL, Kind::Water},      // Pack Creek SEN0313 stage
         {1949224949UL, Kind::Mx2001},     // Pack Creek HOBO stage + temp
         {1668198402UL, Kind::Water},      // South Cottonwood replacement DYP-A08; old CC01 retired
-        {1252758033UL, Kind::Mx2001},    // Mill Creek replacement; preserve slot 3 preferences
+        {1222051909UL, Kind::Mx2001},    // Mill Creek replacement; preserve slot 3 preferences
         {2004386937UL, Kind::Mx2001},    // Matheson HOBO stage + temp
         {2425602407UL, Kind::Temperature}, // Cottonwood Relay HOBO temperature
         {3044869407UL, Kind::Temperature}, // Hidden Valley HOBO temperature
@@ -47,7 +47,7 @@ public:
         {2650172798UL, Kind::Temperature}, // Thousand Lake Mountain temperature
         {4241345683UL, Kind::Temperature}, // Mom's Radio temperature
         {1683604927UL, Kind::Mx2001},     // Castle Valley 1; separate from replacement
-        {1252758033UL, Kind::Mx2501},    // Mill Creek pH; independent missed-TX rescue
+        {1222051909UL, Kind::Mx2501},    // Mill Creek pH; independent missed-TX rescue
         {1439303287UL, Kind::Water},      // DYP01 / former Castle Valley 2; opt-in only
         {647393146UL,  Kind::Mx2501},    // CV3 pH independently
         {1949224949UL, Kind::Mx2501},    // Pack Creek pH independently

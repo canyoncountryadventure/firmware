@@ -13,7 +13,7 @@ int main(){
    assert(std::strcmp(primaryRead(2004386937,attempt),"READ")==0);
    for(uint32_t node : {2425602407UL,3044869407UL,1577197109UL,2650172798UL,4241345683UL})
      assert(std::strcmp(primaryRead(node,attempt),"READ")==0);
-   for(uint32_t node : {1949224949UL,1252758033UL,1683604927UL,647393146UL})
+   for(uint32_t node : {1949224949UL,1222051909UL,1683604927UL,647393146UL})
      assert(std::strcmp(primaryRead(node,attempt),attempt==1?"READ":"READ MX2001")==0);
  }
 

@@ -16,14 +16,14 @@ Open a **direct message to Heltec Hub !a35a4bf4**. Use the shared LongFast netwo
 | Station / alias | Node number | Supported one-time POLL suffixes |
 |---|---:|---|
 | Pack Creek / PACK | 1949224949 | STAGE, WATER_TEMP, PH, HOBO, WATER, ALL, BATTERY, FLOW |
-| Mill Creek / MILL | 1252758033 | STAGE, WATER_TEMP, PH, HOBO, BATTERY, FLOW |
+| Mill Creek / MILL | 1222051909 | STAGE, WATER_TEMP, PH, HOBO, BATTERY, FLOW |
 | Small Seed / CV1 | 1683604927 | STAGE, WATER_TEMP, PH, HOBO, BATTERY, AIR* |
 | Castle Creek at Castleton / CV3 | 647393146 | STAGE, WATER_TEMP, PH, HOBO, BATTERY, AIR* |
 | DYP01 / CV2 | 1439303287 | WATER, STAGE, BATTERY |
 | South Cottonwood / CC01 / DYP02 | 1668198402 | WATER, MX2001, STAGE, WATER_TEMP, BOTH, BATTERY | (next candidate)
 | Matheson | 2004386937 | READ, STAGE, WATER_TEMP, BATTERY |
 | Cottonwood Relay / CC02, Hidden Valley, Fishlake Hightop, Thousand Lake Mountain, Mom's Radio | 2425602407, 3044869407, 1577197109, 2650172798, 4241345683 | TEMP, BATTERY |
-| Cottonwood Relay 2, Whitepine, Cliff Sensor | 1222051909, 3943979587, 3388602087 | BATTERY |
+| Whitepine, Cliff Sensor | 3943979587, 3388602087 | BATTERY |
 
 *AIR requires compatible Seeed firmware and connected AHT sensor. TEMP on a relay means its logger temperature, not necessarily air. Battery requires device telemetry support. Capability is not a guarantee of reachability or installed sensor. Historic South Cottonwood node 1695962694 is excluded from new polls.
 
@@ -34,3 +34,7 @@ Monitor > System Administration > DM polling. Four scheduled slots; first poll a
 
 ## Validation and rollback
 Before approval: verify published BUILD.txt and SHA-256; confirm gateway heartbeat reports heltec-v21-poll and poll_protocol 21. Test one-time POLL from another radio, each station's installed sensors, typed battery, optional AIR, wrong destination, timeout and both HOBOs; verify received packets and actual dashboard records. Confirm saved CV3 schedule survives reboot. No radio flash or OTA approval is implied by publishing. Rollback: [V20 R14 verified-running BIN](https://raw.githubusercontent.com/canyoncountryadventure/firmware/33f9a6693e23ff903919ba645ccbb11e6a11eb37/downloads/Heltec-Gateway-v20/Heltec-Gateway-v20-12-07-26-r14.bin). Preserve bootloader, partition layout, NVS and Wi-Fi. See [V20 hardware and OTA instructions](https://github.com/canyoncountryadventure/firmware/tree/Heltec-Gateway-v20).
+
+## December 15 Mill Creek replacement candidate
+
+Former CWR2 `!48d70845` (1222051909) replaces `!4aab9211` at Power Dam. Both MX2001 and MX2501 independent missed-TX watches retain their existing slot indices; `POLL MILL HOBO`, stage and pH commands now target the replacement. No ultrasonic. The watershed server aliases the physical ID to the existing logical station for rating/history. Do not approve OTA until the linked build manifest identifies this source revision and CI passes. Verify both sensor streams and gateway heartbeat after installation. The previous download remains the last verified publication until CI replaces the links above.

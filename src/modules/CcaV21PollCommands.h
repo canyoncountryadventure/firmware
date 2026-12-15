@@ -4,7 +4,7 @@ namespace cca_v21_commands {
 // Node capability (accepted request modes) is independent of the command
 // dialect understood by the installed field firmware.
 inline constexpr bool targetedLevel(uint32_t node) {
-    return node==1949224949UL || node==1252758033UL ||
+    return node==1949224949UL || node==1222051909UL ||
            node==1683604927UL || node==647393146UL;
 }
 inline constexpr const char *primaryRead(uint32_t node, uint8_t attempt) {
