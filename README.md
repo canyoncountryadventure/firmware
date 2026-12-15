@@ -2,14 +2,17 @@
 
 **RAK4631 / RAK19007; MX2001 + MX2501, no ultrasonic driver or distance sampling.** Separate candidate branch. Do not flash Pack Creek or any ultrasonic station. Existing V11, V12.1 and Seeed V10 unchanged.
 
-## Downloads (only after green CI and publication)
+## Downloads — published December 15, 2026
+
+**Build passed; engineering candidate for bench testing, not field-qualified.** Source commit `f925f150c350ee2aa1a5f714174f9313a668fd79`. Both packages were published after verification of application-only contents and matching firmware.
+- [Successful December 15 build and test logs](https://github.com/canyoncountryadventure/firmware/actions/runs/49589619356)
 - [V13 Actions build and tests](https://github.com/canyoncountryadventure/firmware/actions/workflows/build_rak_hobo_v13.yml?query=branch%3ARAK-HOBO-Only-v13)
 - [USB UF2](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-HOBO-Only-v13/downloads/RAK-HOBO-v13/field-rak-hobo-v13-hobo-only.uf2)
 - [Nordic OTA ZIP](https://raw.githubusercontent.com/canyoncountryadventure/firmware/RAK-HOBO-Only-v13/downloads/RAK-HOBO-v13/field-rak-hobo-v13-hobo-only-OTA.zip)
-- [BUILD.txt, SHA256SUMS and binaries](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Only-v13/downloads/RAK-HOBO-v13)
+- [Build manifest](https://github.com/canyoncountryadventure/firmware/blob/RAK-HOBO-Only-v13/downloads/RAK-HOBO-v13/BUILD.txt) | [SHA256 checksums](https://github.com/canyoncountryadventure/firmware/blob/RAK-HOBO-Only-v13/downloads/RAK-HOBO-v13/SHA256SUMS.txt) | [All binaries](https://github.com/canyoncountryadventure/firmware/tree/RAK-HOBO-Only-v13/downloads/RAK-HOBO-v13)
 - [V11 rollback](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v11) | [V12.1 rollback](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v12)
 
-404 means not published. CI checks app-only UF2/OTA parity, nRF52840 family, address range and source SHA. No inherited binaries are V13. USB: double-tap reset and copy UF2 to RAK bootloader drive. OTA: select ZIP unmodified using nRF Connect with radio locally reachable. Preserve preferences, bootloader and SoftDevice. Confirm VERSION, checksum and BUILD.txt commit. Candidate only; no unattended installation until bench tests pass.
+CI checks app-only UF2/OTA parity, nRF52840 family, address range and source SHA. No inherited binaries are V13. USB: double-tap reset and copy UF2 to RAK bootloader drive. OTA: select ZIP unmodified using nRF Connect with radio locally reachable. Preserve preferences, bootloader and SoftDevice. Confirm VERSION, checksum and BUILD.txt commit. Candidate only; no unattended installation until bench tests pass.
 
 ## December 15 recovery revision
 
@@ -58,6 +61,12 @@ Either lock order works. Wait for final result, not queued ACK. READ ALL can tak
 | WATER STATUS | Ultrasonic excluded |
 
 ## Acceptance tests
-CI: codec, independent configuration, scheduler with fake BLE, journal interruption, lifecycle latch/deadlines, source assertions, real PlatformIO target build and package verification. Physical validation not done. Test both lock orders, legacy update, both logger reads, missing each logger separately, both missing, forced disconnect, repeated handovers, watchdog safe boot, power cycle, phone BLE and LoRa DMs. Run at least 48 h at real hourly logger intervals off USB power; check automatic reports, reset evidence and gateway receipts. No physical radio flash or OTA approval by this source change.
+CI run 49589619356 passed: codec, independent configuration, scheduler with fake BLE, journal interruption, lifecycle latch/deadlines, source assertions, 10,000 simulated handovers and 72 simulated hourly records per slot, stale handles, full queue, missed callbacks, TX watchdog, real PlatformIO target build and app-only package verification. These are host tests and source assertions, not physical radio or over-the-air tests. Physical validation not done. Test both lock orders, legacy update, both logger reads, missing each logger separately, both missing, forced disconnect, repeated handovers, watchdog safe boot, power cycle, phone BLE and LoRa DMs. Run at least 48 h at real hourly logger intervals off USB power; check automatic reports, reset evidence and gateway receipts. No physical radio flash or OTA approval by this source change.
+
+### Field test checklist
+- At boot, record `VERSION`, `HOBO SLOTS`, `AUTO STATUS`, `HUB`, `HEALTH`, `WATCHDOG`, and `HOBO TRACE`.
+- Read both loggers individually and verify the actual resulting packets at the gateway, not just the queued acknowledgment.
+- Check uptime and both LoRa DMs and phone BLE after the first and second hourly cycles, then at 6, 12, 24 and 48 hours. Verify each logger's records at the database against logger timestamps. Record battery voltage and any reset or safe-latch events.
+- If a logger stops responding, collect `HOBO TRACE`, `HOBO DIAG`, `WATCHDOG` and `HEALTH` before restarting. If all interfaces fail, capture serial output and supply voltage if possible, then recover locally with the known-good V11 package. Do not declare the outage resolved until this test succeeds.
 
 Build target: `rak4631_hobo_only_v13`. Verify the source SHA against the firmware's VERSION response; old V12 binaries are not compatible candidates for this validation.
