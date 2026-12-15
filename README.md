@@ -16,7 +16,7 @@ Open a **direct message to Heltec Hub !a35a4bf4**. Use the shared LongFast netwo
 | Station / alias | Node number | Supported one-time POLL suffixes |
 |---|---:|---|
 | Pack Creek / PACK | 1949224949 | STAGE, WATER_TEMP, PH, HOBO, WATER, ALL, BATTERY, FLOW |
-| Mill Creek / MILL | 1222051909 | STAGE, WATER_TEMP, PH, HOBO, BATTERY, FLOW |
+| Mill Creek at Power Dam / MILL | 1222051909 | STAGE, WATER_TEMP, PH, HOBO, BATTERY, FLOW |
 | Small Seed / CV1 | 1683604927 | STAGE, WATER_TEMP, PH, HOBO, BATTERY, AIR* |
 | Castle Creek at Castleton / CV3 | 647393146 | STAGE, WATER_TEMP, PH, HOBO, BATTERY, AIR* |
 | DYP01 / CV2 | 1439303287 | WATER, STAGE, BATTERY |
@@ -37,4 +37,4 @@ Before approval: verify published BUILD.txt and SHA-256; confirm gateway heartbe
 
 ## December 15 Mill Creek replacement candidate
 
-Former CWR2 `!48d70845` (1222051909) replaces `!4aab9211` at Power Dam. Both MX2001 and MX2501 independent missed-TX watches retain their existing slot indices; `POLL MILL HOBO`, stage and pH commands now target the replacement. No ultrasonic. The watershed server aliases the physical ID to the existing logical station for rating/history. Do not approve OTA until the linked build manifest identifies this source revision and CI passes. Verify both sensor streams and gateway heartbeat after installation. The previous download remains the last verified publication until CI replaces the links above.
+Radio long name **Mill Creek at Power Dam**, short name **MILL**. Former CWR2 `!48d70845` (1222051909) replaces `!4aab9211` at Power Dam. Both MX2001 and MX2501 independent missed-TX watches retain their existing slot indices; `POLL MILL HOBO`, stage and pH commands now target the replacement. No ultrasonic. `POLL MILL CREEK AT POWER DAM HOBO` and `POLL MILL HOBO` are equivalent. The retired CWR2 alias no longer targets the station. The watershed server aliases the physical ID to the existing logical station for rating/history. Do not approve OTA until the linked build manifest identifies this source revision and CI passes. Verify both sensor streams and gateway heartbeat after installation. The previous download remains the last verified publication until CI replaces the links above.

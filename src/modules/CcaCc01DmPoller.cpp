@@ -48,7 +48,7 @@ uint32_t pollNodeForName(const String &name)
     if (name == "CASTLE VALLEY 2" || name == "CV2" || name == "DYP1" || name == "DYP01" || name == "DYPA08 1") return CASTLE_VALLEY2_POLL_NODE;
     if (name == "CASTLE VALLEY 3" || name == "CV3" || name == "CASTLE CREEK AT CASTLETON" || name == "CASTLE CREEK" || name == "CASTLETON") return CASTLE_VALLEY3_POLL_NODE;
     if (name == "PACK CREEK" || name == "PACK") return PACK_CREEK_POLL_NODE;
-    if (name == "MILL CREEK POWER DAM" || name == "POWER DAM") return MILL_CREEK_POLL_NODE;
+    if (name == "MILL CREEK AT POWER DAM" || name == "MILL CREEK POWER DAM" || name == "POWER DAM") return MILL_CREEK_POLL_NODE;
     if (name == "SOUTH COTTONWOOD") return SOUTH_COTTONWOOD_POLL_NODE;
     if (name == "COTTONWOOD RELAY" || name == "CC02") return 2425602407UL;
     if (name == "HIDDEN VALLEY") return 3044869407UL;
@@ -56,7 +56,6 @@ uint32_t pollNodeForName(const String &name)
     if (name == "SEED RELAY" || name == "SEED RELAY 1" || name == "SEED") return CASTLE_VALLEY3_POLL_NODE;
     if (name == "THOUSAND LAKE" || name == "THOUSAND LAKE MOUNTAIN") return 2650172798UL;
     if (name == "MINI ME" || name == "MOM'S RADIO" || name == "MOMS RADIO") return 4241345683UL;
-    if (name == "COTTONWOOD RELAY 2" || name == "CWR2") return 1222051909UL;
     if (name == "WHITEPINE" || name == "WHITE PINE") return 3943979587UL;
     if (name == "CLIFF SENSOR") return 3388602087UL;
 

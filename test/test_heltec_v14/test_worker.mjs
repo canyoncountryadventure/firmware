@@ -7,6 +7,8 @@ const {default:worker,v14ValidSlots}=await import('data:text/javascript;base64,'
 const off=()=>({node:0,interval_minutes:0,mode:0});
 const slots=[off(),off(),off(),off()];
 assert(v14ValidSlots(slots));
+assert(v14ValidSlots([{node:1222051909,interval_minutes:60,mode:5},off(),off(),off()]));
+assert(!v14ValidSlots([{node:1222051909,interval_minutes:60,mode:1},off(),off(),off()]));
 for(const mode of [0,3,4,5]){const candidate=[{node:647393146,interval_minutes:60,mode},{node:0,interval_minutes:0,mode:0},{node:0,interval_minutes:0,mode:0},{node:0,interval_minutes:0,mode:0}];assert(v14ValidSlots(candidate));}
 for(const mode of [1,2,6]){const candidate=[{node:647393146,interval_minutes:60,mode},{node:0,interval_minutes:0,mode:0},{node:0,interval_minutes:0,mode:0},{node:0,interval_minutes:0,mode:0}];assert(!v14ValidSlots(candidate));}
 slots[0]={node:1949224949,interval_minutes:180,mode:2};
@@ -39,9 +41,9 @@ assert.equal((await worker.fetch(req({...compact,auto_dm_state:relative}),env)).
 assert.equal(stores(),before+1);
 assert.equal(JSON.parse(calls.filter(x=>x.sql.includes('INSERT INTO mesh_gateway_dm_state')).at(-1).args[2]).trigger,'missed_tx');
 const extended={...relative,watches:[
- ...watches.map(w=>w.node===1683604927?{...w,node:1252758033}:w),
+ ...watches.map(w=>w.node===1683604927?{...w,node:1222051909}:w),
  {...watches[3],node:1683604927,kind:1},
- {...watches[3],node:1252758033,kind:3,enabled:true},
+ {...watches[3],node:1222051909,kind:3,enabled:true},
  {...watches[3],node:1439303287,kind:0,enabled:false}
 ]};
 const beforeExtended=stores();
@@ -49,7 +51,7 @@ assert.equal((await worker.fetch(req({...compact,auto_dm_state:extended}),env)).
 assert.equal(stores(),beforeExtended+1);
 const observed=JSON.parse(calls.filter(x=>x.sql.includes('INSERT INTO mesh_gateway_dm_state')).at(-1).args[2]);
 assert.equal(observed.watches.length,14);
-assert(observed.watches.some(w=>w.node===1252758033&&w.kind===3&&w.enabled));
+assert(observed.watches.some(w=>w.node===1222051909&&w.kind===3&&w.enabled));
 assert(observed.watches.some(w=>w.node===1439303287&&w.kind===0&&!w.enabled));
 for(const bad of [{...relative,clock_aligned:true},{...relative,trigger:'hourly'},{...relative,minimum_missing_minutes:60},{...relative,schema:3}]) {
   const count=stores();

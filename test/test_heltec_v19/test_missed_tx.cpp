@@ -6,7 +6,8 @@
 
 using namespace cca_auto_fallback;
 constexpr uint32_t PACK = 1949224949UL;
-constexpr uint32_t MILL = 1252758033UL;
+constexpr uint32_t MILL = 1222051909UL;
+constexpr uint32_t RETIRED_MILL = 1252758033UL;
 constexpr uint32_t MIN = 60000UL;
 
 int main() {
@@ -87,6 +88,7 @@ int main() {
     puts("PASS: saved-interval missed TX, delayed cycles, per-sensor recovery, OFF and rollover");
 
     Policy separate;
+    assert(!separate.isKnownNode(RETIRED_MILL));
     separate.enabled=true;
     assert(separate.setNodeEnabled(MILL,true));
     assert(separate.setNodeEnabled(1683604927UL,true));

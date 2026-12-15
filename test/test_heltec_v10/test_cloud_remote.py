@@ -11,13 +11,14 @@ v9 = (repo/"downloads/Heltec-Gateway-v9-Clock/README.md").read_text()
 for x in ("CASTLE_VALLEY1_NODE", "REVIVED_NODE", "FISHLAKE_NODE", "SWELL_NODE",
           "HELTEC_HOME_NODE", "MOAB_NODE", "MINI_ME_NODE", "MATHESON_NODE",
           "CLIFF_SENSOR_NODE", "CC01_NODE", "CC02_NODE", "MILL_CREEK_NODE",
-          "SEED_RELAY_1_NODE", "COTTONWOOD_RELAY_2_NODE", "WHITEPINE_NODE"):
+          "SEED_RELAY_1_NODE", "WHITEPINE_NODE"):
     assert x in gateway, x
 for x in ("pollMissingAutomatic();", "pollConfiguredStations();", "persistCc01Settings()",
           "missingAutoRescue.cancelNode", "HOBO_HTTP_GATEWAY_URL", "HOBO_HTTP_GATEWAY_INGEST_KEY",
           "autoFallback.armNode", "MESHTASTIC", "WiFi.isConnected()"):
     if x == "MESHTASTIC": continue
     assert x in gateway, x
+assert "COTTONWOOD_RELAY_2_NODE" not in gateway
 assert 'v10-cloudflare-remote-2026-11-25' in gateway
 assert 'CcaCloudRemote::isCloudNode(from)' in gateway
 assert 'job.cloudOnly = CcaCloudRemote::isCloudNode(job.from);' in gateway
