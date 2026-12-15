@@ -21,6 +21,7 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -Werror -I. test/test_seeed_v7/test_journal.cpp -o /tmp/journal && /tmp/journal
           g++ -std=c++11 -Wall -Wextra -Werror test/test_mx2501_codec.cpp -o /tmp/ph && /tmp/ph
           g++ -std=c++11 -Wall -Wextra -Werror -I. test/test_hobo_v13/test_safety.cpp -o /tmp/safety && /tmp/safety
+          g++ -std=c++17 -Wall -Wextra -Werror -I. test/test_hobo_v13/test_link.cpp -o /tmp/link && /tmp/link
           python3 test/test_hobo_v13/test_port.py
   build:
     needs: source-tests

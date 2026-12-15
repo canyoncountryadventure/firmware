@@ -7,6 +7,9 @@
 #include "configuration.h"
 #include "error.h"
 #include "main.h"
+#if defined(RAK_HOBO_V13)
+#include "modules/Telemetry/HOBOMX2001MX2201MX2203/HoboLink.h"
+#endif
 #include "mesh-pb-constants.h"
 #include <pb_decode.h>
 #include <pb_encode.h>
@@ -106,8 +109,9 @@ bool RadioLibInterface::canSendImmediately()
         if (busyTx && !Throttle::isWithinTimespanMs(lastTxStart, 60000)) {
             LOG_ERROR("Hardware Failure! busyTx for more than 60s");
             RECORD_CRITICALERROR(meshtastic_CriticalErrorCode_TRANSMIT_FAILED);
-            // reboot in 5 seconds when this condition occurs.
+#if !defined(RAK_HOBO_V13)
             rebootAtMsec = lastTxStart + 65000;
+#endif
         }
         if (busyRx) {
             LOG_WARN("Can not send yet, busyRx");
@@ -641,6 +645,14 @@ void RadioLibInterface::pollMissedIrqs()
         checkRxDoneIrqFlag();
     if (sendingPacket)
         checkTxDoneIrqFlag();
+#if defined(RAK_HOBO_V13)
+    // A lost last IRQ must be noticed even if the transmit queue stays empty.
+    static hobo_v13::TxGuard guard;
+    if (guard.stuck(sendingPacket != nullptr, lastTxStart, millis()) &&
+        !iface->checkIrq(RADIOLIB_IRQ_TX_DONE) && nrf52ScheduleWatchdogReset(1000)) {
+        nrf52FieldDiagEvent(3, 7, 60);
+    }
+#endif
 }
 
 void RadioLibInterface::resetAGC()
@@ -738,8 +750,15 @@ bool RadioLibInterface::startSend(meshtastic_MeshPacket *txp)
             LOG_ERROR("startTransmit failed, error=%d", res);
             RECORD_CRITICALERROR(meshtastic_CriticalErrorCode_RADIO_SPI_BUG);
 
-            // This send failed, but make sure to 'complete' it properly
-            completeSending();
+            // Release the failed attempt without counting a TX completion.
+            if (sendingPacket) {
+                packetPool.release(sendingPacket);
+                sendingPacket = nullptr;
+            }
+            ++txDrop;
+#ifdef LED_LORA
+            digitalWrite(LED_LORA, LED_STATE_OFF);
+#endif
             powerMon->clearState(meshtastic_PowerMon_State_Lora_TXOn); // Transmitter off now
             startReceive(); // Restart receive mode (because startTransmit failed to put us in xmit mode)
         } else {

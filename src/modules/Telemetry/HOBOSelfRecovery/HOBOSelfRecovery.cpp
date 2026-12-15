@@ -20,7 +20,7 @@ namespace
 {
 static constexpr uint32_t BOOT_SETTLE_MS = 30000UL;
 static constexpr uint32_t SUPERVISOR_INTERVAL_MS = 30000UL;
-static constexpr char FIRMWARE_LABEL[] = "RAK HOBO ONLY V13";
+static constexpr char FIRMWARE_LABEL[] = "RAK HOBO ONLY V13 R2";
 
 uint32_t commandRecoveryCount = 0;
 uint32_t resetReasonAtBoot = 0;
@@ -104,7 +104,7 @@ ProcessMessage HOBOSelfRecoveryModule::handleReceived(const meshtastic_MeshPacke
     if (isCommand(payload, payloadSize, "HELP")) {
         sendTextReply(mp.from,mp.channel,"V13: LOCK MX2001/MX2501 <MAC> | UNLOCK MX2001/MX2501 | READ MX2001/MX2501 | READ ALL | LOGGER | AUTO STATUS");
         sendTextReply(mp.from,mp.channel,"HOBO DIAG | HOBO SLOTS | HOBO DISABLE/ENABLE MX2001/MX2501 | HOBO PAUSE MX2501 120 | HOBO RESUME MX2501 | HOBO RECOVER MX2001/MX2501");
-        sendTextReply(mp.from,mp.channel,"HOBO RESTART | HOBO SAFE STATUS | HOBO SAFE CLEAR | BLE RESET STATUS | PING | HEALTH | DIAG | VERSION | POWER | WATCHDOG | HUB | REBOOT");
+        sendTextReply(mp.from,mp.channel,"HOBO TRACE | HOBO RESTART | HOBO SAFE STATUS | HOBO SAFE CLEAR | BLE RESET STATUS | PING | HEALTH | DIAG | VERSION | POWER | WATCHDOG | HUB | REBOOT");
         return ProcessMessage::CONTINUE;
     }
     if (isCommand(payload,payloadSize,"WATER STATUS") || isCommand(payload,payloadSize,"WATER SENSOR") || isCommand(payload,payloadSize,"WATER READ") || isCommand(payload,payloadSize,"WATER OFF") || isCommand(payload,payloadSize,"WATER ON")) {

@@ -248,6 +248,8 @@ bool NextHopRouter::stopRetransmission(GlobalPacketId key)
  */
 PendingPacket *NextHopRouter::startRetransmission(meshtastic_MeshPacket *p, uint8_t numReTx)
 {
+    if (!p)
+        return nullptr;
     auto id = GlobalPacketId(p);
     auto rec = PendingPacket(p, numReTx);
 

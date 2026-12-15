@@ -16,11 +16,17 @@
  */
 ErrorCode ReliableRouter::send(meshtastic_MeshPacket *p)
 {
-    if (p->want_ack) {
+    const bool reliable = p->want_ack;
+    const auto key = GlobalPacketId(getFrom(p), p->id);
+    if (reliable) {
         DEBUG_HEAP_BEFORE;
         auto copy = packetPool.allocCopy(*p);
         DEBUG_HEAP_AFTER("ReliableRouter::send", copy);
 
+        if (!copy) {
+            packetPool.release(p);
+            return ERRNO_UNKNOWN;
+        }
         startRetransmission(copy, NUM_RELIABLE_RETX);
     }
 
@@ -33,7 +39,10 @@ ErrorCode ReliableRouter::send(meshtastic_MeshPacket *p)
         }
     }
 
-    return isBroadcast(p->to) ? FloodingRouter::send(p) : NextHopRouter::send(p);
+    const auto result = isBroadcast(p->to) ? FloodingRouter::send(p) : NextHopRouter::send(p);
+    if (reliable && result != ERRNO_OK)
+        stopRetransmission(key);
+    return result;
 }
 
 bool ReliableRouter::shouldFilterReceived(const meshtastic_MeshPacket *p)

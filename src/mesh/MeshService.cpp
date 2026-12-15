@@ -224,7 +224,9 @@ bool MeshService::cancelSending(PacketId id)
 
 ErrorCode MeshService::sendQueueStatusToPhone(const meshtastic_QueueStatus &qs, ErrorCode res, uint32_t mesh_packet_id)
 {
-    meshtastic_QueueStatus *copied = queueStatusPool.allocCopy(qs);
+    meshtastic_QueueStatus *copied = queueStatusPool.allocCopy(qs, 0);
+    if (!copied)
+        return ERRNO_UNKNOWN;
 
     copied->res = res;
     copied->mesh_packet_id = mesh_packet_id;
@@ -239,17 +241,20 @@ ErrorCode MeshService::sendQueueStatusToPhone(const meshtastic_QueueStatus &qs, 
     lastQueueStatus = *copied;
 
     res = toPhoneQueueStatusQueue.enqueue(copied, 0);
+    if (!res)
+        releaseQueueStatusToPool(copied);
     fromNum++;
 
     return res ? ERRNO_OK : ERRNO_UNKNOWN;
 }
 
-void MeshService::sendToMesh(meshtastic_MeshPacket *p, RxSource src, bool ccToPhone)
+bool MeshService::sendToMesh(meshtastic_MeshPacket *p, RxSource src, bool ccToPhone)
 {
     uint32_t mesh_packet_id = p->id;
     nodeDB->updateFrom(*p); // update our local DB for this packet (because phone might have sent position packets etc...)
 
-    // Note: We might return !OK if our fifo was full, at that point the only option we have is to drop it
+    // Queue ownership transfers to the router, which can release p before returning.
+    auto phoneCopy = ccToPhone ? packetPool.allocCopy(*p, 0) : nullptr;
     ErrorCode res = router->sendLocal(p, src);
 
     /* NOTE(pboldin): Prepare and send QueueStatus message to the phone as a
@@ -260,18 +265,18 @@ void MeshService::sendToMesh(meshtastic_MeshPacket *p, RxSource src, bool ccToPh
         LOG_DEBUG("Can't send status to phone");
     }
 
-    if ((res == ERRNO_OK || res == ERRNO_SHOULD_RELEASE) && ccToPhone) { // Check if p is not released in case it couldn't be sent
-        DEBUG_HEAP_BEFORE;
-        auto a = packetPool.allocCopy(*p);
-        DEBUG_HEAP_AFTER("MeshService::sendToMesh", a);
-
-        sendToPhone(a);
+    if (phoneCopy) {
+        if (res == ERRNO_OK || res == ERRNO_SHOULD_RELEASE)
+            sendToPhone(phoneCopy);
+        else
+            releaseToPool(phoneCopy);
     }
 
     // Router may ask us to release the packet if it wasn't sent
     if (res == ERRNO_SHOULD_RELEASE) {
         releaseToPool(p);
     }
+    return res == ERRNO_OK;
 }
 
 bool MeshService::trySendPosition(NodeNum dest, bool wantReplies)
@@ -303,6 +308,8 @@ bool MeshService::trySendPosition(NodeNum dest, bool wantReplies)
 
 void MeshService::sendToPhone(meshtastic_MeshPacket *p)
 {
+    if (!p)
+        return;
     perhapsDecode(p);
 
 #ifdef ARCH_ESP32

@@ -196,6 +196,7 @@ void nrf52FieldDiagFormat(char *out, size_t capacity)
                              (bits & (1UL << 3)) ? "LOCKUP" :
                              (bits & (1UL << 0)) ? "RESET PIN" : "POWER/OTHER";
     const char *subsystem = fieldDiag.subsystem == 2 ? "HOBO" :
+                            fieldDiag.subsystem == 3 ? "LORA" :
                             fieldDiag.subsystem == 4 ? "SYSTEM" :
                             fieldDiag.subsystem == 0 ? "NONE" : "OTHER";
     snprintf(out, capacity,
@@ -514,7 +515,9 @@ void nrf52Loop()
 {
 #if defined(FIELD_RECOVERY_V2)
     // Keep uptime fresh without erasing the last subsystem/operation failure context.
-    fieldDiag.lastUptimeMs = millis();
+    // Keep the previous boot's failure time available to DIAG.
+    if (fieldDiag.subsystem == 0)
+        fieldDiag.lastUptimeMs = millis();
 #endif
     {
         static bool watchdog_running = false;
@@ -528,7 +531,8 @@ void nrf52Loop()
     const uint32_t requestedReset = remoteWatchdogResetAtMs;
     if (requestedReset != 0 && (int32_t)(millis() - requestedReset) >= 0) {
         remoteWatchdogResetAtMs = 0;
-        nrf52FieldDiagEvent(2, 4, 0); // subsystem=HOBO; operation=remote watchdog reset
+        if (fieldDiag.operation != 5 && fieldDiag.operation != 6 && fieldDiag.operation != 7)
+            nrf52FieldDiagEvent(2, 4, 0);
         LOG_WARN("Remote reboot: watchdog-origin hardware reset requested; waiting for WDT expiry");
         nrf52FieldWatchdogTrip();
     }

@@ -1172,7 +1172,7 @@ void loop()
         }
     }
 
-#if defined(ARCH_NRF52) && defined(FIELD_RECOVERY_V2)
+#if defined(ARCH_NRF52) && defined(FIELD_RECOVERY_V2) && !defined(RAK_HOBO_V13)
     static const uint32_t fieldBootMs = millis();
     static bool fieldScheduledRebootArmed = true;
     if (fieldScheduledRebootArmed && (uint32_t)(millis() - fieldBootMs) >= (12UL * 60UL * 60UL * 1000UL)) {

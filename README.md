@@ -11,18 +11,20 @@
 
 404 means not published. CI checks app-only UF2/OTA parity, nRF52840 family, address range and source SHA. No inherited binaries are V13. USB: double-tap reset and copy UF2 to RAK bootloader drive. OTA: select ZIP unmodified using nRF Connect with radio locally reachable. Preserve preferences, bootloader and SoftDevice. Confirm VERSION, checksum and BUILD.txt commit. Candidate only; no unattended installation until bench tests pass.
 
-## Audit and changes
-- Pack Creek reference [V11 e8ee933](https://github.com/canyoncountryadventure/firmware/tree/e8ee933383a41c52e84de8ae98ac7db573e4110d): same RAK board and pointer-gated shared central scheduling as V12.1. Exact current deployed Pack Creek SHA unverified. V12.1 fault not established by telemetry alone.
-- Castle Creek reference [Seeed V10 b18b2fe](https://github.com/canyoncountryadventure/firmware/tree/b18b2fed00557e1ce6a01a52027abe6a92d90249): independent slots, actual peer validation, missing-link reconciliation, per-logger pause, disable, ignore, cooldown, targeted recovery, checked MX2501 fragments. Reported functional, installed SHA not independently confirmed.
-- Port Seeed V10 logger module, independent control and A/B journal to RAK V12.1 board/core. Keep original RAK MX2 stage packet and PH1 packet and HUB routing. No Seeed board/AHT/power implementation copied.
-- Compile out ultrasonic module and distance drivers. No WATER OFF needed. Preserve old water preferences for rollback. No GPS/serial exclusion changes.
-- Legacy dual locks migrate in RAM; next typed edit saves managed slots in a separate A/B journal. Existing legacy files retained. Single unknown legacy lock may require UNLOCK before typed setup. Previous global HOBO BLE OFF mode is not migrated; use individual disable.
-- Setup/disconnect callback deadline 60 s, pending handover deadline 180 s. If exceeded while worker runs, schedule hardware watchdog reset with retained safe latch. Warm boot with latch inhibits HOBO central while mesh and diagnostics may operate. HOBO SAFE STATUS and HOBO SAFE CLEAR (explicit reboot). Latch is retained RAM, not guaranteed after power loss. If main loop itself is blocked, the existing hardware watchdog must act; synchronous GATT and lifecycle lock waits remain. Do not claim complete deadlock elimination. Inherited stale-STATUS guarded recovery only when both eligible slots stale. LAST RESORT remote factory erase disabled.
-- No changes to station mappings, logger recording intervals, stage datum, network settings or gateway. No automatic historical backfill. 30-second pointer checks retained.
+## December 15 recovery revision
+
+The old V13 attempt failed at link time because a legacy RAK wrapper compiled the same HOBO implementation twice. This revision builds one reader. Check Actions and BUILD.txt for the exact compiled source. Treat any build as a bench candidate.
+
+- The HOBO worker processes short, copied S140 events, validates the peer and connection generation, discovers characteristics in pages and waits for the notification subscription response. It never sleeps inside a Bluetooth callback. Setup has a 15 s total budget. A failed exchange closes only that central link, with retries every 2 s and a 12 s close limit. A wedged close arms the hardware watchdog with a retained safe latch. The latch may be lost when power is removed.
+- The phone link is peripheral-only. A logger reusing its numeric handle no longer passes the phone connection check. BLE logging uses notifications to avoid unbounded indication waits.
+- Failed local mesh submissions retain the pending logger pointer. Local acceptance does not guarantee a LoRa ACK or a gateway/database receipt. A stuck TX is checked even with an empty queue. The V13 target removes the inherited scheduled 12 h restart to preserve healthy sessions and make uptime meaningful.
+- The RAK MX2 and PH1 packets, hub destination, logging intervals and station calibration remain compatible. Neither logger needs a WATER command. No automatic historical backfill. No firmware was installed on a field station.
+- Pack Creek [RAK V11](https://github.com/canyoncountryadventure/firmware/tree/RAK-Water-Distance-HOBO-v11) and Castleton [Seeed V10](https://github.com/canyoncountryadventure/firmware/tree/Seeed-HOBO-Safe-v10) were code references. The installed revisions and cause of the Mill Creek outage remain unconfirmed. Legacy paired locks migrate in RAM. An explicit typed edit saves the new two-slot journal. A single unknown legacy lock may require UNLOCK before setup. Check both slots after an upgrade or rollback.
 
 ## Mill Creek setup (direct DMs)
 ```
 VERSION
+HOBO SLOTS
 LOCK MX2001 F3:D3:B4:A2:51:EB
 LOCK MX2501 F4:5E:4C:E3:AF:48
 HOBO SLOTS
@@ -38,6 +40,7 @@ Either lock order works. Wait for final result, not queued ACK. READ ALL can tak
 
 | Command | Purpose |
 |---|---|
+| HOBO TRACE | Uptime, safe latch, link phase, setup timeouts, event overflow and local mesh queue failures |
 | LOGGER / AUTO STATUS | Connected logger / reporting status |
 | HOBO DIAG / HOBO SLOTS | Per-slot diagnostics |
 | LOCK MX2001 MAC / LOCK MX2501 MAC | Typed lock in either order |

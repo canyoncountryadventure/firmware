@@ -32,7 +32,7 @@ static uint8_t toRadioBytes[meshtastic_ToRadio_size];
 // Last ToRadio value received from the phone
 static uint8_t lastToRadio[MAX_TO_FROM_RADIO_SIZE];
 
-static uint16_t connectionHandle;
+static uint16_t connectionHandle = BLE_CONN_HANDLE_INVALID;
 static bool passkeyShowing;
 
 class BluetoothPhoneAPI : public PhoneAPI
@@ -49,7 +49,7 @@ class BluetoothPhoneAPI : public PhoneAPI
     }
 
     /// Check the current underlying physical link to see if the client is currently connected
-    virtual bool checkIsConnected() override { return Bluefruit.connected(connectionHandle); }
+    virtual bool checkIsConnected() override { return Bluefruit.Periph.connected(connectionHandle); }
 
   public:
     BluetoothPhoneAPI() { api_type = TYPE_BLE; }
@@ -59,12 +59,10 @@ static BluetoothPhoneAPI *bluetoothPhoneAPI;
 
 void onConnect(uint16_t conn_handle)
 {
-    // Get the reference to current connection
-    BLEConnection *connection = Bluefruit.Connection(conn_handle);
+    if (!Bluefruit.Periph.connected(conn_handle))
+        return;
     connectionHandle = conn_handle;
-    char central_name[32] = {0};
-    connection->getPeerName(central_name, sizeof(central_name));
-    LOG_INFO("BLE Connected to %s", central_name);
+    LOG_INFO("BLE phone connected");
 
     // Notify UI (or any other interested firmware components)
     meshtastic::BluetoothStatus newStatus(meshtastic::BluetoothStatus::ConnectionState::CONNECTED);
@@ -77,6 +75,9 @@ void onConnect(uint16_t conn_handle)
  */
 void onDisconnect(uint16_t conn_handle, uint8_t reason)
 {
+    if (conn_handle != connectionHandle || Bluefruit.Periph.connected(conn_handle))
+        return;
+    connectionHandle = BLE_CONN_HANDLE_INVALID;
     LOG_INFO("BLE Disconnected, reason = 0x%x", reason);
     if (bluetoothPhoneAPI) {
         bluetoothPhoneAPI->close();
@@ -219,7 +220,8 @@ void setupMeshService(void)
     toRadio.setWriteCallback(onToRadioWrite, false);
     toRadio.begin();
 
-    logRadio.setProperties(CHR_PROPS_INDICATE | CHR_PROPS_NOTIFY | CHR_PROPS_READ);
+    // Indications wait indefinitely for confirmation in the pinned core.
+    logRadio.setProperties(CHR_PROPS_NOTIFY | CHR_PROPS_READ);
     logRadio.setPermission(secMode, SECMODE_NO_ACCESS);
     logRadio.setMaxLen(512);
     logRadio.setCccdWriteCallback(onCccd);
@@ -246,7 +248,7 @@ void NRF52Bluetooth::startDisabled()
 }
 bool NRF52Bluetooth::isConnected()
 {
-    return Bluefruit.connected(connectionHandle);
+    return Bluefruit.Periph.connected(connectionHandle);
 }
 int NRF52Bluetooth::getRssi()
 {
@@ -496,8 +498,6 @@ void NRF52Bluetooth::sendLog(const uint8_t *logMessage, size_t length)
 {
     if (!isConnected() || length > 512)
         return;
-    if (logRadio.indicateEnabled())
-        logRadio.indicate(logMessage, (uint16_t)length);
-    else
-        logRadio.notify(logMessage, (uint16_t)length);
+    if (logRadio.notifyEnabled(connectionHandle))
+        logRadio.notify(connectionHandle, logMessage, static_cast<uint16_t>(length));
 }

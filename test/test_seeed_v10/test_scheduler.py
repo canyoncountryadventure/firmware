@@ -15,6 +15,7 @@ stub=r'''
 #include <vector>
 namespace concurrency{struct Lock{};struct LockGuard{explicit LockGuard(Lock*){}};}
 concurrency::Lock bleLifecycleLock;
+struct {std::atomic<unsigned> active{0};} gatt;
 bool managedMode=true, connected=false,connecting=false,dualVisitDone=false,dualSwitchPending=false;
 bool readRequestPending=false,readRequestInProgress=false,readFailureReplyPending=false,setupInProgress=false,disconnectInProgress=false,haveRejectedAddr=false;
 std::atomic<bool> manualBleRestartPending{false};
@@ -34,6 +35,7 @@ struct Radio{
     struct ScannerT{bool running=true;void stop(){running=false;}bool isRunning(){return running;}} Scanner;
     unsigned drops=0;bool disconnect(uint16_t){++drops;return true;}
 } Bluefruit;
+void startClosing(uint16_t h){Bluefruit.disconnect(h);}
 unsigned recoveries=0,bursts=0;
 std::vector<std::string> replies;
 uint8_t eligibleSlots(uint32_t){return eligibleMask;}
