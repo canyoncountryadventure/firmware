@@ -27,6 +27,8 @@ public:
     uint8_t fault = 0;             // 0 unknown, 1 none, 2 over-current
     uint8_t quality = 2;           // bit 0 clipping; bit 1 uncalibrated
     uint32_t lastRaw = NA, current = NA, lastSeen = 0, gaps = 0;
+    // Last confirmed ON/OFF evidence. Never treat an ADC outage as an OFF edge.
+    uint8_t lastConfirmed = 0;
     uint64_t totalRuntimeMs = 0;
     uint32_t totalStarts = 0;
     bool haveSample = false;
@@ -35,14 +37,20 @@ public:
     uint32_t runCount = 0, runMin = NA, runMax = 0, runSampleMs = 0;
 
     void configure(const Calibration &c) {
-        calibration = c; running = 0; fault = 0; quality = 2;
-        candidate = 0; haveSample = false; current = NA;
+        calibration = c; running = 0; lastConfirmed = 0; fault = 0; quality = 2;
+        candidate = 0; cycleStart = 0; startupSince = NA;
+        haveSample = false; current = NA;
     }
     void sample(uint32_t now, int16_t code) {
         if (code < 0) { invalidate(); return; }
         const uint32_t raw = uint16_t(code);
         const uint32_t elapsed = haveSample ? uint32_t(now - lastSeen) : 0;
-        if (haveSample && elapsed > 100) { ++gaps; running = 0; candidate = 0; cycleStart = 0; }
+        if (haveSample && elapsed > 100) {
+            ++gaps; candidate = 0; cycleStart = 0; startupSince = NA;
+            // A missed sample proves neither that the motor stopped nor that it restarted.
+            // Publish UNKNOWN for long gaps, but retain lastConfirmed across outages.
+            if (elapsed > 500) running = 0;
+        }
         haveSample = true; lastSeen = now; lastRaw = raw;
         if (raw >= 22400) quality |= 1; // possible SEN0211 output limit near 2.8 V @ ADS +/-4.096 V
         if (!calibration.milli_per_count_x1000) {
@@ -66,11 +74,17 @@ public:
             if (candidate != target) { candidate = target; candidateSince = now; }
             const uint32_t hold = target == 2 ? 200UL : 500UL;
             if (uint32_t(now - candidateSince) >= hold) {
-                const uint8_t previous = running;
-                running = target; candidate = 0;
+                const uint8_t previous = lastConfirmed;
+                running = lastConfirmed = target; candidate = 0;
                 if (target == 2) {
-                    ++starts; ++totalStarts; cycleStart = now;
-                    startupSince = now; startupLocalPeak = current;
+                    // Initial ON after boot or recovery from UNKNOWN is not a proven start.
+                    // Only a measured, confirmed OFF followed by ON is a motor start.
+                    if (previous == 1) {
+                        ++starts; ++totalStarts; cycleStart = now;
+                        startupSince = now; startupLocalPeak = current;
+                    } else {
+                        cycleStart = 0; startupSince = NA;
+                    }
                 } else if (previous == 2 && cycleStart) {
                     const uint32_t duration = now - cycleStart;
                     if (duration && duration <= 86400000UL) {
@@ -96,10 +110,14 @@ public:
             }
         }
     }
-    void invalidate() { running = fault = 0; candidate = 0; current = NA; ++gaps; }
+    void invalidate() {
+        running = fault = 0; candidate = 0; cycleStart = 0; startupSince = NA;
+        current = NA; ++gaps; // lastConfirmed remains unchanged: no false OFF edge
+    }
     void stale(uint32_t now) {
         if (!haveSample || uint32_t(now - lastSeen) > 500) {
             running = fault = 0; current = NA; candidate = 0;
+            cycleStart = 0; startupSince = NA; // do not count unobserved time
         }
     }
     Pump summary(uint32_t now) {
@@ -160,6 +178,15 @@ public:
     void noSample(unsigned index) { if (index < 2) channels[index].invalidate(); }
     bool closeDue(uint32_t now) {
         if (!boot || uint32_t(now - since) < intervalMs) return false;
+        return closeInterval(now);
+    }
+    // Explicit operator request: close a NEW interval (not a replay), bounded to
+    // at least five seconds of observations to prevent empty/spam records.
+    bool closeNow(uint32_t now) {
+        if (!boot || uint32_t(now - since) < 5000UL) return false;
+        return closeInterval(now);
+    }
+    bool closeInterval(uint32_t now) {
         // If a stalled scheduler stretches an interval >1 hour, make it explicitly unavailable.
         const uint32_t span = now - since;
         if (span > 3600000UL) { since = now; for (auto &c : channels) c.resetInterval(); return false; }
