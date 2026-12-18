@@ -334,6 +334,16 @@ bool FishlakeSentinelModule::pumpCommand(const meshtastic_MeshPacket &mp,const c
         if(!pumps.hasCompleted)return sendText(mp.from,mp.channel,"PUMP READ: no completed interval");
         return sendPump(now,true);
     }
+    if(!strcmp(cmd,"PUMP SEND NOW")) {
+        // Allow only the configured PKI administrator or authenticated Fishlake hub.
+        if(!authorized(mp) && !(mp.from==fishlake::HUB && mp.pki_encrypted))
+            return sendText(mp.from,mp.channel,"DENIED: Admin Key or Heltec PKI required");
+        if(!pumps.closeNow(now))
+            return sendText(mp.from,mp.channel,"PUMP SEND NOW: need 5s of a new interval");
+        // The regular runOnce queue preserves alarm priority and retries radio sends.
+        // This is a fresh FLP2 interval (new sequence), NOT a replay of old data.
+        return sendText(mp.from,mp.channel,"PUMP SEND NOW: fresh FLP2 queued for gateway");
+    }
     if(!strcmp(cmd,"PUMP DIAG")||!strcmp(cmd,"PUMP STATUS")) {
         const auto &a=pumps.channels[0],&b=pumps.channels[1];
         snprintf(reply,sizeof(reply),"PUMP V3 ADS=%s reads=%lu err=%lu P1raw=%lu mA=%lu state=%u P2raw=%lu mA=%lu state=%u cfg_rev=%lu queued=%u lost=%lu",
@@ -344,7 +354,7 @@ bool FishlakeSentinelModule::pumpCommand(const meshtastic_MeshPacket &mp,const c
         return sendText(mp.from,mp.channel,reply);
     }
     if(!strcmp(cmd,"PUMP HELP"))
-        return sendText(mp.from,mp.channel,"PUMP STATUS|DIAG|READ; PUMP 1|2 STATUS; admin: PUMP 1|2 ZERO, CAL <known_mA>, LIMITS <on off fault_mA>; PUMP INTERVAL <minutes>");
+        return sendText(mp.from,mp.channel,"PUMP STATUS|DIAG|READ|SEND NOW; PUMP 1|2 STATUS; admin: ZERO CAL LIMITS; PUMP INTERVAL <minutes>");
     if(!strncmp(cmd,"PUMP INTERVAL ",14)) {
         unsigned long minutes=0;char trailing=0;
         if(sscanf(cmd+14,"%lu %c",&minutes,&trailing)!=1 ||
@@ -493,7 +503,7 @@ ProcessMessage FishlakeSentinelModule::handleReceived(const meshtastic_MeshPacke
 #endif
     }
     else if (ping) ok = sendText(mp.from,mp.channel,"Fishlake Sentinel PONG");
-    else ok = sendText(mp.from,mp.channel,"READ STATUS DIAG VOLTAGE THRESHOLDS VERSION PING; PUMP STATUS PUMP READ PUMP HELP; admin PKI: THRESHOLDS SET/RESET");
+    else ok = sendText(mp.from,mp.channel,"READ STATUS DIAG VOLTAGE THRESHOLDS VERSION PING; PUMP STATUS PUMP READ PUMP SEND NOW; admin PKI: THRESHOLDS SET/RESET");
     if (ok) { lastReply=now; replied=true; }
     return ProcessMessage::CONTINUE;
 }
