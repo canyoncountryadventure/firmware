@@ -34,13 +34,14 @@ The ADS1115 is sampled alternately at approximately **100 acquired readings per 
 
 - Live conditioned-current estimate and independent Pump 1 / Pump 2 status: **UNKNOWN, OFF, ON**.
 - Startup maximum of the **conditioned output during the first 1.5 seconds**, startup duration window, running-current average / minimum / maximum, and configurable overcurrent indication.
-- Cumulative runtime (seconds), interval starts, completed cycles, last cycle duration, cycle average and maximum; interval sample quality and gaps.
+- Cumulative runtime (seconds), **starts detected within each reporting interval** (not a lifetime total), completed cycles, last cycle duration, cycle average and maximum; interval sample quality and gaps.
+- Motor starts require a **confirmed OFF-to-ON transition**: booting into an already-running pump, transient ADC gaps, and recovering from an UNKNOWN state do not manufacture starts. Unknown or missing CT measurements remain distinct from confirmed OFF.
 - Two-pump **FLP2** report every **15 minutes** by default, PKI encrypted direct to Heltec gateway **!92543130**; no public broadcast.
-- An eight-record bounded RAM queue for unsent intervals; last completed report can be replayed on a gateway `PUMP READ` request without manufacturing a new reading. Only a local mesh submission can be confirmed on the RAK; database receipt is verified on the gateway/server separately.
+- An eight-record bounded RAM queue for unsent intervals; last completed report can be replayed on a gateway `PUMP READ` request without manufacturing a new reading. **`PUMP SEND NOW` closes a fresh interval after at least five seconds and queues a new unique FLP2 packet**, maintaining alarm priority and the normal interval schedule from that point. Only a local mesh submission can be confirmed on the RAK; database receipt is verified on the gateway/server separately.
 - Alternating, checksummed flash records for two pump calibration profiles. Lifetime starts/runtime checkpoint approximately once hourly and on calibration saves.
 - Existing **FLA1** analog alarm unchanged: 400-ms assert, 2-second clear, configurable voltage thresholds, immediate change reports, one-minute alarm and five-minute normal heartbeats with 16-edge queue.
 
-**Measurement limitations:** the SEN0211 conditions and filters the CT output. A 100-Hz ADC log cannot recover sub-cycle motor inrush that the hardware never passes through. Interpret the V3 “startup peak” as an *observed conditioned peak*, not true electrical inrush current. Both pumps are **uncalibrated by default**: V3 reports raw ADC and quality flag 2 / UNKNOWN rather than guessed amperage. Quality flag 1 means clipping/near-rail evidence. A missing ADS1115 produces UNKNOWN rather than an invented OFF state.
+**Measurement limitations:** the SEN0211 conditions and filters the CT output. A 100-Hz ADC log cannot recover sub-cycle motor inrush that the hardware never passes through. Interpret the V3 “startup peak” as an *observed conditioned peak*, not true electrical inrush current. Both pumps are **uncalibrated by default**: V3 reports raw ADC and quality flag 2 / UNKNOWN rather than guessed amperage. Quality flag 1 means clipping/near-rail evidence. A missing ADS1115 produces UNKNOWN rather than an invented OFF state. The CT measures **current through a conductor**, not whether the conductor has voltage; a stopped motor with energized supply and an unpowered wire are indistinguishable by CT alone. A CT that comes loose can still mimic a true OFF/ON transition if the measured current crosses both thresholds.
 
 ## RAK direct DM reference
 
@@ -60,10 +61,11 @@ DM the **RAK's actual node ID** (not the Heltec). Commands are case-insensitive;
 | `PUMP 1 LIMITS 1500 650 40000` | Admin PKI: set on/off/overcurrent thresholds (mA); fault=0 disables current fault threshold |
 | `PUMP 2 ZERO`, `PUMP 2 CAL 12500`, `PUMP 2 LIMITS ...` | Same independent procedures for pump 2 |
 | `PUMP INTERVAL 15` | Admin PKI: report every 5, 10, 15, 30 or 60 minutes |
-| `PUMP READ` | **Gateway PKI source only**: replay latest completed interval as FLP2 |
+| `PUMP READ` | **Gateway PKI source only**: replay latest completed interval as FLP2; deduplicated in Cloudflare |
+| `PUMP SEND NOW` | **Admin-key PKI or gateway PKI**: close a **new** interval (minimum five seconds since prior close) and queue a fresh FLP2 report for Cloudflare; alarm queue retains priority |
 | `PUMP HELP`, `PING`, `HELP` | Help and diagnostic replies |
 
-**Use actual meter readings in milliamps.** For example, 9.3 A is `CAL 9300`, not `CAL 9.3`. Calibration is calculated independently for each pump using the configured zero, so moving a clamp or changing a conditioner requires a new ZERO and CAL. Remote successful saves are read back from flash before activation; settings survive reboot. Default ON/OFF are 1500/650 mA, and fault=0 (disabled); these are commissioning placeholders, not pump-specific operating limits.
+**Use actual meter readings in milliamps.** For example, 9.3 A is `CAL 9300`, not `CAL 9.3`. Calibration is calculated independently for each pump using the configured zero, so moving a clamp or changing a conditioner requires a new ZERO and CAL. Remote successful saves are read back from flash before activation; settings survive reboot. Default ON/OFF are 1500/650 mA (200-ms ON confirmation and 500-ms OFF confirmation), and fault=0 (disabled); these are commissioning placeholders, not pump-specific operating limits. The ZERO readings (such as 43/47) are ADC counts, **not milliamps**. During benchtop use, 10x line splitter openings multiply the effective sensed current, and an incompletely closed CT core is not a valid calibration reference. **The Cloudflare commissioning form is reference-only: it does not program the RAK; use PKI DMs for actual RAK ZERO, CAL and LIMITS.**
 
 ## Commissioning sequence
 
