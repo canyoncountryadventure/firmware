@@ -50,6 +50,39 @@ int main() {
     assert(r.pumps[0].running==0 && (r.pumps[0].quality&2));
     assert(r.pumps[0].v[CURRENT]==NA && r.pumps[1].v[CURRENT]==NA);
     assert(valid(r));
+    // Booting into an already-running motor must not manufacture a start.
+    Monitor gaps; gaps.begin(10,0x21ac5e12);
+    gaps.channels[0].configure(a);
+    for(uint32_t t=20;t<=620;t+=10) gaps.sample(0,t,12000);
+    assert(gaps.channels[0].running==2 && gaps.channels[0].totalStarts==0);
+    // Transient 230ms scheduler gap is not evidence the motor switched OFF.
+    for(uint32_t t=850;t<=1150;t+=10) gaps.sample(0,t,12000);
+    assert(gaps.channels[0].running==2 && gaps.channels[0].totalStarts==0);
+    // A stale sample exposes UNKNOWN but preserves last confirmed ON evidence.
+    gaps.channels[0].stale(3000);
+    assert(gaps.channels[0].running==0);
+    for(uint32_t t=3010;t<=3350;t+=10) gaps.sample(0,t,12000);
+    assert(gaps.channels[0].running==2 && gaps.channels[0].totalStarts==0);
+    // ADC read failure likewise cannot invent a stop/start.
+    gaps.noSample(0);
+    for(uint32_t t=3360;t<=3700;t+=10) gaps.sample(0,t,12000);
+    assert(gaps.channels[0].running==2 && gaps.channels[0].totalStarts==0);
+    // Only confirmed OFF followed by confirmed ON counts as a real start.
+    for(uint32_t t=3710;t<=4400;t+=10) gaps.sample(0,t,0);
+    assert(gaps.channels[0].running==1 && gaps.channels[0].totalStarts==0);
+    for(uint32_t t=4410;t<=4800;t+=10) gaps.sample(0,t,12000);
+    assert(gaps.channels[0].running==2 && gaps.channels[0].totalStarts==1);
+    // A new report on demand must not fabricate a duplicate replay.
+    assert(!gaps.closeNow(4900)); // at least 5 seconds of new observations
+    assert(gaps.closeNow(5010));
+    assert(gaps.next(5010,r) && r.seq==1 && r.reason==0);
+    assert(r.pumps[0].v[STARTS]==1 && valid(r));
+    gaps.sent();
+    assert(!gaps.closeNow(5011)); // rate bound after interval close
+    for(uint32_t t=5020;t<=10500;t+=10) gaps.sample(0,t,12000);
+    assert(gaps.closeNow(10500));
+    assert(gaps.next(10500,r) && r.seq==2 && r.reason==0);
+    assert(r.pumps[0].v[STARTS]==0 && valid(r));
     // Invalid wire formats and ranges rejected.
     bytes[0]='X'; assert(!decode(bytes,sizeof(bytes),result));
     assert(!m.setIntervalMinutes(2));assert(!encode(r,bytes,10));
