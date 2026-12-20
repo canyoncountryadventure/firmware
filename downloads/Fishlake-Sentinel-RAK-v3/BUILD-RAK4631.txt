@@ -1,6 +1,6 @@
 Version: Fishlake Sentinel RAK V3
 Hardware: RAK4631 on RAK19007
-Source commit: bca1009a308a5a21ba7b56df9a93a35e4b06840f
+Source commit: 304cc40188da1ad2038f877362436230aea37684
 Target: rak4631_fishlake_sentinel_v3
-Workflow run: 50235014357
+Workflow run: 50674661879
 Physical acceptance: pending

@@ -1,2 +1,2 @@
-f77a449a8d8380475de9971192bba547b3e4f19125239f624ffdc5373f7316ed  Fishlake-Sentinel-RAK-v3.uf2
-757160946cd55436dfd947d4c19080d4a2157aeb26b4fca8550974fe88456f93  Fishlake-Sentinel-RAK-v3-OTA.zip
+7909899d8bfa818ea12db232dd53e46cadfd6af55ecc59f64b05217f0bd99420  Fishlake-Sentinel-RAK-v3.uf2
+6f099e1a65b5d77b0bacc4c87ccd3e91fc75d78729b4cbb80197ed96d878d95a  Fishlake-Sentinel-RAK-v3-OTA.zip
