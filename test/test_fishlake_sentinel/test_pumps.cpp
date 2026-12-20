@@ -83,6 +83,22 @@ int main() {
     assert(gaps.closeNow(10500));
     assert(gaps.next(10500,r) && r.seq==2 && r.reason==0);
     assert(r.pumps[0].v[STARTS]==0 && valid(r));
+    // Hourly summaries preserve actual elapsed span including scheduler jitter.
+    for (uint32_t minutes : {5u,10u,15u,30u,60u}) {
+        Monitor h; h.begin(100,7); assert(h.setIntervalMinutes(minutes));
+        h.channels[0].configure(a); h.channels[1].configure(b);
+        const uint32_t end=100+minutes*60000u+573u;
+        for(uint32_t t=110;t<end;t+=10) { h.sample(0,t,12000); h.sample(1,t,120); }
+        h.sample(0,end,12000); h.sample(1,end,120);
+        assert(h.closeDue(end)&&h.next(end,r));
+        assert(r.end-r.start==minutes*60000u+573u);
+        assert(r.pumps[0].v[RUN_SAMPLE]>minutes*60000u-1000u);
+        assert(encode(r,bytes,sizeof(bytes))&&decode(bytes,sizeof(bytes),result));
+        assert(result.end==end);
+    }
+    Monitor limits; limits.begin(100,7); assert(limits.setIntervalMinutes(60));
+    assert(limits.closeDue(100+MAX_INTERVAL_MS)); assert(limits.count==1);
+    assert(!limits.closeDue(100+MAX_INTERVAL_MS+MAX_INTERVAL_MS+1)); assert(limits.count==1);
     // Invalid wire formats and ranges rejected.
     bytes[0]='X'; assert(!decode(bytes,sizeof(bytes),result));
     assert(!m.setIntervalMinutes(2));assert(!encode(r,bytes,10));
