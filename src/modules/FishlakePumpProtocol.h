@@ -4,6 +4,8 @@
 #include <initializer_list>
 namespace flpump {
 constexpr uint32_t NA=0xffffffffUL;
+// Nominal 60-minute window plus bounded scheduler/flash-write tolerance.
+constexpr uint32_t MAX_INTERVAL_MS=3660000UL;
 constexpr size_t METRICS=13, WIRE_BYTES=140;
 enum Metric : uint8_t { CURRENT, RUNTIME, STARTS, STARTUP_PEAK, STARTUP_DURATION, RUN_AVG, RUN_MIN, RUN_MAX, LAST_CYCLE, CYCLES, CYCLE_AVG, CYCLE_MAX, RUN_SAMPLE };
 struct Pump { uint8_t running=0, fault=0, quality=0; uint32_t v[METRICS]={NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA}; };
@@ -13,7 +15,7 @@ inline void put32(uint8_t*p,uint32_t v){for(unsigned i=0;i<4;++i)p[i]=uint8_t(v>
 inline bool bounded(uint32_t v,uint32_t max){return v==NA||v<=max;}
 inline bool valid(const Report&r){
  const uint32_t span=r.end-r.start;
- if(!r.boot||!r.seq||!span||span>3600000UL||r.reason>1||r.age==NA)return false;
+ if(!r.boot||!r.seq||!span||span>MAX_INTERVAL_MS||r.reason>1||r.age==NA)return false;
  for(const auto&p:r.pumps){
   if(p.running>2||p.fault>2||(p.quality&~3u))return false;
   const auto &v=p.v;
