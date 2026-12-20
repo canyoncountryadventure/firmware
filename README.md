@@ -1,5 +1,7 @@
 # Fishlake Sentinel Gateway V2 — CCES
 
+**Hourly reporting compatibility:** the revised FLP2 reader/writer accepts actual report windows up to 61 minutes (60 minutes nominal plus up to 60 seconds of scheduler tolerance). The RAK direct command still supports 5/10/15/30/60 minutes. Both RAK and Heltec must run compatible firmware, and the Cloudflare commissioning plan's saved pump summary interval must match the radio to avoid false overdue alerts. High-water alarm timing is unchanged. New binaries require a successful build and installation; existing downloads/radios are not changed by a source commit alone.
+
 ## Current V2 release and commissioning guide — December 11, 2026
 
 **Gateway V2 is published and running.** December 11, 2026 MST: Fishlake gateway !92543130 reported `FISHLAKE-GATEWAY-V2`, installed release `fishlake-sentinel-gateway-v2-bridge1`, loader ready, polling protocol 4 and registry revision 11 acknowledged at 15:20:27 MST. Doctor Creek's sole applied station is Seeed !c22d7fec; gateway alarm rescue enabled at 5 min and pump rescue disabled. No new automatic or DM readings reported in that heartbeat; no FLP2 pump rows yet. The live server presently permits one station (or an empty registry); the firmware protocol supports up to four, but multi-station service is not commissioned.
