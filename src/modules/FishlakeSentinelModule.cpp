@@ -252,7 +252,9 @@ int32_t FishlakeSentinelModule::runOnce()
     pumpTick(now);
     // A completed 15-minute record cannot be silently replaced by a manual READ.
     pumps.closeDue(now);
-    if (uint32_t(now-lastPumpSave)>=PUMP_CHECKPOINT_MS) {
+    // Defer flash checkpoint if the next summary is imminent; sample and close it first.
+    if (uint32_t(now-lastPumpSave)>=PUMP_CHECKPOINT_MS &&
+        uint32_t(now-pumps.since)<pumps.intervalMs-5000UL) {
         for(unsigned i=0;i<2;++i) {
             pumpSettings.runtimeMs[i]=pumps.channels[i].totalRuntimeMs;
             pumpSettings.starts[i]=pumps.channels[i].totalStarts;
