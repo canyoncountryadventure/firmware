@@ -139,7 +139,7 @@ public:
         p.v[CYCLE_MAX] = cycles ? cycleMax : NA;
         p.v[RUN_SAMPLE] = runSampleMs;
         // Report fields in the FLP2 contract are bounded; preserve explicit quality on overflow.
-        if (p.v[RUN_SAMPLE] > 3600000UL) p.v[RUN_SAMPLE] = 3600000UL;
+        if (p.v[RUN_SAMPLE] > MAX_INTERVAL_MS) p.v[RUN_SAMPLE] = MAX_INTERVAL_MS;
         return p;
     }
     void resetInterval() {
@@ -187,9 +187,9 @@ public:
         return closeInterval(now);
     }
     bool closeInterval(uint32_t now) {
-        // If a stalled scheduler stretches an interval >1 hour, make it explicitly unavailable.
+        // Reject truly overlong intervals; allow bounded scheduler jitter at the hourly boundary.
         const uint32_t span = now - since;
-        if (span > 3600000UL) { since = now; for (auto &c : channels) c.resetInterval(); return false; }
+        if (span > MAX_INTERVAL_MS) { since = now; for (auto &c : channels) c.resetInterval(); return false; }
         Report r{}; r.boot = boot; r.seq = ++sequence; r.start = since; r.end = now; r.age = 0; r.reason = 0;
         for (unsigned i = 0; i < 2; ++i) {
             r.pumps[i] = channels[i].summary(now);
