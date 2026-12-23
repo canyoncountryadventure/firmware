@@ -37,6 +37,8 @@ constexpr size_t MAX_DM_OVERRIDES = 16;
 constexpr uint32_t CONFIG_INTERVAL_MS = 300000UL; // five minutes
 constexpr uint32_t BOOT_DELAY_MS = 20000UL;
 flv2::Registry savedRegistry{};
+struct FishlakeRadioList { uint32_t count=0, nodes[4]={}; };
+FishlakeRadioList fishlakeRadios{};
 
 portMUX_TYPE cloudLock = portMUX_INITIALIZER_UNLOCKED;
 uint32_t cloudNodes[MAX_CLOUD_NODES] = {};
@@ -135,6 +137,14 @@ CcaCloudRemote::CcaCloudRemote() : concurrency::OSThread("cca_cloud_remote")
         }
         p.end();
     }
+    if (p.begin("fl_radio_v1",true)) {
+        FishlakeRadioList restored{};
+        if(p.getBytesLength("allowlist")==sizeof(restored)&&p.getBytes("allowlist",&restored,sizeof(restored))==sizeof(restored)&&restored.count<=4){
+            bool valid=true;for(size_t i=0;i<restored.count;++i)if(!flv2::validNode(restored.nodes[i]))valid=false;
+            if(valid)fishlakeRadios=restored;
+        }
+        p.end();
+    }
     if (p.begin("fl_remote_v1", true)) {
         const uint16_t hours=p.getUShort("reboot_hours",0);
         if(hours==0||hours==12||hours==24||hours==168)preventiveHours=hours;
@@ -152,6 +162,13 @@ bool CcaCloudRemote::isCloudNode(uint32_t id)
         if (cloudNodes[i] == id) { found = true; break; }
     portEXIT_CRITICAL(&cloudLock);
     return found;
+}
+
+bool CcaCloudRemote::fishlakeRadioApproved(uint32_t id){
+    if(!flv2::validNode(id))return false;
+    bool approved=false;portENTER_CRITICAL(&cloudLock);
+    for(size_t i=0;i<fishlakeRadios.count;++i)if(fishlakeRadios.nodes[i]==id)approved=true;
+    portEXIT_CRITICAL(&cloudLock);return approved;
 }
 
 flv2::Registry CcaCloudRemote::fishlakeRegistry(){
@@ -372,6 +389,18 @@ bool CcaCloudRemote::syncConfig()
         if (duplicate) return false;
         proposed[count++] = id;
     }
+    FishlakeRadioList proposedRadio{};
+    JSONValue *radios=root->Child("radio_nodes");
+    if(radios){
+        if(!radios->IsArray()||radios->AsArray().size()>4)return false;
+        for(JSONValue *item:radios->AsArray()){
+            uint32_t id=0;
+            if(!item||!item->IsObject()||!numericValue(item->Child("id"),id)||!flv2::validNode(id))return false;
+            for(size_t j=0;j<count;++j)if(proposed[j]==id)return false;
+            for(size_t j=0;j<proposedRadio.count;++j)if(proposedRadio.nodes[j]==id)return false;
+            proposedRadio.nodes[proposedRadio.count++]=id;
+        }
+    }
     if (version < configVersion()) return false;
 
     uint32_t proposedForce=0;
@@ -497,6 +526,14 @@ bool CcaCloudRemote::syncConfig()
     const auto prior=fishlakeRegistry();
     const bool configChanged=version!=prior.revision;
     if(!configChanged&&!flv2::same(next,prior))return false;
+    const bool radiosChanged=memcmp(&proposedRadio,&fishlakeRadios,sizeof(proposedRadio))!=0;
+    if(radiosChanged){
+        Preferences p;FishlakeRadioList verify{};
+        if(!p.begin("fl_radio_v1",false))return false;
+        const bool ok=p.putBytes("allowlist",&proposedRadio,sizeof(proposedRadio))==sizeof(proposedRadio)&&
+            p.getBytes("allowlist",&verify,sizeof(verify))==sizeof(verify)&&memcmp(&verify,&proposedRadio,sizeof(verify))==0;
+        p.end();if(!ok)return false;
+    }
     if(configChanged){
         Preferences p;flv2::Registry check{};
         if(!p.begin("fl_remote_v2",false))return false;
@@ -511,6 +548,7 @@ bool CcaCloudRemote::syncConfig()
     cloudCount = count;
     cloudVersion = version;
     savedRegistry=next;
+    fishlakeRadios=proposedRadio;
     forcePollRevision = proposedForce;
     bool dmChanged = dmRevision == 0 || dmCount != newDmCount;
     for (size_t i=0;!dmChanged && i<newDmCount;++i)
@@ -523,7 +561,7 @@ bool CcaCloudRemote::syncConfig()
     otaAvailable = approved;
     verboseHealth = newVerbose;
     preventiveHours = newHours;
-    if (configChanged || controlsChanged) requestedHealth = true;
+    if (configChanged || controlsChanged || radiosChanged) requestedHealth = true;
     portEXIT_CRITICAL(&cloudLock);
     snprintf(otaReason, sizeof(otaReason), "%s", approved ? "signed manifest verified; waiting to stage" : "not authorized");
 
