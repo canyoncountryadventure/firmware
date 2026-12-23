@@ -20,6 +20,7 @@ class CcaCloudRemote : private concurrency::OSThread {
     CcaCloudRemote();
     static bool isCloudNode(uint32_t id);
     static flv2::Registry fishlakeRegistry();
+    static bool fishlakeRadioApproved(uint32_t id);
     static uint32_t configVersion();
     static uint32_t successfulConfigPolls();
     static const CcaNetworkEvidence &networkEvidence();
