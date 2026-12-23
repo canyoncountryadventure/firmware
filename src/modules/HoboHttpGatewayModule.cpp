@@ -1494,6 +1494,9 @@ bool HoboHttpGatewayModule::flWant(const meshtastic_MeshPacket *p){
     const uint32_t from=getFrom(p), me=nodeDB->getNodeNum();
     if(p->decoded.portnum==meshtastic_PortNum_PRIVATE_APP)
         return flv2::route(CcaCloudRemote::fishlakeRegistry(),from,p->to,me,p->channel,p->pki_encrypted);
+    if(p->decoded.portnum==meshtastic_PortNum_TELEMETRY_APP)
+        return p->id!=0&&p->channel<=1&&(p->to==0xffffffffUL||p->to==me)&&
+               CcaCloudRemote::fishlakeRadioApproved(from);
     if(p->decoded.portnum!=meshtastic_PortNum_TEXT_MESSAGE_APP)return false;
     return fishlake::dmRoute(from,p->to,me,p->channel,p->pki_encrypted);
 }
@@ -1514,6 +1517,28 @@ ProcessMessage HoboHttpGatewayModule::flReceive(const meshtastic_MeshPacket &p){
     if(!flWant(&p))return ProcessMessage::CONTINUE;
     flReconcile();
     uint32_t now=millis(),from=getFrom(&p);
+    if(p.decoded.portnum==meshtastic_PortNum_TELEMETRY_APP){
+        meshtastic_Telemetry tele=meshtastic_Telemetry_init_zero;
+        if(!pb_decode_from_bytes(p.decoded.payload.bytes,p.decoded.payload.size,&meshtastic_Telemetry_msg,&tele)||
+           tele.which_variant!=meshtastic_Telemetry_device_metrics_tag)return ProcessMessage::CONTINUE;
+        const auto &m=tele.variant.device_metrics;
+        if(!m.has_voltage&&!m.has_battery_level&&!m.has_uptime_seconds)return ProcessMessage::CONTINUE;
+        for(uint8_t i=0;i<flRadioCount;++i){
+            const auto &q=flRadioQueue[(flRadioHead+i)%FL_RADIO_CAPACITY];
+            if(q.node==from&&q.packet==p.id)return ProcessMessage::CONTINUE;
+        }
+        if(flRadioCount==FL_RADIO_CAPACITY){
+            flRadioHead=(flRadioHead+1)%FL_RADIO_CAPACITY;--flRadioCount;++flRadioDropped;
+        }
+        FlRadioJob job{};
+        job.node=from;job.packet=p.id;job.hasVoltage=m.has_voltage;job.hasBattery=m.has_battery_level;
+        job.hasUptime=m.has_uptime_seconds;job.hasChannel=m.has_channel_utilization;job.hasAir=m.has_air_util_tx;
+        job.voltage=m.voltage;job.battery=m.battery_level;job.uptime=m.uptime_seconds;
+        job.channel=m.channel_utilization;job.air=m.air_util_tx;
+        job.rssi=static_cast<int16_t>(p.rx_rssi);job.snr=p.rx_snr;
+        flRadioQueue[(flRadioHead+flRadioCount)%FL_RADIO_CAPACITY]=job;++flRadioCount;
+        return ProcessMessage::CONTINUE;
+    }
     fishlake::Alarm a{};
     const bool binary=p.decoded.portnum==meshtastic_PortNum_PRIVATE_APP;
     flpump::Report pump{};
@@ -1664,6 +1689,25 @@ bool HoboHttpGatewayModule::flUpload(const FlJob &j){
     CcaCloudRemote::recordUploadResponse(true,status);http.end();
     if(status==200||status==201){++uploadedJobs;return true;}return false;
 }
+bool HoboHttpGatewayModule::flUploadRadio(const FlRadioJob &j){
+    if(!strlen(fishlake::key())||!WiFi.isConnected()||time(nullptr)<1700000000)return false;
+    CcaV13UploadOp op(true);CcaTlsMemory::Client client(op.memory);
+    client.setCACert(FISHLAKE_CA_BUNDLE);client.setHandshakeTimeout(8);
+    HTTPClient http;http.setConnectTimeout(8000);http.setTimeout(8000);
+    if(!http.begin(client,String(fishlake::HOST)+"/v2/radio-telemetry")){lastHttpStatus=-101;return false;}
+    http.addHeader("Content-Type","application/json");http.addHeader("X-Ingest-Key",fishlake::key());
+    String body="{\"gateway\":\"heltec-fishlake\",\"is_device_metrics\":true,\"node\":"+String(j.node)+",\"packet_id\":"+String(j.packet);
+    if(j.hasVoltage)body+=",\"battery_voltage\":"+String(j.voltage,3);
+    if(j.hasBattery)body+=",\"battery_percent\":"+String(j.battery,1);
+    if(j.hasUptime)body+=",\"uptime_seconds\":"+String(j.uptime);
+    if(j.hasChannel)body+=",\"channel_utilization\":"+String(j.channel,3);
+    if(j.hasAir)body+=",\"air_util_tx\":"+String(j.air,3);
+    body+=",\"rx_rssi\":"+String(j.rssi)+",\"rx_snr\":"+String(j.snr,2)+"}";
+    ++healthPostAttempts;const int status=http.POST(body);
+    op.memory.response(status,client);lastHttpStatus=status;
+    CcaCloudRemote::recordUploadResponse(true,status);http.end();
+    if(status==200||status==201){++uploadedJobs;return true;}return false;
+}
 int32_t HoboHttpGatewayModule::flRun(){
     ++healthLoopCycles;const uint32_t now=millis();
     static bool ntpStarted=false;
@@ -1707,6 +1751,21 @@ int32_t HoboHttpGatewayModule::flRun(){
         if(flUploadPump(flPumpQueue[flPumpHead])){flPumpHead=(flPumpHead+1)%FL_PUMP_CAPACITY;--flPumpCount;flPumpRetry=5000;flPumpNext=millis()+100;}
         else if(lastHttpStatus==400||lastHttpStatus==422){flPumpHead=(flPumpHead+1)%FL_PUMP_CAPACITY;--flPumpCount;++flPumpDropped;flPumpNext=millis()+100;}
         else{flPumpNext=millis()+flPumpRetry;flPumpRetry=flPumpRetry<150000UL?flPumpRetry*2:300000UL;}
+    }
+    // Battery telemetry is lowest priority; it must never delay FLA1 or FLP2.
+    if(!flCount&&!flPumpCount&&flRadioCount&&WiFi.isConnected()&&strlen(fishlake::key())&&
+       time(nullptr)>=1700000000&&(!flRadioNext||int32_t(now-flRadioNext)>=0)&&
+       CcaTlsMemory::canAttempt(5)){
+        if(flUploadRadio(flRadioQueue[flRadioHead])){
+            flRadioHead=(flRadioHead+1)%FL_RADIO_CAPACITY;--flRadioCount;
+            flRadioRetry=5000;flRadioNext=millis()+100;
+        }else if(lastHttpStatus==400||lastHttpStatus==403||lastHttpStatus==422){
+            flRadioHead=(flRadioHead+1)%FL_RADIO_CAPACITY;--flRadioCount;
+            ++flRadioDropped;flRadioNext=millis()+100;
+        }else{
+            flRadioNext=millis()+flRadioRetry;
+            flRadioRetry=flRadioRetry<150000UL?flRadioRetry*2:300000UL;
+        }
     }
     return 100;
 }
