@@ -110,6 +110,17 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     struct FlPumpJob { flpump::Report report; uint32_t node,packet,at,receivedUtc; int16_t rssi; float snr; };
     static constexpr uint16_t FL_PUMP_CAPACITY=32;
     FlPumpJob flPumpQueue[FL_PUMP_CAPACITY]={};
+    // Compact standard Meshtastic device metrics for separately approved relays.
+    struct FlRadioJob {
+        uint32_t node=0,packet=0,uptime=0;
+        float voltage=0,battery=0,channel=0,air=0,snr=0;
+        int16_t rssi=0;
+        bool hasVoltage=false,hasBattery=false,hasUptime=false,hasChannel=false,hasAir=false;
+    };
+    static constexpr uint8_t FL_RADIO_CAPACITY=16;
+    FlRadioJob flRadioQueue[FL_RADIO_CAPACITY]={};
+    uint8_t flRadioHead=0,flRadioCount=0;
+    uint32_t flRadioDropped=0,flRadioNext=0,flRadioRetry=5000;
     uint16_t flPumpHead=0,flPumpCount=0;
     uint32_t flPumpDropped=0,flPumpNext=0,flPumpRetry=5000;
     FlStation flStations[flv2::MAX_NODES]={};
@@ -130,6 +141,7 @@ class HoboHttpGatewayModule : public MeshModule, private concurrency::OSThread
     bool flSend(uint32_t to,uint8_t channel,const char *text,bool stationPki=false);
     bool flPollPump(size_t index,uint32_t now);
     bool flUploadPump(const FlPumpJob &job);
+    bool flUploadRadio(const FlRadioJob &job);
     bool flUpload(const FlJob &job);
     String flStatus() const;
     String flStationStatus(size_t index) const;
